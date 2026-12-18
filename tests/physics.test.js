@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,STEP,WIDTH,RADIUS} from '../physics.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,STEP,WIDTH,RADIUS} from '../physics.js';
 const advance=(r,seconds)=>{for(let i=0;i<seconds/STEP&&r.state!=='finished';i++)r.step()};
 test('três circuitos fechados, esteiras e áreas de escape',()=>{for(let c of TRACKS){let t=makeTrack(c);assert(t.length>250);assert.deepEqual(t.point(0),t.point(t.length));assert(t.samples.some(p=>p.lift));assert(t.samples.some(p=>p.escape));assert(t.samples.every(p=>Number.isFinite(p.curve)));}});
 test('22 esferas, IDs estáveis e valores seguros',()=>{let ds=sanitizeDrivers([{name:'TESTE',color:'#112233',mass:99,grip:-1}]);assert.equal(ds.length,22);assert.equal(ds[0].mass,15);assert.equal(ds[0].grip,.15);assert.equal(ds[0].color,'#112233');assert.equal(ds[21].id,22)});
@@ -8,3 +8,45 @@ test('massa afeta velocidade por arrasto sem alterar gravidade',()=>{let ds=defa
 test('saída de pista pode recuperar ou gerar abandono',()=>{let t=makeTrack(TRACKS[0]),r=new Race(t,defaultDrivers(),{retire:true});r.state='running';let b=r.balls[0];b.status='active';b.s=.23*t.length;b.x=WIDTH/2+3.2;b.v=4;b.vx=1;r.step();assert.equal(b.status,'retired');let r2=new Race(t,defaultDrivers(),{retire:false});r2.state='running';b=r2.balls[0];b.status='active';b.s=.23*t.length;b.x=WIDTH/2+3.2;b.v=4;b.vx=1;r2.step();assert.equal(b.status,'active');assert(b.vx<0)});
 test('esteira acelera a esfera e recupera altura',()=>{let t=makeTrack(TRACKS[0]),r=new Race(t,defaultDrivers());let b=r.balls[0];r.state='running';b.s=.85*t.length;b.status='active';b.v=0;for(let i=0;i<120;i++)r.step();assert(b.v>4);assert(t.at(b.s).y>t.at(.85*t.length).y)});
 test('colisão entre esferas transfere velocidade',()=>{let r=new Race(makeTrack(TRACKS[0]),defaultDrivers());let a=r.balls[0],b=r.balls[1];Object.assign(a,{status:'active',s:20,x:0,v:8,vx:0});Object.assign(b,{status:'active',s:20+RADIUS,x:0,v:2,vx:0});r.collide();assert(a.v<8);assert(b.v>2)});
+
+test('rolagem 3D: quatérnion normalizado e rotação nos três eixos em curva inclinada',()=>{
+ const t=makeTrack(TRACKS[0]),r=new Race(t,defaultDrivers(),{driverCount:1,retire:false});r.state='running';const b=r.balls[0];
+ Object.assign(b,{s:.19*t.length,x:1,v:8,vx:2,status:'active'});
+ const initial=[...b.q];for(let i=0;i<90;i++)r.step();
+ assert.notDeepEqual(b.q,initial);assert(Math.abs(Math.hypot(...b.q)-1)<1e-9);assert(b.q.slice(0,3).every(v=>Math.abs(v)>.001),JSON.stringify(b.q));
+ assert(b.omega.every(Number.isFinite));
+});
+test('parede: esfera não atravessa, rebate, perde componente tangencial e adquire rotação',()=>{
+ const t=makeTrack(TRACKS[0]),r=new Race(t,defaultDrivers(),{driverCount:1,wallRestitution:.7,wallFriction:.3});
+ const b=r.balls[0];Object.assign(b,{s:.1*t.length,x:WIDTH/2-RADIUS+.2,v:6,vx:4,status:'active'});
+ r.wallContact(b);assert(b.x<=WIDTH/2-RADIUS+.000001);assert(b.vx<0);assert(Math.abs(b.vx+2.8)<.15);assert(b.v<6);assert(b.wallHits===1);assert(Math.hypot(...b.omega)>0);
+ const velocity=b.vx;r.wallContact(b);assert.equal(b.vx,velocity);
+});
+test('colisão: resolve penetração longitudinal, transfere momento e gera atrito/impulso',()=>{
+ const t=makeTrack(TRACKS[0]),r=new Race(t,defaultDrivers(),{driverCount:2,ballRestitution:.8});
+ const [a,b]=r.balls;Object.assign(a,{status:'active',s:20,x:0,v:8,vx:.8});Object.assign(b,{status:'active',s:20+.65,x:.08,v:2,vx:-.4});
+ const before=(a.mass*a.v+b.mass*b.v);r.collide();const after=(a.mass*a.v+b.mass*b.v);
+ assert(a.v<8&&b.v>2);assert(Math.abs(after-before)<1.2);assert(Math.hypot(...t.center(a.s,a.x).map((v,i)=>v-t.center(b.s,b.x)[i]))>1.17);assert(a.ballHits>0&&b.ballHits>0);assert(Math.hypot(...a.omega)>0);
+});
+test('quantidade configurável, inclusive treino solo e manutenção das configurações inativas',()=>{
+ const t=makeTrack(TRACKS[0]);for(let n of [1,5,12,22]){const r=new Race(t,defaultDrivers(),{driverCount:n});assert.equal(r.balls.length,n);r.reset('qual');assert.equal(r.balls.length,n)} 
+});
+test('sensores dão intervalos em tempo real medido, não distância estimada; cada sensor conta uma vez',()=>{
+ const t=makeTrack(TRACKS[0]),r=new Race(t,defaultDrivers(),{driverCount:2}),[a,b]=r.balls,spacing=t.length/t.sensorCount;
+ for(let x of [a,b]){x.status='active';x.s=spacing+.1}
+ r.time=3;r.recordCrossings(a,-.01,1);r.time=4.25;r.recordCrossings(b,-.01,1);
+ assert.equal(a.nextSensor,2);assert.equal(b.nextSensor,2);assert(Math.abs(r.gap(a,b).seconds-1.25)<1e-8);const recorded=b.sensorTimes[1];
+ b.s=spacing-.2;r.recordCrossings(b,spacing+.1,1);b.s=spacing+.2;r.recordCrossings(b,spacing-.2,1);assert.equal(b.sensorTimes[1],recorded);assert.equal(b.nextSensor,2);
+});
+test('classificação -> grid -> corrida automática sem clique e com pausa no intervalo',()=>{
+ const t=makeTrack(TRACKS[2]),r=new Race(t,defaultDrivers(),{driverCount:3,qualLaps:1,laps:1,autoRace:true,retire:false});
+ r.reset('qual');r.start();for(let i=0;i<240/STEP&&r.state!=='intermission';i++)r.step();
+ assert.equal(r.state,'intermission');const grid=[...r.grid];assert.equal(grid.length,3);r.pause();const wait=r.intermission;r.step(2);assert.equal(r.intermission,wait);r.start();r.step(9);assert.equal(r.mode,'race');assert.equal(r.state,'countdown');assert.deepEqual(r.balls.map(x=>x.id),grid);advance(r,220);assert.equal(r.state,'finished');
+});
+test('esfera bloqueada recebe assistência automática, sem alterar a contagem de voltas',()=>{
+ const t=makeTrack(TRACKS[0]),r=new Race(t,defaultDrivers(),{driverCount:1,retire:false});r.state='running';const b=r.balls[0];Object.assign(b,{status:'active',s:t.length*.96,v:0,vx:0,progressMark:t.length*.96,stuck:3.9});
+ r.step();assert(b.assist>0);assert(b.assists===1);assert(b.v>0);assert.equal(b.laps,0);
+});
+test('randomização reproduzível e segura: apenas participantes ativos',()=>{
+ const initial=defaultDrivers(),a=randomizeDrivers(initial,555,4),b=randomizeDrivers(initial,555,4);assert.deepEqual(a,b);assert.notDeepEqual(a.slice(0,4),initial.slice(0,4));assert.deepEqual(a.slice(4),initial.slice(4));assert(a.slice(0,4).every((d,i)=>d.id===initial[i].id&&d.name===initial[i].name&&d.mass>=3&&d.mass<=15&&d.grip>=.15&&d.grip<=.95&&/^#[0-9a-f]{6}$/.test(d.color)));assert.equal(randomizeDrivers(initial,555,4,{colors:false})[0].color,initial[0].color);
+});

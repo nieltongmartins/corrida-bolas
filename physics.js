@@ -1,5 +1,5 @@
 // Motor de corrida em coordenadas curvilíneas (metros, segundos, gramas).
-export const RADIUS=.60, WIDTH=7.2, STEP=1/120;
+export const RADIUS=.60, WIDTH=7.2, STEP=1/120, WALL_HEIGHT=.82, MAX_DRIVERS=22;
 export const TRACKS=[
  {id:'serra',name:'Serra do Vento',tag:'Montanha · 8 curvas',theme:'mountain',points:[[0,-34],[39,-35],[53,-14],[39,7],[7,0],[-10,13],[23,30],[-32,35],[-51,15],[-47,-21]],height:21,liftStart:.83,escape:[[.18,.29],[.58,.70]],cameras:[.025,.17,.30,.49,.66,.84]},
  {id:'porto',name:'Porto Aurora',tag:'Urbano · 10 curvas',theme:'city',points:[[-36,-30],[12,-30],[46,-28],[51,-3],[25,5],[34,25],[3,36],[-4,12],[-29,16],[-52,30],[-59,-4]],height:18,liftStart:.80,escape:[[.14,.22],[.40,.49],[.65,.73]],cameras:[.025,.16,.33,.47,.68,.84]},
@@ -44,12 +44,24 @@ export function makeTrack(config){
   p.escape=config.escape.some(([a,b])=>p.t>=a&&p.t<b);
  }
  function at(s){
-  let u=mod(s,length)/ds,i=Math.floor(u),f=u-i,a=samples[i],b=samples[(i+1)%n],p={...a};
+  let u=mod(s,length)/ds,i=Math.floor(u),f=u-i,a=samples[i],b=samples[(i+1)%n],p={lift:a.lift,escape:a.escape};
   for(const k of ['x','y','z','tx','tz','nx','nz','slope','curve','bank'])p[k]=a[k]+(b[k]-a[k])*f;
   p.t=mod(s,length)/length;return p;
  }
  function point(s,lateral=0,yOffset=0){let p=at(s);return [p.x+p.nx*lateral,p.y-p.bank*lateral+yOffset,p.z+p.nz*lateral]}
- return {config,length,ds,samples,at,point};
+ // Uma abertura de escape possui ombros afunilados. A mesma borda é usada no render e na física.
+ function boundary(s){
+  const u=mod(s,length)/length;
+  if((u>=config.liftStart&&u<.94)||(config.midLift&&u>=config.midLift[0]&&u<config.midLift[1]))return {escape:false,width:WIDTH/2,open:0};
+  let zone=config.escape.find(([a,b])=>u>=a&&u<b);
+  if(!zone)return {escape:false,width:WIDTH/2,open:0};
+  const dist=Math.min((u-zone[0])*length,(zone[1]-u)*length);
+  let open=smooth(clamp(dist/5.5,0,1));
+  return {escape:true,width:WIDTH/2+3.65*open,open};
+ }
+ function frame(s,x=0,p=at(s)){const k=Math.max(.45,1-p.curve*x),forward=unit([p.tx*k,p.slope,p.tz*k]),side0=unit([p.nx,-p.bank,p.nz]),up=unit(cross3(side0,forward)),side=unit(cross3(forward,up));return {forward,side,up}}
+ function center(s,x=0){let p=at(s),up=frame(s,x,p).up;return [p.x+p.nx*x+up[0]*RADIUS,p.y-p.bank*x+up[1]*RADIUS,p.z+p.nz*x+up[2]*RADIUS]}
+ return {config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
@@ -59,91 +71,180 @@ export function sanitizeDrivers(data){
  if(!Array.isArray(data))return defaults;
  return defaults.map((d,i)=>{let x=data[i]||{};return {...d,name:typeof x.name==='string'&&x.name.trim()?x.name.trim().slice(0,24):d.name,color:/^#[0-9a-f]{6}$/i.test(x.color)?x.color:d.color,mass:Number.isFinite(+x.mass)?clamp(+x.mass,3,15):d.mass,grip:Number.isFinite(+x.grip)?clamp(+x.grip,.15,.95):d.grip}});
 }
+// Vetores e quatérnions em coordenadas do mundo (X, Y, Z).
+const add3=(a,b)=>a.map((v,i)=>v+b[i]),sub3=(a,b)=>a.map((v,i)=>v-b[i]),scale3=(a,k)=>a.map(v=>v*k);
+const dot3=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0),cross3=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unit=a=>scale3(a,1/(Math.hypot(...a)||1));
+export function multiplyQuat(a,b){return [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]]}
+export function integrateOrientation(q,omega,dt){let speed=Math.hypot(...omega);if(speed<1e-8)return q;let half=speed*dt*.5,k=Math.sin(half)/speed;return unit(multiplyQuat([omega[0]*k,omega[1]*k,omega[2]*k,Math.cos(half)],q))}
 function rng(seed){let x=seed>>>0;return ()=>{x=(1664525*x+1013904223)>>>0;return x/4294967296}}
+export function countDrivers(n){return n===undefined||n===null||n===''||!Number.isFinite(Number(n))?MAX_DRIVERS:clamp(Math.floor(Number(n)),1,MAX_DRIVERS)}
+// Mantém nomes e IDs estáveis; sorteia características e uma paleta distribuída no espectro.
+export function randomizeDrivers(drivers,seed=Date.now(),count=MAX_DRIVERS,{colors=true,physics=true}={}){
+ let valid=sanitizeDrivers(drivers),r=rng(seed),h=r()*360;
+ const hueToHex=(h,s,l)=>{let a=s*Math.min(l,1-l),f=n=>{let k=(n+h/30)%12;return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')};return '#'+f(0)+f(8)+f(4)};
+ for(let i=0;i<countDrivers(count);i++){let d=valid[i];if(physics){d.mass=+(4+r()*7).toFixed(1);d.grip=+(0.28+r()*.48).toFixed(2)}if(colors){h=(h+137.508)%360;d.color=hueToHex(h,.65+r()*.18,.44+r()*.18)}}
+ return valid;
+}
+const planarVelocity=(b,f)=>add3(scale3(f.forward,b.v),scale3(f.side,b.vx));
+const inertiaInv=b=>1/(.4*b.mass*RADIUS*RADIUS);
+function impulseBody(b,f,impulse,contact){
+ const vel=add3(planarVelocity(b,f),scale3(impulse,1/b.mass));
+ b.v=clamp(dot3(vel,f.forward),-7,25);b.vx=clamp(dot3(vel,f.side),-13,13);
+ b.omega=add3(b.omega,scale3(cross3(contact,impulse),inertiaInv(b)));
+}
 export class Race{
- constructor(track,drivers,{laps=5,qualLaps=2,seed=2026,retire=true}={}){
-  this.track=track;this.drivers=sanitizeDrivers(drivers);this.laps=clamp(Math.floor(+laps)||5,1,30);this.qualLaps=clamp(Math.floor(+qualLaps)||2,1,5);this.seed=seed;this.retire=retire;this.grid=[];this.reset('race');
+ constructor(track,drivers,{laps=5,qualLaps=2,seed=2026,retire=true,driverCount=MAX_DRIVERS,autoRace=false,wallRestitution=.64,ballRestitution=.72,wallFriction=.18}={}){
+  this.track=track;this.driverCount=countDrivers(driverCount);this.drivers=sanitizeDrivers(drivers).slice(0,this.driverCount);this.laps=clamp(Math.floor(+laps)||5,1,30);this.qualLaps=clamp(Math.floor(+qualLaps)||2,1,5);this.seed=seed;this.retire=retire;this.autoRace=autoRace===true;this.wallRestitution=clamp(+wallRestitution||.64,.15,.95);this.ballRestitution=clamp(+ballRestitution||.72,.15,.95);this.wallFriction=clamp(+wallFriction||.18,.03,.6);this.grid=[];this.serial=0;this.reset('race');
  }
  reset(mode='race'){
-  this.mode=mode;this.time=0;this.countdown=3;this.state='ready';this.events=[];this.random=rng(this.seed+(mode==='qual'?81:0));this.finishOrder=[];
-  const order=this.grid.length&&mode==='race'?this.grid:this.drivers.map(d=>d.id);
+  this.serial++;this.mode=mode;this.time=0;this.countdown=3;this.state='ready';this.events=[];this.eventSequence=0;this.random=rng(this.seed+(mode==='qual'?81:0));this.finishOrder=[];this.intermission=0;this.qualifiedResults=null;
+  if(mode==='qual')this.grid=[];
+  const order=this.grid.length===this.driverCount&&mode==='race'&&this.grid.every(id=>this.drivers.some(d=>d.id===id))?this.grid:this.drivers.map(d=>d.id);
   this.balls=order.map((id,i)=>{
-   let d=this.drivers.find(d=>d.id===id);
-   return {...d,s:mode==='qual'?0:-1.0-Math.floor(i/4)*1.55,
-    x:mode==='qual'?0:(i%4-1.5)*1.52,v:0,vx:0,angle:0,laps:0,lapStart:null,best:Infinity,last:null,finish:null,status:mode==='qual'?'waiting':'grid',release:mode==='qual'?i*.8:0,escapeTime:0,lastEscape:-999,stuck:0,previous:0,impulse:0};
+   let d=this.drivers.find(d=>d.id===id),s=mode==='qual'?0:-1.0-Math.floor(i/4)*1.55;
+   return {...d,s,x:mode==='qual'?0:(i%4-1.5)*1.52,v:0,vx:0,q:[0,0,0,1],omega:[0,0,0],laps:0,lapStart:null,best:Infinity,last:null,finish:null,status:mode==='qual'?'waiting':'grid',release:mode==='qual'?i*.8:0,escapeTime:0,lastEscape:-999,stuck:0,progressMark:s,assist:0,assists:0,impact:0,impactKind:'',lastImpact:-999,wallHits:0,ballHits:0,nextSensor:0,sensorTimes:[],lapTimes:[]};
   });
  }
  start(){if(this.state==='ready'){this.state='countdown';this.countdown=3;}else if(this.state==='paused')this.state=this.previousState||'running'}
- pause(){if(['running','countdown'].includes(this.state)){this.previousState=this.state;this.state='paused'}}
- emit(kind,message,ball){this.events.unshift({kind,message,id:ball?.id,time:this.time});this.events.length=Math.min(30,this.events.length)}
- retireBall(b,why){b.status='retired';this.emit('yellow',b.name+' abandonou: '+why,b)}
+ pause(){if(['running','countdown','intermission'].includes(this.state)){this.previousState=this.state;this.state='paused'}}
+ emit(kind,message,ball,details={}){this.events.unshift({seq:++this.eventSequence,kind,message,id:ball?.id,time:this.time,...details});this.events.length=Math.min(48,this.events.length)}
+ retireBall(b,why){if(b.status==='retired')return;b.status='retired';b.v=0;b.vx=0;this.emit('yellow',b.name+' abandonou: '+why,b)}
+ impact(b,power,kind){
+  b.impact=Math.max(b.impact,clamp(power/7,.1,1));b.impactKind=kind;
+  if(kind==='wall')b.wallHits++;else b.ballHits++;
+  if(power>2.8&&this.time-b.lastImpact>2.8){b.lastImpact=this.time;this.emit('impact',b.name+(kind==='wall'?' tocou a barreira':' sofreu uma colisão'),b,{power,contact:kind})}
+ }
+ // Barreira de largura compartilhada com a malha 3D; restituição normal e atrito tangencial.
+ wallContact(b,oldS=b.s){
+  const t=this.track,edge=WIDTH/2-RADIUS;if(Math.abs(b.x)<=edge+1e-6)return;const bound=t.boundary(b.s),sign=Math.sign(b.x)||1;
+  let limit=bound.width-RADIUS;
+  if(Math.abs(b.x)<=limit+1e-6)return;
+  if(bound.escape&&bound.open>.94&&Math.abs(b.x)>limit){
+   if(this.retire&&this.mode==='race'){this.retireBall(b,'saída de pista');return}
+   b.x=sign*limit;b.vx=-sign*Math.max(1.5,Math.abs(b.vx)*.45);b.v*=.88;return;
+  }
+  b.x=sign*limit;
+  const f=t.frame(b.s,b.x),slope=(t.boundary(b.s+.16).width-t.boundary(b.s-.16).width)/.32;
+  // A normal aponta para dentro, inclusive nos afunilamentos da área de escape.
+  const n=unit(add3(scale3(f.forward,slope),scale3(f.side,-sign)));
+  const vel=planarVelocity(b,f),vn=dot3(vel,n);if(vn>=0)return;
+  const contact=scale3(n,-RADIUS),tangent=unit(sub3(f.forward,scale3(n,dot3(f.forward,n))));
+  let e=this.wallRestitution;if(-vn<.55)e=.12;
+  const j=-(1+e)*vn*b.mass;
+  const slip=dot3(add3(vel,cross3(b.omega,contact)),tangent);
+  const jt=clamp(-slip/(1/b.mass+RADIUS*RADIUS*inertiaInv(b)),-this.wallFriction*j,this.wallFriction*j);
+  impulseBody(b,f,add3(scale3(n,j),scale3(tangent,jt)),contact);
+  if(-vn>.45)this.impact(b,-vn,'wall');
+ }
+ // Sensores virtuais absolutos (inclusive linha de chegada); cada passagem é registrada apenas uma vez.
+ recordCrossings(b,old,dt){
+  const L=this.track.length,N=this.track.sensorCount,spacing=L/N;
+  if(b.s<=old||b.status!=='active')return;
+  while(b.nextSensor*spacing<=b.s+1e-9){
+   const idx=b.nextSensor++,target=idx*spacing;
+   const crossing=this.time-dt+dt*clamp((target-old)/(b.s-old),0,1);
+   b.sensorTimes[idx]=crossing;
+   if(idx===0){b.lapStart=crossing;continue}
+   if(idx%N!==0)continue;
+   const lap=idx/N,elapsed=crossing-(b.lapStart??crossing);
+   b.laps=lap;b.last=elapsed;b.best=Math.min(b.best,elapsed);b.lapTimes.push(elapsed);b.lapStart=crossing;
+   this.emit('lap',b.name+' completou a volta '+lap,b,{lap,lapTime:elapsed,best:b.best});
+   if(lap>=(this.mode==='qual'?this.qualLaps:this.laps)){b.status='finished';b.finish=crossing;this.finishOrder.push(b.id);this.emit('finish',b.name+' concluiu a '+(this.mode==='qual'?'classificação':'corrida'),b);break}
+  }
+ }
+ gap(ahead,behind){
+  if(!ahead||!behind||behind.status==='retired')return null;
+  if(ahead.finish!==null&&behind.finish!==null)return {seconds:Math.max(0,behind.finish-ahead.finish),sensor:'finish'};
+  if(ahead.s-behind.s>=this.track.length)return {laps:Math.floor((ahead.s-behind.s)/this.track.length)};
+  const idx=Math.min(ahead.nextSensor,behind.nextSensor)-1;
+  if(idx<0)return null;
+  const a=ahead.sensorTimes[idx],b=behind.sensorTimes[idx];
+  if(!Number.isFinite(a)||!Number.isFinite(b)||b<a)return null;
+  return {seconds:b-a,sensor:idx};
+ }
  step(dt=STEP){
+  if(this.state==='intermission'){
+   this.intermission-=dt;if(this.intermission<=0){let results=this.qualifiedResults;this.reset('race');this.qualifiedResults=results;this.start()}return;
+  }
   if(this.state==='countdown'){this.countdown-=dt;if(this.countdown<=0){this.state='running';this.emit('green',this.mode==='qual'?'Pista liberada para classificação':'Largada autorizada!');}return}
   if(this.state!=='running')return;
   this.time+=dt;
-  let t=this.track,L=t.length;
+  const t=this.track,previous=new Map();
   for(let b of this.balls){
    if(b.status==='waiting'||b.status==='grid'){
     if(this.time<b.release)continue;
-    b.status='active';b.v=3.3+this.random()*.15;b.vx=(this.random()-.5)*.3;if(this.mode==='qual')b.lapStart=this.time;
+    b.status='active';b.v=3.3+this.random()*.15;b.vx=(this.random()-.5)*.3;
+    if(this.mode==='qual'){b.lapStart=this.time;b.sensorTimes[0]=this.time;b.nextSensor=1}
    }
    if(b.status!=='active')continue;
-   let p=t.at(b.s),inside=Math.abs(b.x)<=WIDTH/2-RADIUS*.7,runoff=!inside&&p.escape;
-   // Força de gravidade e resistência de rolamento/aerodinâmica. Massa altera arrasto e colisões.
-   let grav=-9.81*p.slope/1.4, drag=(.045+.0045*b.v*b.v)*(5/b.mass),roll=.045+.09*b.grip;
-   let old=b.s;
+   previous.set(b.id,b.s);b.impact=Math.max(0,b.impact-dt*3.5);
+   const p=t.at(b.s),edge=WIDTH/2-RADIUS,runoff=Math.abs(b.x)>edge&&t.boundary(b.s).escape;
+   const grav=-9.81*p.slope/1.4,drag=(.045+.0045*b.v*b.v)*(5/b.mass),roll=.045+.09*b.grip;
    if(p.lift){b.v+=(5.8-b.v)*dt*5;b.vx*=Math.exp(-dt*4);b.vx+=-b.x*dt*.45}
    else {
-    b.v=Math.max(0,b.v+(grav-drag-roll-(runoff?1.9:0))*dt);
-    let effective=Math.max(.45,1-p.curve*b.x);
-    let outward=-p.curve*(b.v/effective)**2;
-    b.vx+=(outward+9.81*p.bank-b.vx*(1.4+b.grip*2.8)+(this.random()-.5)*.8)*dt;
-    if(runoff){b.vx+=-Math.sign(b.x)*dt*7;b.vx*=Math.exp(-dt*1.5);}
+    let resistance=drag+roll+(runoff?1.5:0);let next=b.v+(grav-Math.sign(b.v)*resistance)*dt;
+    if(Math.sign(next)!==Math.sign(b.v)&&Math.abs(grav)<resistance)next=0;b.v=next;
+    const effective=Math.max(.45,1-p.curve*b.x),outward=-p.curve*(b.v/effective)**2;
+    b.vx+=(outward+9.81*p.bank-b.vx*(1.1+b.grip*2.6)+(this.random()-.5)*.65)*dt;
+    if(runoff){b.vx+=-Math.sign(b.x)*dt*7;b.vx*=Math.exp(-dt*1.3);}
    }
-   b.v=clamp(b.v,0,23);b.vx=clamp(b.vx,-11,11);
-   b.s+=b.v*dt/Math.max(.50,1-p.curve*b.x);b.x+=b.vx*dt;b.angle+=b.v*dt/RADIUS;
-   const edge=WIDTH/2-RADIUS*.7;
-   if(Math.abs(b.x)>edge){
-    if(!p.escape||p.lift){b.x=Math.sign(b.x)*edge;b.vx*=-.38;b.v*=Math.exp(-dt*1.2)}
-    else if(Math.abs(b.x)>WIDTH/2+3.1){
-     if(this.retire&&this.mode==='race'){this.retireBall(b,'saída de pista');continue}
-     b.x=Math.sign(b.x)*(WIDTH/2+3.0);b.vx=-Math.sign(b.x)*2.0;
-    }
-   }
-   if(runoff&&b.escapeTime===0&&this.time-b.lastEscape>6){this.emit('yellow',b.name+' na área de escape',b);b.lastEscape=this.time;}
+   // Reboque suave quando uma esfera fica parada, recua ou permanece bloqueada.
+   if(b.assist>0){b.assist-=dt;b.v+=(Math.max(3.6,b.v)-b.v)*dt*5;b.vx+=(-b.x*.9-b.vx)*dt*3}
+   b.v=clamp(b.v,-7,23);b.vx=clamp(b.vx,-11,11);
+   b.s+=b.v*dt/Math.max(.50,1-p.curve*b.x);b.x+=b.vx*dt;
+   this.wallContact(b,previous.get(b.id));if(b.status!=='active')continue;
+   if(runoff&&b.escapeTime===0&&this.time-b.lastEscape>6){this.emit('yellow',b.name+' na área de escape',b);b.lastEscape=this.time}
    b.escapeTime=runoff?b.escapeTime+dt:0;
-   if(b.v<.32&&!p.lift)b.stuck+=dt;else b.stuck=0;
-   if(b.stuck>4){
-    if(this.retire&&this.mode==='race'&&Math.abs(b.x)>edge){this.retireBall(b,'imobilizada');continue}
-    // Assistência mecânica de baixa velocidade evita bloqueio da prova.
-    b.v=2.7;b.vx=-b.x*.6;b.stuck=0;this.emit('info',b.name+' recebeu assistência de pista',b);
-   }
-   // Cruzamento dirigido da linha por progresso absoluto; nunca conta volta ao retornar lateralmente.
-   if(old<0&&b.s>=0)b.lapStart=this.time;
-   let lap=Math.floor(b.s/L);
-   if(lap>b.laps){
-    let crossing=this.time-dt+dt*clamp((lap*L-old)/(b.s-old||1),0,1);
-    let elapsed=crossing-(b.lapStart??0);b.laps=lap;b.last=elapsed;b.best=Math.min(b.best,elapsed);b.lapStart=crossing;
-    if(b.laps>=(this.mode==='qual'?this.qualLaps:this.laps)){b.status='finished';b.finish=crossing;this.finishOrder.push(b.id);this.emit('finish',b.name+' concluiu a '+(this.mode==='qual'?'classificação':'corrida'),b)}
+   if(b.s>b.progressMark+.85){b.progressMark=b.s;b.stuck=0;}else b.stuck+=dt;
+   if(b.stuck>3.8&&b.assist<=0){
+    if(this.retire&&this.mode==='race'&&b.assists>=2&&Math.abs(b.x)>edge){this.retireBall(b,'imobilizada na área de escape');continue}
+    b.assist=1.8;b.assists++;b.stuck=0;b.progressMark=b.s;b.v=Math.max(b.v,1.8);b.vx=-b.x*.5;
+    this.emit('info',b.name+' recebeu assistência mecânica automática',b);
    }
   }
   if(this.mode==='race')this.collide();
+  for(let b of this.balls){if(b.status!=='active'||!previous.has(b.id))continue;
+   const f=t.frame(b.s,b.x),vel=planarVelocity(b,f),rolling=scale3(cross3(f.up,vel),1/RADIUS),twist=dot3(b.omega,f.up)*Math.exp(-dt*(.85+b.grip));
+   const desired=add3(rolling,scale3(f.up,twist)),blend=1-Math.exp(-dt*(4+10*b.grip));
+   b.omega=b.omega.map((w,i)=>w+(desired[i]-w)*blend);
+   b.q=integrateOrientation(b.q,b.omega,dt);this.recordCrossings(b,previous.get(b.id),dt);
+  }
+  if(this.finishOrder.length>1)this.finishOrder.sort((a,b)=>this.balls.find(x=>x.id===a).finish-this.balls.find(x=>x.id===b).finish);
   if(this.balls.every(b=>['finished','retired'].includes(b.status))){
-   this.state='finished';if(this.mode==='qual')this.grid=this.standings().map(b=>b.id);
+   this.state='finished';if(this.mode==='qual'){
+    this.grid=this.standings().map(b=>b.id);this.qualifiedResults=this.standings().map(b=>({id:b.id,name:b.name,color:b.color,best:b.best}));
+    if(this.autoRace){this.state='intermission';this.intermission=8;this.emit('finish','Grid definido · largada automática em instantes');return}
+   }
    this.emit('finish',this.mode==='qual'?'Grid definido pela melhor volta':'Bandeirada final');
   }
  }
  collide(){
-  let active=this.balls.filter(b=>b.status==='active'),L=this.track.length,diam=RADIUS*2;
-  for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){
-   let a=active[i],b=active[j],ds=mod(b.s-a.s+L/2,L)-L/2,dx=b.x-a.x,d=Math.hypot(ds,dx);
-   if(d>=diam)continue;
-   if(d<1e-5){dx=.001;d=.001}
-   let ns=ds/d,nx=dx/d,ia=1/a.mass,ib=1/b.mass,sep=(diam-d)*.51/(ia+ib);
-   // Não altera progresso longitudinal para evitar falsos cruzamentos de sensores.
-   a.x-=nx*sep*ia;b.x+=nx*sep*ib;
-   let rel=(b.v-a.v)*ns+(b.vx-a.vx)*nx;
-   if(rel<0){let impulse=-(1+.55)*rel/(ia+ib);a.v=Math.max(0,a.v-impulse*ns*ia);b.v=Math.max(0,b.v+impulse*ns*ib);a.vx-=impulse*nx*ia;b.vx+=impulse*nx*ib;}
+  const active=this.balls.filter(b=>b.status==='active'),t=this.track,L=t.length,diam=RADIUS*2;
+  // Múltiplas iterações resolvem o pelotão comprimido, inclusive em curvas e na emenda do circuito.
+  for(let iteration=0;iteration<3;iteration++){
+   for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){
+    const a=active[i],b=active[j];if(a.status!=='active'||b.status!=='active')continue;
+    const ds=mod(b.s-a.s+L/2,L)-L/2;if(Math.abs(ds)>3.6||Math.abs(b.x-a.x)>2)continue;
+    const pa=t.center(a.s,a.x),pb=t.center(b.s,b.x),delta=sub3(pb,pa);let d=Math.hypot(...delta);if(d>=diam)continue;
+    const fa=t.frame(a.s,a.x),fb=t.frame(b.s,b.x),n=d>1e-7?scale3(delta,1/d):fa.forward;d=Math.max(d,1e-7);
+    const ia=1/a.mass,ib=1/b.mass,sum=ia+ib,overlap=Math.max(0,diam-d-.002)*.74/sum;
+    // Corrige posição longitudinal e lateral de acordo com a massa, sem teleporte de volta.
+    a.s-=dot3(n,fa.forward)*overlap*ia/Math.max(.5,1-t.at(a.s).curve*a.x);a.x-=dot3(n,fa.side)*overlap*ia;
+    b.s+=dot3(n,fb.forward)*overlap*ib/Math.max(.5,1-t.at(b.s).curve*b.x);b.x+=dot3(n,fb.side)*overlap*ib;
+    const ra=scale3(n,RADIUS),rb=scale3(n,-RADIUS);
+    const va=add3(planarVelocity(a,fa),cross3(a.omega,ra)),vb=add3(planarVelocity(b,fb),cross3(b.omega,rb)),rel=sub3(vb,va),vn=dot3(rel,n);
+    if(vn<0){
+     const e=vn>-.45?.12:this.ballRestitution,j=-(1+e)*vn/sum;
+     let tangent=sub3(rel,scale3(n,vn));tangent=sub3(tangent,scale3(fa.up,dot3(tangent,fa.up)));tangent=sub3(tangent,scale3(n,dot3(tangent,n)));const speed=Math.hypot(...tangent),dir=unit(tangent);
+     const mu=.08+.12*(a.grip+b.grip)/2;
+     const jt=Math.min(mu*j,speed/(sum+RADIUS*RADIUS*(inertiaInv(a)+inertiaInv(b))));
+     const impulse=sub3(scale3(n,j),scale3(dir,jt));
+     impulseBody(a,fa,scale3(impulse,-1),ra);impulseBody(b,fb,impulse,rb);
+     if(-vn>.40){this.impact(a,-vn,'ball');this.impact(b,-vn,'ball')}
+    }
+   }
+   for(let b of active)if(b.status==='active')this.wallContact(b);
   }
  }
  standings(){
@@ -155,4 +256,5 @@ export class Race{
   });
  }
 }
-export const formatTime=s=>Number.isFinite(s)?Math.floor(s/60)+':'+(s%60).toFixed(3).padStart(6,'0'):'—';
+export const formatTime=s=>{if(!Number.isFinite(s))return '—';let ms=Math.max(0,Math.round(s*1000));return Math.floor(ms/60000)+':'+(Math.floor(ms%60000/1000)).toString().padStart(2,'0')+'.'+(ms%1000).toString().padStart(3,'0')};
+export function formatGap(g){return g?.laps?'+'+g.laps+' V':Number.isFinite(g?.seconds)?'+'+g.seconds.toFixed(3)+' s':'—'}
