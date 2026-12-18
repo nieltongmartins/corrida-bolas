@@ -127,14 +127,18 @@ export class Renderer{
   // Belt slats move uphill independently of camera and paused time.
   const t=this.track;let belts=[[t.config.liftStart,.94],...(t.config.midLift?[t.config.midLift]:[])];
   for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*5.8)%2.5;s<end;s+=2.5){let p=t.at(s);this.draw(this.disc,t.point(s,0,.065),[.16,1,3.0],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
+  const markers=[];
   for(let b of race.balls){if(['waiting','retired','finished'].includes(b.status))continue;let p=t.at(b.s),pos=t.point(b.s,b.x,RADIUS);
    this.draw(this.disc,t.point(b.s,b.x,.055),[.75,1,.72],[.09,.10,.11],0,0,0,1);
    this.draw(this.sphere,pos,[RADIUS,RADIUS,RADIUS],rgb(b.color),Math.atan2(p.tx,p.tz),-b.angle,1);
-   if(showLabels&&(b.id===selected||mode==='overview'||mode==='broadcast')){
+   if(showLabels&&mode!=='onboard'&&(b.id===selected||mode==='overview'||mode==='broadcast')){
     let v=transform(vp,[pos[0],pos[1]+1.1,pos[2]]);if(v[3]<=0)continue;let x=(v[0]/v[3]+1)*w/2,y=(1-v[1]/v[3])*h/2;if(x<0||x>w||y<0||y>h)continue;
-    let r=(b.id===selected?13:9)*ratio;ctx.fillStyle=b.id===selected?'#f8fbff':'#0b1423da';ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.font='700 '+Math.round((b.id===selected?12:10)*ratio)+'px system-ui';ctx.fillStyle=b.id===selected?'#0b1423':'#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(b.id,x,y+.5);
+    let r=(b.id===selected?13:9)*ratio;markers.push({x,y,r,id:b.id,selected:b.id===selected});
    }
   }
+  // Em tomadas distantes, números se ocultam quando não há espaço. A esfera selecionada tem prioridade.
+  const visible=[];markers.sort((a,b)=>Number(b.selected)-Number(a.selected)||a.id-b.id);
+  for(const m of markers){if(visible.some(q=>Math.hypot(q.x-m.x,q.y-m.y)<q.r+m.r+3*ratio))continue;visible.push(m);ctx.fillStyle=m.selected?'#f8fbff':'#0b1423da';ctx.beginPath();ctx.arc(m.x,m.y,m.r,0,TAU);ctx.fill();ctx.font='700 '+Math.round((m.selected?12:10)*ratio)+'px system-ui';ctx.fillStyle=m.selected?'#0b1423':'#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(m.id,m.x,m.y+.5)}
   return this.camName;
  }
 }
