@@ -21,12 +21,29 @@ try{
  const originalColor=await page.locator('#driverConfig tr').first().locator('input[type=color]').inputValue();
  await page.locator('#randomizeBtn').click();assert.notEqual(await page.locator('#driverConfig tr').first().locator('input[type=color]').inputValue(),originalColor);
  await page.locator('#driverConfig tr').first().locator('input[type=text]').fill('Piloto X');
- await page.locator('#qualLaps').fill('1');await page.locator('#settingsForm button[type=submit]').click();
- await page.locator('#startRace').click();await page.locator('#speed').selectOption('8');
+ assert.equal(await page.locator('#basePace').inputValue(),'1.65');await page.locator('#qualLaps').fill('1');await page.locator('#settingsForm button[type=submit]').click();
+ await page.locator('#startRace').click();await page.locator('#speed').selectOption('1');
  await page.waitForFunction(()=>document.querySelector('#statusText').textContent==='EM PROVA',{},{timeout:20000});
  assert.equal(await page.locator('.timing-panel').isVisible(),false);
- await page.locator('#tvGraphic').waitFor({state:'visible',timeout:20000});await page.screenshot({path:'screenshots/tv-overlay.png'});
- await page.locator('#tvGraphic').waitFor({state:'hidden',timeout:20000});
+ assert.equal(await page.locator('#miniMap').isVisible(),true);
+ assert.equal(await page.locator('#stage #cameraCaption').count(),0);
+ assert((await page.locator('#liveBadge').boundingBox()).height<22);
+ await page.locator('#tvGraphic').waitFor({state:'visible',timeout:20000});
+ const stage=await page.locator('#stage').boundingBox(),graphic=await page.locator('#tvGraphic').boundingBox(),map=await page.locator('#miniMap').boundingBox();
+ assert(graphic.y>=stage.y+stage.height-1);assert(map.y>=stage.y+stage.height-1);
+ await page.locator('.broadcast').screenshot({path:'screenshots/tv-footer-desktop.png'});
+ await page.setViewportSize({width:390,height:844});await page.locator('#tvGraphic').waitFor({state:'visible',timeout:20000});
+ const smStage=await page.locator('#stage').boundingBox(),smGraphic=await page.locator('#tvGraphic').boundingBox(),smMap=await page.locator('#miniMap').boundingBox();
+ assert(smGraphic.y>=smStage.y+smStage.height-1);assert(smMap.y>=smStage.y+smStage.height-1);
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert(await page.locator('#tvBody .tv-row b').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=11));
+ await page.locator('.broadcast').screenshot({path:'screenshots/tv-footer-mobile.png'});
+ await page.setViewportSize({width:844,height:390});assert.equal(await page.locator('#miniMap').isVisible(),true);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.locator('.broadcast').screenshot({path:'screenshots/tv-landscape.png'});
+ await page.setViewportSize({width:1440,height:960});
+ await page.locator('#mapToggle').uncheck();assert.equal(await page.locator('#miniMap').isVisible(),false);await page.locator('#mapToggle').check();assert.equal(await page.locator('#miniMap').isVisible(),true);
+ await page.locator('#speed').selectOption('8');
+ await page.locator('#tvGraphic').waitFor({state:'hidden',timeout:20000});assert.equal(await page.locator('#miniMap').isVisible(),true);
  for(let mode of ['broadcast','fixed','onboard','chase','cinema','overview']){await page.locator('[data-mode='+mode+']').click();await page.waitForTimeout(250);assert(await page.locator('#cameraCaption').textContent());}
  await page.locator('[data-mode=onboard]').click();await page.locator('#graphicsMode').selectOption('clean');await page.waitForTimeout(350);assert.equal(await page.locator('#tvGraphic').isVisible(),false);await page.screenshot({path:'screenshots/onboard.png'});
  await page.locator('#graphicsMode').selectOption('panel');assert.equal(await page.locator('.timing-panel').isVisible(),true);
@@ -42,5 +59,5 @@ try{
  await page.waitForFunction(()=>document.querySelector('#statusText').textContent==='GRID DEFINIDO',{},{timeout:120000});
  assert.equal(await page.locator('#tvGraphic').isVisible(),true);
  await page.waitForFunction(()=>document.querySelector('#sessionText').textContent==='CORRIDA',{},{timeout:30000});
- assert.deepEqual(errors,[]);console.log('OK: WebGL, 6 câmeras, gráficos temporários, 1–22 esferas, aleatoriedade, sessão automática, pausa, persistência e layout móvel');
+ assert.deepEqual(errors,[]);console.log('OK: rodapé fora da imagem, minimapa permanente, 1×, gráficos temporários, WebGL, 6 câmeras, 1–22 esferas, sessão automática, pausa, persistência e layout móvel');
 }finally{await browser?.close();server.close()}

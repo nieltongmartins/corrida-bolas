@@ -1,6 +1,6 @@
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.2.0**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.2.1**.
 
 ## Executar
 
@@ -19,10 +19,11 @@ Acesse http://localhost:8080 em um navegador com WebGL. Abrir `index.html` via `
 3. Clique em **Classificar + corrida**: as esferas são liberadas individualmente, sem colisões entre elas, e o melhor tempo de cada uma define a posição de largada. Por padrão há uma intermissão de 8 segundos, seguida da largada automática com esse grid. Desmarque a opção correspondente nas configurações para fazer o início manualmente.
 4. Também é possível iniciar uma corrida diretamente, selecionar número de voltas, pausar, retomar ou reiniciar.
 5. Escolha entre TV automática (direção acompanha líder e disputas), vista aérea, seis câmeras fixas por pista, onboard, perseguição e cinematográfica. Selecione qualquer esfera ativa.
-6. Gráficos da transmissão: **TV temporária** (padrão) mostra posições, intervalos, tempos, telemetria e eventos por alguns segundos, com períodos de imagem limpa; **Tela limpa** mantém apenas o circuito e os indicadores básicos; **Painel completo** permite consultar toda a cronometragem permanentemente.
-7. Ao final, consulte pódio e resultado completo. A configuração permanece no navegador e pode ser exportada/importada em JSON; arquivos antigos são compatíveis.
+6. Gráficos da transmissão: **TV temporária** (padrão) mostra posições, intervalos, tempos, telemetria e eventos por alguns segundos, com períodos de imagem limpa. Os gráficos estão no rodapé, sem cobrir a pista; o minimapa acompanha as posições reais e permanece disponível (controle Mapa). **Tela limpa** mantém apenas o circuito, mapa opcional e os indicadores básicos; **Painel completo** permite consultar toda a cronometragem permanentemente.
+7. O ritmo padrão de 1× é calibrado para 1,65 segundos de simulação por segundo de exibição, sem mudar as forças, os cruzamentos de sensores ou os tempos de volta simulados. Em Configurações, selecione Original, Moderado, TV ou Rápido. Largada e intermissão mantêm seus tempos reais.
+8. Ao final, consulte pódio e resultado completo. A configuração permanece no navegador e pode ser exportada/importada em JSON; arquivos antigos são compatíveis.
 
-## Tecnologia e regras da v0.2.0
+## Tecnologia e regras da v0.2.1
 
 - WebGL e geometria 3D procedural: três circuitos, declives, zebras, áreas de escape, muros baixos, pneus, arquibancadas, esteiras e cenários temáticos.
 - Orientação tridimensional de cada esfera por quatérnion normalizado, com velocidade angular de rolagem calculada em coordenadas do mundo a partir da superfície e da velocidade longitudinal/lateral. Atrito de contato gera torque adicional durante impactos. O corpo não é deformável.
@@ -30,7 +31,7 @@ Acesse http://localhost:8080 em um navegador com WebGL. Abrir `index.html` via `
 - Paredes e limites de escape compartilham a mesma descrição geométrica; os ombros afunilam nas transições. O centro da esfera é limitado pela sua dimensão física, evitando atravessar a barreira. Área aberta pode resultar em abandono, ou retorno controlado se DNF estiver desabilitado.
 - Assistência automática de pista detecta falta de progresso e aplica força de recuperação sem clique ou teleporte. Recuperação/abandono fica registrado nas ocorrências. As esteiras transportam as esferas para cima.
 - Sensores virtuais espaçados aproximadamente 7,5 m e linha de chegada registram passagem pelo mesmo ponto com interpolação. Intervalo de cada posição é medido em segundos em relação à esfera imediatamente anterior; se ainda não houver sensor comum consistente, o valor é apresentado como indisponível. Atraso de voltas aparece como +N V.
-- Controle de sessão automático, gráficos de TV temporários em tempo de exibição real, pausa, telemetria, resultados, minimapa, configurações locais.
+- Controle de sessão automático, gráficos de TV temporários no rodapé, aviso de volta mais rápida e troca de liderança confirmada. Minimapa com posição lateral real, destaque do líder/selecionado e cache da geometria. Resolução WebGL adaptativa, ritmo de reprodução independente do integrador e controles persistentes de mapa/números.
 - **Limitação:** a orientação e os contatos são tridimensionais, mas a translação continua restrita à superfície curvilínea do circuito. Não há voo livre, saltos balísticos nem colisões com estruturas de outras pistas em 3D arbitrário. A resistência de rolamento/arrasto e a assistência de pista são aproximações de jogo; o navegador pode suspender a simulação em segundo plano. O grid atual e a sessão permanecem apenas na memória.
 
 ## Testar
@@ -40,6 +41,7 @@ npm test
 node --check app.js
 node --check renderer.js
 node --check broadcast.js
+node --check playback.js
 ```
 
 Testes unitários cobrem as três pistas, conclusão das sessões, grid e transição automática, 1–22 esferas, randomização, orientação 3D, impulsos e atrito, paredes, esteiras, saídas, recuperação, sensores sem duplicação, gráficos temporários e persistência (teste Chromium). O GitHub Actions executa o motor e a integração no Chromium com WebGL e captura screenshots.

@@ -19,3 +19,65 @@
 .randomize-line{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:11px}.randomize-line .muted{font-size:11px}.physics-settings input{width:74px}.setting-line select{min-width:63px}.driver-config tr[hidden]{display:none}.camera-options{flex-wrap:wrap}.options{flex-wrap:wrap}.options #driverCount{width:66px}
 @media(max-width:760px){.tv-clean .stage{height:clamp(275px,73vw,520px);max-height:none}.tv-graphic{left:8px;top:43px;width:min(260px,calc(100% - 16px));padding:8px 9px 7px}.tv-graphic h2{font-size:14px;margin:3px 0 5px}.tv-graphic-head{font-size:8px}.tv-row{font-size:10px;padding:3px 0;gap:5px;grid-template-columns:19px minmax(0,1fr) auto}.tv-row .driver-cell{font-size:10px}.tv-row .ball-dot{width:12px;height:12px}.tv-primary{gap:8px;margin:4px 0}.tv-primary strong{font-size:17px}.tv-primary .driver-ball{width:28px;height:28px}.tv-meter{margin-top:5px}.camera-options select{max-width:118px}.options label{font-size:10px}.options #driverCount{width:59px}}
 @media(max-height:500px) and (orientation:landscape){.tv-clean .stage{height:73dvh;max-height:none;min-height:240px}.tv-clean .topline{margin:6px 0}}
+
+/* V0.2.1 — imagem livre, cronometragem na faixa inferior reservada; não há sobreposição. */
+.sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.stage-top{top:7px;left:8px;right:auto}
+.live-tag{gap:4px;font-size:8px;letter-spacing:.35px;border:0;background:#08122092;padding:4px 6px;border-radius:4px;font-weight:650}
+.live-tag span{width:5px;height:5px;box-shadow:none;background:#ffcf69}
+.live-tag[data-state="running"] span{background:#39deac}.live-tag[data-state="finished"] span{background:#fff}
+.transmission-footer{display:grid;grid-template-columns:minmax(0,1fr) 128px;min-height:104px;border-top:1px solid #2b3849;border-bottom:1px solid #29384a;background:#101a27;padding:6px 10px;gap:9px;align-items:stretch}
+.transmission-footer.map-off{grid-template-columns:minmax(0,1fr)}
+.tv-information{min-width:0;display:flex;flex-direction:column;min-height:90px}
+.tv-status{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#a4b4c6;font-size:9px;font-weight:760;letter-spacing:.5px;font-variant-numeric:tabular-nums;padding:1px 2px 3px}
+.tv-idle{display:flex;flex:1;align-items:center;gap:8px;color:#a8bbcc;padding:0 3px;min-width:0}
+.tv-idle[hidden],.tv-leader[hidden],.mini-map[hidden]{display:none!important}
+.tv-leader{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700}.tv-leader .ball-dot{width:13px;height:13px}
+.transmission-footer .on-screen-card{position:static;max-width:100%;padding:3px 0;background:transparent;border:0;border-radius:0;box-shadow:none;gap:8px}
+.transmission-footer .on-screen-card small{font-size:8px}.transmission-footer .on-screen-card strong{font-size:12px}.transmission-footer .on-screen-card .speed b{font-size:16px}
+.transmission-footer .mini-map,.tv-clean .transmission-footer .mini-map{display:flex;position:static;width:auto;height:100%;min-width:0;padding:3px 5px;flex-direction:column;justify-content:center;align-items:center;border:0;border-left:1px solid #29394a;background:transparent;border-radius:0}
+.transmission-footer .mini-map div{font-size:8px;color:#8ca0b4;letter-spacing:.65px}
+.transmission-footer .mini-map canvas{display:block;width:100%;height:68px;object-fit:contain}
+.transmission-footer .tv-graphic{position:static;flex:1;width:100%;padding:0 2px;background:transparent;border:0;box-shadow:none;border-radius:0;min-width:0;animation:tv-in .15s ease-out}
+.transmission-footer .tv-graphic[hidden]{display:none}
+.transmission-footer .tv-graphic-head{height:15px;display:flex;align-items:center;justify-content:space-between;gap:4px}
+.transmission-footer .tv-graphic h2{font-size:12px;line-height:1.2;font-weight:720;color:#d5e4f0;margin:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#tvBody{display:grid;grid-template-columns:repeat(var(--tiles,5),minmax(0,1fr));gap:5px;align-items:stretch;min-width:0;margin-top:4px}
+.transmission-footer .tv-row{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:4px;row-gap:3px;padding:4px 5px;background:#172535;border:0;border-radius:4px;min-width:0;font-size:10px;line-height:1.15;align-content:center}
+.transmission-footer .tv-row .tv-pos{font-size:9px;color:#9bafc4;text-align:left}
+.transmission-footer .tv-row .driver-cell{font-size:11px;gap:4px;white-space:nowrap}
+.transmission-footer .tv-row .ball-dot{width:9px;height:9px}
+.transmission-footer .tv-row b{grid-column:1/-1;min-width:0;font-size:12px;line-height:1.2;letter-spacing:-.1px;color:#e0efff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.transmission-footer .tv-row.tv-metric{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px}
+.transmission-footer .tv-row.tv-metric>span{font-size:9px;color:#9cb0c6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
+.transmission-footer .tv-primary{display:flex;gap:6px;margin:0;padding:3px 5px;min-width:0;grid-column:span 2;background:#172535;border-radius:4px}
+.transmission-footer .tv-primary .driver-ball{width:21px;height:21px}
+.transmission-footer .tv-primary strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.transmission-footer .tv-primary small{display:block;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.transmission-footer .tv-primary>div{min-width:0}
+.transmission-footer .tv-event{grid-column:1/-1;line-height:1.35;font-size:11px;padding:6px 5px;color:#ffcc87}
+.tv-graphic[data-type="fastest"] h2{color:#d8b7ff}.tv-graphic[data-type="overtake"] h2{color:#7be1c4}
+.transmission-footer .tv-meter{height:2px;margin-top:4px;opacity:.55;background:var(--accent)}
+.camera-toggles{display:flex;gap:10px;align-items:center}
+#graphicsMode{max-width:155px}
+.tv-clean .topline{margin:9px 0}.tv-clean .topline h1{font-size:clamp(18px,2.5vw,26px);margin:0}.tv-clean .topline .eyebrow,.tv-clean .topline p,.tv-clean .track-picker{display:none}
+.tv-clean .stage{height:clamp(340px,53vw,680px);max-height:calc(100dvh - 280px)}
+.tv-clean .transmission-footer .on-screen-card{display:none}
+@media(max-width:760px){
+ .stage-top{top:5px;left:5px}.live-tag{font-size:7px;padding:3px 5px;gap:3px}.live-tag span{width:4px;height:4px}
+ .tv-clean .stage{height:clamp(260px,77vw,465px);max-height:none}
+ .transmission-footer{grid-template-columns:minmax(0,1fr) 83px;min-height:118px;padding:5px 6px;gap:5px}
+ .tv-information{min-height:106px}.tv-status{font-size:8px;padding:0 1px 2px}
+ .transmission-footer .mini-map{padding:3px 2px}.transmission-footer .mini-map canvas{height:70px}.transmission-footer .mini-map div{font-size:7px}
+ .transmission-footer .tv-graphic h2{font-size:11px}.transmission-footer .tv-graphic-head{height:14px}
+ #tvBody{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin-top:3px}
+ .transmission-footer .tv-row{padding:3px 3px;column-gap:2px;row-gap:2px}.transmission-footer .tv-row .tv-pos{font-size:9px}.transmission-footer .tv-row .driver-cell{font-size:10px;gap:2px}.transmission-footer .tv-row .ball-dot{width:7px;height:7px}.transmission-footer .tv-row b{font-size:11px;line-height:1.1}
+ .transmission-footer .tv-primary{grid-column:span 2}.transmission-footer .tv-primary strong{font-size:12px}.transmission-footer .tv-primary small{font-size:8px}.transmission-footer .tv-primary .driver-ball{width:17px;height:17px}
+ .transmission-footer .tv-row.tv-metric>span{font-size:9px}.transmission-footer .tv-event{font-size:10px}
+ .transmission-footer .tv-leader{font-size:10px}
+ .camera-options{gap:7px 10px}.camera-options select{max-width:131px}
+ .camera-toggles{gap:7px}.camera-toggles .toggle{font-size:10px}.camera-toggles input{width:13px;height:13px}
+ .tv-clean .topline{margin:7px 0}.tv-clean .topline h1{font-size:19px}
+}
+@media(max-width:365px){#tvBody{grid-template-columns:repeat(2,minmax(0,1fr))}.transmission-footer{min-height:142px;grid-template-columns:minmax(0,1fr) 75px}}
+@media(max-height:500px) and (orientation:landscape){.tv-clean .stage{height:71dvh;max-height:none;min-height:220px}.transmission-footer{min-height:83px}.tv-information{min-height:70px}.transmission-footer .mini-map canvas{height:52px}}
