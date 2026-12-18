@@ -1,6 +1,6 @@
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão inicial **0.1.0**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.2.0**.
 
 ## Executar
 
@@ -14,20 +14,24 @@ Acesse http://localhost:8080 em um navegador com WebGL. Abrir `index.html` via `
 
 ## Como utilizar
 
-1. Escolha Serra do Vento, Porto Aurora ou Cânion Rubro.
-2. Em **Configurações**, personalize nome, cor, massa (3–15 g), aderência das 22 esferas, semente, voltas de classificação e permissão de abandono. Salve no navegador ou exporte JSON.
-3. Clique em **Classificar**: as esferas são liberadas individualmente, sem colisões, e o melhor tempo de cada uma define a posição de largada.
-4. Concluída a classificação, inicie a corrida usando o grid ordenado. Também é possível correr diretamente.
-5. Troque câmeras e esfera selecionada em tempo real. Ajuste velocidade da simulação, pause ou reinicie a sessão. Ao final, consulte pódio e resultado completo.
+1. Escolha Serra do Vento, Porto Aurora ou Cânion Rubro e **1 a 22 esferas** (uma esfera permite treino solo).
+2. Em **Configurações**, personalize nome, cor, massa (3–15 g), aderência, rebote das paredes, rebote entre esferas, atrito das paredes, semente, voltas de classificação e permissão de abandono. Use **Randomizar esferas** para sortear massa/aderência e, opcionalmente, cores dos participantes ativos, preservando nomes e as configurações dos demais.
+3. Clique em **Classificar + corrida**: as esferas são liberadas individualmente, sem colisões entre elas, e o melhor tempo de cada uma define a posição de largada. Por padrão há uma intermissão de 8 segundos, seguida da largada automática com esse grid. Desmarque a opção correspondente nas configurações para fazer o início manualmente.
+4. Também é possível iniciar uma corrida diretamente, selecionar número de voltas, pausar, retomar ou reiniciar.
+5. Escolha entre TV automática (direção acompanha líder e disputas), vista aérea, seis câmeras fixas por pista, onboard, perseguição e cinematográfica. Selecione qualquer esfera ativa.
+6. Gráficos da transmissão: **TV temporária** (padrão) mostra posições, intervalos, tempos, telemetria e eventos por alguns segundos, com períodos de imagem limpa; **Tela limpa** mantém apenas o circuito e os indicadores básicos; **Painel completo** permite consultar toda a cronometragem permanentemente.
+7. Ao final, consulte pódio e resultado completo. A configuração permanece no navegador e pode ser exportada/importada em JSON; arquivos antigos são compatíveis.
 
-## Tecnologia
+## Tecnologia e regras da v0.2.0
 
-- WebGL e geometria 3D procedural: três circuitos, declives, zebras, áreas de escape, muros baixos, pneus, arquibancadas e cenários temáticos, esteiras animadas.
-- Motor desacoplado em coordenadas curvilíneas, passo fixo de 120 Hz, gravidade, resistência de rolamento/arrasto dependente de massa, colisões entre esferas, forças laterais e recuperação nas áreas de escape. Esteiras reais no modelo longitudinal transportam as esferas para cima, sem teleporte entre voltas.
-- Cronometragem pelos cruzamentos da linha de chegada, classificação por melhor volta, ordem de corrida por progresso absoluto e ordem de chegada, pausa, abandonos e telemetria.
-- TV automática, seis câmeras fixas por circuito, vista aérea, onboard, perseguição, cinematográfica; números opcionais e mapa.
-- Configurações locais via localStorage e JSON; o grid atual e a sessão permanecem somente na memória.
-- A física é uma aproximação em duas dimensões de progresso/lateral sobre uma superfície 3D, não um motor de corpos rígidos com seis graus de liberdade. Massa não multiplica a aceleração gravitacional: ela afeta a relação força/arrasto e a troca de momento. Não há simulação de saltos livres ou deformação das barreiras nesta versão.
+- WebGL e geometria 3D procedural: três circuitos, declives, zebras, áreas de escape, muros baixos, pneus, arquibancadas, esteiras e cenários temáticos.
+- Orientação tridimensional de cada esfera por quatérnion normalizado, com velocidade angular de rolagem calculada em coordenadas do mundo a partir da superfície e da velocidade longitudinal/lateral. Atrito de contato gera torque adicional durante impactos. O corpo não é deformável.
+- Motor de movimento sobre superfície com passo fixo de 120 Hz, gravidade, resistência, colisões iterativas entre esferas (massa, impulso, restituição, atrito e separação física), impactos nas paredes com rebote e perda tangencial. As cores dos anéis de impacto distinguem parede e outra esfera.
+- Paredes e limites de escape compartilham a mesma descrição geométrica; os ombros afunilam nas transições. O centro da esfera é limitado pela sua dimensão física, evitando atravessar a barreira. Área aberta pode resultar em abandono, ou retorno controlado se DNF estiver desabilitado.
+- Assistência automática de pista detecta falta de progresso e aplica força de recuperação sem clique ou teleporte. Recuperação/abandono fica registrado nas ocorrências. As esteiras transportam as esferas para cima.
+- Sensores virtuais espaçados aproximadamente 7,5 m e linha de chegada registram passagem pelo mesmo ponto com interpolação. Intervalo de cada posição é medido em segundos em relação à esfera imediatamente anterior; se ainda não houver sensor comum consistente, o valor é apresentado como indisponível. Atraso de voltas aparece como +N V.
+- Controle de sessão automático, gráficos de TV temporários em tempo de exibição real, pausa, telemetria, resultados, minimapa, configurações locais.
+- **Limitação:** a orientação e os contatos são tridimensionais, mas a translação continua restrita à superfície curvilínea do circuito. Não há voo livre, saltos balísticos nem colisões com estruturas de outras pistas em 3D arbitrário. A resistência de rolamento/arrasto e a assistência de pista são aproximações de jogo; o navegador pode suspender a simulação em segundo plano. O grid atual e a sessão permanecem apenas na memória.
 
 ## Testar
 
@@ -35,14 +39,15 @@ Acesse http://localhost:8080 em um navegador com WebGL. Abrir `index.html` via `
 npm test
 node --check app.js
 node --check renderer.js
+node --check broadcast.js
 ```
 
-Os testes unitários cobrem conclusão e tempos nas três pistas, passagem do grid classificatório, colisões, influência da massa, pausas, esteiras, saídas de pista e configuração dos competidores. O workflow `Validação do simulador` também roda teste de integração em Chromium com WebGL, câmeras, armazenamento e layout móvel.
+Testes unitários cobrem as três pistas, conclusão das sessões, grid e transição automática, 1–22 esferas, randomização, orientação 3D, impulsos e atrito, paredes, esteiras, saídas, recuperação, sensores sem duplicação, gráficos temporários e persistência (teste Chromium). O GitHub Actions executa o motor e a integração no Chromium com WebGL e captura screenshots.
 
-## Próximas evoluções propostas
+## Próximas evoluções
 
-- Física tridimensional completa, inclinação transversal e saltos com contato real.
-- Editor visual de circuito, setor a setor; pit lane, barreiras, gravidade e material por trecho.
-- Mais câmeras: drone, grua, zoom, replay e direção por disputa/ultrapassagem.
-- Cronometragem de setores, intervalos por sensores, voltas de atraso, acidentes, bandeiras e safety car mecânico.
-- Campeonatos, equipes e histórico; locução e ambiente de circuitos.
+- Física de voo livre, saltos, contato com malhas arbitrárias e impactos verticais.
+- Editor visual de circuito: setor, material, inclinação e barreiras por trecho.
+- Mais cenas de TV: drone, grua, zoom, replay e câmera automática por ultrapassagem.
+- Setores, acidentes, bandeiras e safety car mecânico.
+- Campeonatos, equipes, histórico, locução e ambiente de circuitos.

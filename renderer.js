@@ -1,4 +1,4 @@
-import {WIDTH,RADIUS} from './physics.js';
+import {WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
 const PI=Math.PI,TAU=PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{let l=Math.hypot(...a)||1;return a.map(v=>v/l)};
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
@@ -16,18 +16,21 @@ class Mesh{
  cylinder(center,r,h,color,n=12,r2=r){let [x,y,z]=center;for(let i=0;i<n;i++){let a=i/n*TAU,b=(i+1)/n*TAU,pt=(q,R,Y)=>[x+Math.cos(q)*R,Y,z+Math.sin(q)*R];
  this.quad(pt(a,r,y),pt(a,r2,y+h),pt(b,r2,y+h),pt(b,r,y),color);this.tri([x,y+h,z],pt(b,r2,y+h),pt(a,r2,y+h),color)}}
 }
-const VERT=`attribute vec3 aPos;attribute vec3 aNorm;attribute vec3 aCol;uniform mat4 uVP;uniform vec3 uOffset;uniform vec3 uScale;uniform float uAngle;uniform float uSpin;varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;
+const VERT=`attribute vec3 aPos;attribute vec3 aNorm;attribute vec3 aCol;uniform mat4 uVP;uniform vec3 uOffset;uniform vec3 uScale;uniform float uAngle;uniform float uSpin;uniform vec4 uQuat;varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;
 void main(){float c=cos(uAngle),s=sin(uAngle),q=cos(uSpin),r=sin(uSpin);vec3 p=aPos*uScale;vec3 n=aNorm;
 p=vec3(p.x,p.y*q-p.z*r,p.y*r+p.z*q);n=vec3(n.x,n.y*q-n.z*r,n.y*r+n.z*q);
 p=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);n=vec3(n.x*c+n.z*s,n.y,-n.x*s+n.z*c);
+p=p+2.*cross(uQuat.xyz,cross(uQuat.xyz,p)+uQuat.w*p);n=n+2.*cross(uQuat.xyz,cross(uQuat.xyz,n)+uQuat.w*n);
 vWorld=p+uOffset;vN=n;vCol=aCol;vLocal=aPos;gl_Position=uVP*vec4(vWorld,1.);}`;
 const FRAG=`precision mediump float;varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;uniform vec3 uEye;uniform vec3 uTint;uniform vec3 uFog;uniform float uBall;uniform float uUnlit;
 void main(){vec3 n=normalize(vN);vec3 l=normalize(vec3(-.45,.85,.34));vec3 view=normalize(uEye-vWorld);float diff=max(dot(n,l),0.);vec3 base=vCol*uTint;
-if(uBall>.5){float stripe=smoothstep(.25,.37,abs(vLocal.x+.24*sin(vLocal.z*5.)));base=mix(base,base*.34+vec3(.12),stripe*.38);float ring=1.-smoothstep(.045,.085,abs(vLocal.x));base=mix(base,vec3(.94),ring*.68);}
+if(uBall>.5){float stripe=smoothstep(.25,.37,abs(vLocal.x+.24*sin(vLocal.z*5.)));base=mix(base,base*.34+vec3(.12),stripe*.38);float ring=1.-smoothstep(.045,.085,abs(vLocal.x));base=mix(base,vec3(.94),ring*.68);float swirl=1.-smoothstep(.035,.09,abs(vLocal.z+.28*sin(vLocal.y*5.)));base=mix(base,base*.5+vec3(.25),swirl*.65);}
 float spec=pow(max(dot(reflect(-l,n),view),0.),uBall>.5?36.:16.)*(uBall>.5?.85:.06);vec3 col=base*(.54+.55*diff)+spec;if(uBall>.5)col+=.12*pow(1.-max(dot(n,view),0.),2.);col=mix(col,base,uUnlit);float fog=smoothstep(130.,420.,length(vWorld-uEye));gl_FragColor=vec4(mix(col,uFog,fog),1.);}`;
 function sphereMesh(){let m=new Mesh(),p=(a,b)=>[Math.sin(a)*Math.cos(b),Math.cos(a),Math.sin(a)*Math.sin(b)],white=[1,1,1];
  for(let i=0;i<20;i++)for(let j=0;j<28;j++){let a=i/20*PI,b=(i+1)/20*PI,c=j/28*TAU,d=(j+1)/28*TAU;let v=[p(a,c),p(b,c),p(b,d),p(a,d)];m.tri(v[0],v[2],v[1],white,[v[0],v[2],v[1]]);m.tri(v[0],v[3],v[2],white,[v[0],v[3],v[2]])}return m}
 function discMesh(){let m=new Mesh();for(let i=0;i<28;i++){let a=i/28*TAU,b=(i+1)/28*TAU;m.tri([0,0,0],[Math.cos(b),0,Math.sin(b)],[Math.cos(a),0,Math.sin(a)],[1,1,1])}return m}
+function ringMesh(){let m=new Mesh();for(let i=0;i<32;i++){let a=i/32*TAU,b=(i+1)/32*TAU,pt=(q,r)=>[Math.cos(q)*r,0,Math.sin(q)*r];m.quad(pt(a,1),pt(a,.79),pt(b,.79),pt(b,1),[1,1,1])}return m}
+function upQuat(up){const v=cross([0,1,0],up),q=[...v,1+up[1]],d=Math.hypot(...q)||1;return q.map(x=>x/d)}
 function terrain(track){
  let m=new Mesh(),theme=track.config.theme,grass=theme==='desert'?[.52,.38,.23]:theme==='city'?[.21,.30,.29]:[.17,.33,.20],asphalt=[.22,.245,.265],wall=[.24,.27,.29],white=[.92,.94,.93],red=[.83,.10,.12];
  // miniature board, landscaped flat base and support pillars
@@ -45,16 +48,22 @@ function terrain(track){
    // White edge line, raised deck fascia and underside.
    strip(i,edge-side*.50,edge-side*.43,.028,white);
    m.quad(point(i,edge,0),point(i,edge,-.43),point(i+1,edge,-.43),point(i+1,edge,0),[.12,.14,.16]);
-   if(p.escape&&!p.lift){
-    strip(i,edge,edge+side*.85,-.025,[.20,.43,.32]);
-    strip(i,edge+side*.85,edge+side*3.65,-.03,[.60,.52,.39]);
-    if(i%4===0)strip(i,edge+side*1.05,edge+side*3.65,-.015,[.67,.59,.45]);
-   }else{
-    m.quad(point(i,edge,.03),point(i+1,edge,.03),point(i+1,edge,.52),point(i,edge,.52),wall);
-    strip(i,edge-side*.065,edge+side*.065,.53,[.48,.51,.52]);
-    if(i%13===0){let q=point(i,edge+side*.1,.15);m.box(q,[.24,.6,.24],[.10,.12,.14])}
-    if(i%21===0&&Math.abs(p.curve)>.025&&!p.lift){
-     let q=point(i,edge+side*.40,0);m.cylinder(q,.34,.48,[.08,.09,.10],12);m.cylinder([q[0],q[1]+.48,q[2]],.34,.24,[.10,.11,.12],12);m.cylinder([q[0],q[1]+.72,q[2]],.16,.018,[.045,.05,.06],12);
+   const bound=t.boundary(i*step),next=t.boundary((i+1)*step),e1=side*bound.width,e2=side*next.width;
+   if(bound.open>0||next.open>0){
+    const g1=edge+side*.85*bound.open,g2=edge+side*.85*next.open;
+    m.quad(point(i,edge,-.02),point(i,g1,-.02),point(i+1,g2,-.02),point(i+1,edge,-.02),[.20,.43,.32]);
+    m.quad(point(i,g1,-.025),point(i,e1,-.025),point(i+1,e2,-.025),point(i+1,g2,-.025),i%4===0?[.67,.59,.45]:[.60,.52,.39]);
+    m.quad(point(i,e1,-.025),point(i,e1,-.43),point(i+1,e2,-.43),point(i+1,e2,-.025),[.24,.22,.18]);
+   }
+   // Paredes têm a mesma borda que wallContact(); trechos largos permanecem abertos.
+   if(!bound.escape||bound.open<.94){
+    let h=WALL_HEIGHT;
+    m.quad(point(i,e1,.03),point(i+1,e2,.03),point(i+1,e2,h),point(i,e1,h),wall);
+    m.quad(point(i,e1+side*.15,.03),point(i,e1+side*.15,h),point(i+1,e2+side*.15,h),point(i+1,e2+side*.15,.03),[.15,.18,.2]);
+    m.quad(point(i,e1,h),point(i+1,e2,h),point(i+1,e2+side*.15,h),point(i,e1+side*.15,h),[.58,.61,.63]);
+    if(i%13===0){let q=point(i,e1+side*.15,.30);m.box(q,[.24,.7,.24],[.10,.12,.14])}
+    if(i%21===0&&Math.abs(p.curve)>.025&&!p.lift&&!bound.escape){
+     let q=point(i,e1+side*.48,0);m.cylinder(q,.34,.48,[.08,.09,.10],12);m.cylinder([q[0],q[1]+.48,q[2]],.34,.24,[.10,.11,.12],12);m.cylinder([q[0],q[1]+.72,q[2]],.16,.018,[.045,.05,.06],12);
     }
    }
   }
@@ -92,31 +101,38 @@ export class Renderer{
  constructor(canvas,labels){this.canvas=canvas;this.labels=labels;let gl=this.gl=canvas.getContext('webgl',{antialias:true,alpha:false,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL indisponível neste navegador.');
  const compile=(type,src)=>{let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
  let p=this.program=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,VERT));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,FRAG));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
- this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uVP','uOffset','uScale','uAngle','uSpin','uEye','uTint','uFog','uBall','uUnlit'])this.u[x]=gl.getUniformLocation(p,x);
- gl.enable(gl.DEPTH_TEST);this.sphere=this.buffer(sphereMesh());this.disc=this.buffer(discMesh());this.eye=null;this.target=null;
+ this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uVP','uOffset','uScale','uAngle','uSpin','uQuat','uEye','uTint','uFog','uBall','uUnlit'])this.u[x]=gl.getUniformLocation(p,x);
+ gl.enable(gl.DEPTH_TEST);this.sphere=this.buffer(sphereMesh());this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;
  }
  buffer(m){let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
  setTrack(t){this.track=t;if(this.static)this.gl.deleteBuffer(this.static.b);this.static=this.buffer(terrain(t));this.eye=null;this.target=null}
- draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0){let gl=this.gl,u=this.u;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);
+ draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0,quat=[0,0,0,1]){let gl=this.gl,u=this.u;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);
  Object.values(this.a).forEach((loc,i)=>{gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12)});
- gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
+ gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
  camera(race,mode,selected,manual,dt){
-  let t=this.track,b=race.balls.find(b=>b.id===selected)||race.standings()[0],p=t.at(b.s),center=t.point(b.s,b.x,RADIUS),d=[p.tx,0,p.tz],side=[p.nx,0,p.nz],eye,target,name;
-  if(mode==='overview'){eye=[100,113,101];target=[0,7,0];name='Vista aérea'}
+  let t=this.track,b=race.balls.find(b=>b.id===selected)||race.standings()[0],p=t.at(b.s),center=t.center(b.s,b.x),d=[p.tx,0,p.tz],side=[p.nx,0,p.nz],eye,target,name;
+  if(mode==='overview'||(mode==='broadcast'&&race.state==='ready')){eye=[100,113,101];target=[0,7,0];name='Vista aérea'}
   else if(mode==='onboard'){eye=[center[0]+d[0]*.22,center[1]+.98,center[2]+d[2]*.22];target=t.point(b.s+16,b.x,1.1);name='Onboard · '+b.name}
   else if(mode==='cinema'){let a=race.time*.25;eye=[center[0]+Math.cos(a)*12,center[1]+5.8,center[2]+Math.sin(a)*12];target=[center[0]+d[0]*2,center[1],center[2]+d[2]*2];name='Cinematográfica · '+b.name}
   else if(mode==='chase'){eye=[center[0]-d[0]*9+side[0]*3,center[1]+6,center[2]-d[2]*9+side[2]*3];target=t.point(b.s+7,b.x,1);name='Perseguição · '+b.name}
   else {
    let cams=t.config.cameras,L=t.length,idx=manual;
-   if(mode==='broadcast'){b=race.standings().find(b=>b.status==='active')||race.standings()[0];let u=((b.s%L)+L)%L/L;idx=cams.reduce((best,v,i)=>Math.min(Math.abs(v-u),1-Math.abs(v-u))<Math.min(Math.abs(cams[best]-u),1-Math.abs(cams[best]-u))?i:best,0)}
+   if(mode==='broadcast'){
+    const order=race.standings().filter(b=>b.status==='active'),slot=Math.floor(race.time/8);
+    if(this.directorSerial!==race.serial||this.directorSlot!==slot||!order.some(b=>b.id===this.directorId)){
+     this.directorSerial=race.serial;this.directorSlot=slot;
+     const battles=order.slice(1).map((b,i)=>({b,g:order[i].s-b.s})).filter(v=>v.g>=0&&v.g<6).sort((a,b)=>a.g-b.g);
+     this.directorId=(slot%3===1&&battles.length?battles[0].b:order[0]||race.standings()[0]).id;
+    }
+    b=order.find(b=>b.id===this.directorId)||race.standings()[0];let u=((b.s%L)+L)%L/L;idx=cams.reduce((best,v,i)=>Math.min(Math.abs(v-u),1-Math.abs(v-u))<Math.min(Math.abs(cams[best]-u),1-Math.abs(cams[best]-u))?i:best,0)}
    idx=clamp(idx,0,cams.length-1);let s=cams[idx]*L,q=t.at(s),sign=idx%2?1:-1;
    eye=t.point(s-5,sign*14,10);target=t.point(s+5,0,.8);
-   if(mode==='broadcast'){let bp=t.point(b.s,b.x,RADIUS);target=target.map((v,i)=>mix(v,bp[i],.78))}
+   if(mode==='broadcast'){let bp=t.center(b.s,b.x);target=target.map((v,i)=>mix(v,bp[i],.78))}
    name='Câmera '+String(idx+1).padStart(2,'0')+(mode==='broadcast'?' · TV automática':' · Fixa');
   }
   let key=mode+':'+(mode==='broadcast'?name:mode==='fixed'?manual:selected);
   if(!this.eye||this.camKey!==key){this.eye=eye;this.target=target}else{let f=1-Math.exp(-dt*5.4);this.eye=this.eye.map((v,i)=>mix(v,eye[i],f));this.target=this.target.map((v,i)=>mix(v,target[i],f))}
-  this.camKey=key;this.camName=name;return mode==='overview'?43:mode==='onboard'?70:51;
+  this.camKey=key;this.camName=name;return mode==='overview'||(mode==='broadcast'&&race.state==='ready')?43:mode==='onboard'?70:51;
  }
  render(race,mode,selected,manual,dt,showLabels=true){
   let gl=this.gl,canvas=this.canvas,ratio=Math.min(window.devicePixelRatio||1,1.75),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
@@ -128,9 +144,10 @@ export class Renderer{
   const t=this.track;let belts=[[t.config.liftStart,.94],...(t.config.midLift?[t.config.midLift]:[])];
   for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*5.8)%2.5;s<end;s+=2.5){let p=t.at(s);this.draw(this.disc,t.point(s,0,.065),[.16,1,3.0],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
   const markers=[];
-  for(let b of race.balls){if(['waiting','retired','finished'].includes(b.status))continue;let p=t.at(b.s),pos=t.point(b.s,b.x,RADIUS);
-   this.draw(this.disc,t.point(b.s,b.x,.055),[.75,1,.72],[.09,.10,.11],0,0,0,1);
-   this.draw(this.sphere,pos,[RADIUS,RADIUS,RADIUS],rgb(b.color),Math.atan2(p.tx,p.tz),-b.angle,1);
+  for(let b of race.balls){if(['waiting','retired','finished'].includes(b.status))continue;let p=t.at(b.s),pos=t.center(b.s,b.x),surface=t.frame(b.s,b.x),tilt=upQuat(surface.up);
+   this.draw(this.disc,t.point(b.s,b.x,.055),[.75,1,.72],[.09,.10,.11],0,0,0,1,tilt);
+   if(b.impact>.08){const size=.85+(1-b.impact)*.8;this.draw(this.ring,t.point(b.s,b.x,.075),[size,1,size],b.impactKind==='wall'?[1,.59,.18]:[.75,.94,1],0,0,0,1,tilt)}
+   this.draw(this.sphere,pos,[RADIUS,RADIUS,RADIUS],rgb(b.color),0,0,1,0,b.q);
    if(showLabels&&mode!=='onboard'&&(b.id===selected||mode==='overview'||mode==='broadcast')){
     let v=transform(vp,[pos[0],pos[1]+1.1,pos[2]]);if(v[3]<=0)continue;let x=(v[0]/v[3]+1)*w/2,y=(1-v[1]/v[3])*h/2;if(x<0||x>w||y<0||y>h)continue;
     let r=(b.id===selected?13:9)*ratio;markers.push({x,y,r,id:b.id,selected:b.id===selected});

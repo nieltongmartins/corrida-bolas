@@ -8,9 +8,9 @@
 <body>
 <header class="topbar">
  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ARENA <b>MARBLE</b><small>RACING SIMULATOR</small></span></a>
- <div class="header-right"><span class="build">V0.1.0</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
+ <div class="header-right"><span class="build">V0.2.0</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
 </header>
-<main>
+<main id="main">
  <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 id="trackName">Serra do Vento</h1><p id="trackMeta"></p></div><label class="track-picker">Circuito<select id="trackSelect" aria-label="Selecionar circuito"></select></label></div>
  <div class="statusbar">
   <div class="session-pill"><span class="status-dot" id="statusDot"></span><span id="statusText">PRÉ-LARGADA</span></div>
@@ -26,31 +26,34 @@
     <canvas id="scene" aria-label="Circuito tridimensional de corrida de esferas"></canvas><canvas id="labels" aria-hidden="true"></canvas>
     <div class="stage-top"><div class="live-tag"><span></span><b id="liveText">SIMULAÇÃO</b></div><div id="cameraCaption" class="camera-tag">VISTA AÉREA</div></div>
     <div class="countdown" id="countdown" hidden></div>
-    <div class="mini-map"><div>MAPA DO CIRCUITO</div><canvas id="map"></canvas></div>
+    <div class="mini-map" id="miniMap"><div>MAPA DO CIRCUITO</div><canvas id="map"></canvas></div>
     <div class="on-screen-card" id="onScreen"><span class="driver-ball" id="selectedBall"></span><div><small>ESFERA SELECIONADA</small><strong id="selectedName">01 · Rubro</strong></div><div class="speed"><b id="selectedSpeed">0.0</b><small>km/h</small></div></div>
+    <div class="tv-graphic" id="tvGraphic" hidden><div class="tv-graphic-head"><span id="tvKicker">MARBLE RACING</span><span id="tvRound"></span></div><h2 id="tvTitle"></h2><div id="tvBody"></div><div class="tv-meter" id="tvMeter"></div></div>
     <div class="error-overlay" id="renderError" hidden></div>
    </div>
    <div class="camera-deck"><div class="camera-heading"><span>Direção de câmera</span><label class="toggle"><input type="checkbox" id="labelsToggle" checked>Números</label></div>
-    <div class="camera-buttons" id="cameraButtons"><button data-mode="broadcast">▣ TV automática</button><button data-mode="overview" class="active">◈ Aérea</button><button data-mode="fixed">◎ Fixa</button><button data-mode="onboard">◉ Onboard</button><button data-mode="chase">➜ Perseguição</button><button data-mode="cinema">✦ Cinema</button></div>
-    <div class="camera-options"><label>Câmera fixa <select id="fixedCam"></select></label><label>Esfera <select id="selectedDriver"></select></label></div>
+    <div class="camera-buttons" id="cameraButtons"><button data-mode="broadcast" class="active">▣ TV automática</button><button data-mode="overview">◈ Aérea</button><button data-mode="fixed">◎ Fixa</button><button data-mode="onboard">◉ Onboard</button><button data-mode="chase">➜ Perseguição</button><button data-mode="cinema">✦ Cinema</button></div>
+    <div class="camera-options"><label>Câmera fixa <select id="fixedCam"></select></label><label>Esfera <select id="selectedDriver"></select></label><label>Gráficos <select id="graphicsMode" aria-label="Gráficos da transmissão"><option value="auto">TV temporária</option><option value="clean">Tela limpa</option><option value="panel">Painel completo</option></select></label></div>
    </div>
   </section>
   <aside class="timing-panel">
    <div class="panel-title"><div><small>CRONOMETRAGEM</small><h2>Classificação</h2></div><span id="timingMode" class="subtle">POSIÇÃO</span></div>
-   <div class="timing-scroll"><table><thead><tr><th>POS</th><th>ESFERA</th><th id="timingMetric">DIF.</th><th>VOLTA</th></tr></thead><tbody id="leaderboard"></tbody></table></div>
-   <div class="timing-footer"><span id="gridStatus">Grid inicial por numeração</span><span>22 inscrições</span></div>
+   <div class="timing-scroll"><table><thead><tr><th>POS</th><th>ESFERA</th><th id="timingMetric">DIF. ANT.</th><th>VOLTA</th></tr></thead><tbody id="leaderboard"></tbody></table></div>
+   <div class="timing-footer"><span id="gridStatus">Grid inicial por numeração</span><span id="entryCount">22 inscrições</span></div>
   </aside>
  </div>
- <section class="controls"><div class="control-group"><button id="startQual" class="button secondary">Classificar</button><button id="startRace" class="button primary">▶ Iniciar corrida</button><button id="pauseBtn" class="button secondary" disabled>Ⅱ Pausar</button><button id="resetBtn" class="button secondary">↻ Reiniciar</button></div><div class="control-group options"><label>Voltas <input id="laps" type="number" min="1" max="30" value="5"></label><label>Velocidade <select id="speed"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label></div></section>
- <section class="bottom-grid">
+ <section class="controls"><div class="control-group"><button id="startQual" class="button secondary">Classificar + corrida</button><button id="startRace" class="button primary">▶ Iniciar corrida</button><button id="pauseBtn" class="button secondary" disabled>Ⅱ Pausar</button><button id="resetBtn" class="button secondary">↻ Reiniciar</button></div><div class="control-group options"><label>Esferas <select id="driverCount" aria-label="Quantidade de esferas"></select></label><label>Voltas <input id="laps" type="number" min="1" max="30" value="5"></label><label>Velocidade <select id="speed"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label></div></section>
+ <section class="bottom-grid" id="bottomGrid">
   <div class="panel"><div class="panel-title"><div><small>TELEMETRIA</small><h2 id="telemetryName">Esfera 01</h2></div><span id="driverStatus" class="subtle">GRID</span></div><div class="telemetry"><div><small>Última volta</small><strong id="lastLap">—</strong></div><div><small>Melhor volta</small><strong id="driverBest">—</strong></div><div><small>Massa</small><strong id="driverMass">5.0 g</strong></div><div><small>Setor</small><strong id="driverSector">S1</strong></div><div><small>Aderência</small><strong id="driverGrip">50%</strong></div><div><small>Distância</small><strong id="driverDistance">0 m</strong></div></div></div>
   <div class="panel"><div class="panel-title"><div><small>CONTROLE DE PROVA</small><h2>Ocorrências</h2></div></div><ul id="eventLog" class="event-log"><li class="muted">Aguardando a largada.</li></ul></div>
  </section>
  <footer>Arena Marble Racing · Simulação física experimental · Circuitos originais</footer>
 </main>
 <dialog id="settings"><form id="settingsForm"><div class="dialog-title"><div><small>CONFIGURAÇÃO DO EVENTO</small><h2>Esferas e regulamento</h2></div><button type="button" id="closeSettings" class="button icon-button" aria-label="Fechar">✕</button></div>
- <p>Personalize as 22 esferas. Massa altera resistência do ar e colisões; aderência modifica dissipação lateral.</p>
- <div class="setting-line"><label>Voltas classificatórias <input id="qualLaps" type="number" min="1" max="5" value="2"></label><label class="toggle"><input type="checkbox" id="retireToggle" checked>Permitir abandono na área de escape</label><label>Semente <input id="seed" type="number" min="1" max="2147483647" value="2026"></label></div>
+ <p>Ajuste os participantes, a reação a impactos e as características das esferas. A física de rolagem é calculada nos três eixos.</p>
+ <div class="setting-line"><label>Participantes <select id="configCount" aria-label="Participantes"></select></label><label>Voltas classificatórias <input id="qualLaps" type="number" min="1" max="5" value="2"></label><label class="toggle"><input type="checkbox" id="retireToggle" checked>Permitir abandono na área de escape</label><label>Semente <input id="seed" type="number" min="1" max="2147483647" value="2026"></label><label class="toggle"><input type="checkbox" id="autoRace" checked>Iniciar corrida automaticamente após classificação</label></div>
+ <div class="setting-line physics-settings"><label>Rebote na parede (%) <input id="wallRestitution" type="number" min="15" max="95" value="64"></label><label>Rebote entre esferas (%) <input id="ballRestitution" type="number" min="15" max="95" value="72"></label><label>Atrito da parede (%) <input id="wallFriction" type="number" min="3" max="60" value="18"></label></div>
+ <div class="randomize-line"><button type="button" class="button secondary" id="randomizeBtn">🎲 Randomizar esferas</button><label class="toggle"><input type="checkbox" id="randomColors" checked>Sortear cores também</label><span id="configActive" class="muted"></span></div>
  <div class="driver-config-scroll"><table class="driver-config"><thead><tr><th>Nº</th><th>Nome</th><th>Cor</th><th>Massa (g)</th><th>Aderência (%)</th></tr></thead><tbody id="driverConfig"></tbody></table></div>
  <div class="dialog-actions"><button type="button" class="button secondary" id="defaultsBtn">Padrão</button><button type="button" class="button secondary" id="exportBtn">Exportar JSON</button><label class="button secondary file-label">Importar JSON<input type="file" id="importFile" accept=".json,application/json"></label><button type="submit" class="button primary">Salvar configurações</button></div>
  <p class="settings-note" id="settingsNote"></p></form></dialog>
