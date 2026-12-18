@@ -36,6 +36,7 @@ try{
  const smStage=await page.locator('#stage').boundingBox(),smGraphic=await page.locator('#tvGraphic').boundingBox(),smMap=await page.locator('#miniMap').boundingBox();
  assert(smGraphic.y>=smStage.y+smStage.height-1);assert(smMap.y>=smStage.y+smStage.height-1);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert(await page.locator('#tvBody .tv-row b').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=11));
  await page.locator('.broadcast').screenshot({path:'screenshots/tv-footer-mobile.png'});
  await page.setViewportSize({width:844,height:390});assert.equal(await page.locator('#miniMap').isVisible(),true);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.locator('.broadcast').screenshot({path:'screenshots/tv-landscape.png'});
