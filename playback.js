@@ -1,0 +1,17 @@
+import {STEP} from './physics.js';
+export const DEFAULT_PACE=1.65;
+const PACE_VALUES=[1,1.35,1.65,2];
+export function sanitizePace(value){return PACE_VALUES.includes(Number(value))?Number(value):DEFAULT_PACE}
+// Tempo de reprodução separado do integrador físico: mantém os mesmos resultados e tempos de volta.
+// O orçamento limitado de subpassos preserva responsividade; acumulador permite recuperar frames lentos.
+export function advancePlayback(race,elapsed,multiplier=1,pace=DEFAULT_PACE,carry=0){
+ const real=Math.max(0,Math.min(Number(elapsed)||0,.5));
+ if(race.state==='countdown'||race.state==='intermission'){
+  race.step(real);return 0;
+ }
+ if(race.state!=='running')return 0;
+ let acc=Math.min(4,Math.max(0,carry)+real*Math.max(.25,Math.min(8,Number(multiplier)||1))*sanitizePace(pace));
+ let steps=0;
+ while(acc+1e-10>=STEP&&steps++<144&&race.state==='running'){race.step(STEP);acc=Math.max(0,acc-STEP)}
+ return race.state==='running'?acc:0;
+}

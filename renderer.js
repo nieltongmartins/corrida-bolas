@@ -135,7 +135,12 @@ export class Renderer{
   this.camKey=key;this.camName=name;return mode==='overview'||(mode==='broadcast'&&race.state==='ready')?43:mode==='onboard'?70:51;
  }
  render(race,mode,selected,manual,dt,showLabels=true){
-  let gl=this.gl,canvas=this.canvas,ratio=Math.min(window.devicePixelRatio||1,1.75),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
+  let gl=this.gl,canvas=this.canvas;
+  const mobile=window.matchMedia('(max-width: 760px), (pointer: coarse)').matches,targetRatio=Math.min(window.devicePixelRatio||1,mobile?1.25:1.6);
+  this.frameEMA=this.frameEMA===undefined?dt:this.frameEMA*.94+dt*.06;
+  if(this.resolutionScale===undefined){this.resolutionScale=1;this.scaleCheck=performance.now()}
+  if(performance.now()-this.scaleCheck>2000){if(this.frameEMA>.043)this.resolutionScale=Math.max(.7,this.resolutionScale-.15);else if(this.frameEMA<.022)this.resolutionScale=Math.min(1,this.resolutionScale+.10);this.scaleCheck=performance.now()}
+  const ratio=Math.max(.75,targetRatio*this.resolutionScale),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}if(this.labels.width!==w||this.labels.height!==h){this.labels.width=w;this.labels.height=h}let ctx=this.labels.getContext('2d');ctx.clearRect(0,0,w,h);
   gl.viewport(0,0,w,h);let sky=this.track.config.theme==='desert'?[.53,.65,.72]:[.38,.52,.60];gl.clearColor(...sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   let fov=this.camera(race,mode,selected,manual,dt),vp=mul(perspective(fov/180*PI,w/h,.2,650),look(this.eye,this.target));
