@@ -1,4 +1,5 @@
 import {movingPin,gridSlot,WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
+import {BroadcastDirector} from './broadcast.js';
 const PI=Math.PI,TAU=PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{let l=Math.hypot(...a)||1;return a.map(v=>v/l)};
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
@@ -162,6 +163,72 @@ function terrain(track){
   if(safe(x,z,6)){for(let r=0;r<5;r++){m.box([x,.45+r*.40,z-r*.65],[9,.9+r*.8,.73],[.35,.39,.42]);for(let j=0;j<12;j++)m.box([x-4.1+j*.73,.98+r*.8,z-r*.65],[.47,.18,.49],(j+r)%3?[.65,.69,.71]:[.17,.48,.62])}}}
  return m;
 }
+// Enquadramento óptico calculado para as duas esferas, inclusive no celular em retrato.
+const add=(a,b)=>a.map((v,i)=>v+b[i]),scaleVec=(a,k)=>a.map(v=>v*k);
+function shotAxes(direction){
+ const right=norm(cross([0,1,0],direction)),up=norm(cross(direction,right));
+ return {right,up};
+}
+function fitDistance(points,target,direction,fov,aspect){
+ const {right,up}=shotAxes(direction),tan=Math.tan(fov*PI/360);
+ let distance=0;
+ for(const point of points){
+  const delta=sub(point,target),depth=dot(delta,direction);
+  // Margem para o raio da esfera e para os números opcionais.
+  distance=Math.max(distance,depth+RADIUS+.3+
+   Math.max((Math.abs(dot(delta,right))+RADIUS+.20)/(tan*aspect*.82),
+            (Math.abs(dot(delta,up))+RADIUS+.20)/(tan*.80)));
+ }
+ return distance;
+}
+function tunnelView(t,balls,points,target,aspect){
+ const a=balls[0],b=balls.at(-1),candidates=[
+  t.point(b.s-5.5,b.x*.15,3.45),
+  t.point(a.s+5.5,a.x*.15,3.45),
+  t.point(b.s-8,0,3.6),
+  t.point(a.s+8,0,3.6)
+ ];
+ // No túnel a câmera fica sob a cobertura. Escolhe a tomada longitudinal que
+ // exige o menor campo de visão, mantendo a dupla dentro da imagem.
+ let best;
+ for(const eye of candidates){
+  const direction=norm(sub(eye,target)),{right,up}=shotAxes(direction);
+  let needed=0;
+  for(const point of points){
+   const rel=sub(point,eye),depth=-dot(rel,direction)-RADIUS-.2;
+   if(depth<=.2){needed=Infinity;break}
+   needed=Math.max(needed,(Math.abs(dot(rel,right))+RADIUS+.12)/(depth*aspect*.89),
+     (Math.abs(dot(rel,up))+RADIUS+.12)/(depth*.86));
+  }
+  const fov=Math.max(51,2*Math.atan(needed)*180/PI);
+  if(!best||fov<best.fov)best={eye,direction,fov};
+ }
+ return {...best,fov:Math.min(105,best.fov)};
+}
+export function televisionView(t,race,plan,aspect=1,previousDirection=null,dt=0){
+ const balls=plan.ids.map(id=>race.balls.find(b=>b.id===id)).filter(Boolean);
+ const front=balls[0]||race.balls[0],rear=balls.at(-1)||front;
+ const battle=plan.kind==='battle',points=balls.map(b=>t.center(b.s,b.x));
+ if(plan.kind==='grid'){
+  return {eye:t.point(-12,7,9),target:t.point(-2,0,1),direction:null,fov:43,zone:'grid',name:'Grid'};
+ }
+ const target=points.length?points.reduce((acc,p)=>add(acc,scaleVec(p,1/points.length)),[0,0,0]):t.center(front.s,front.x);
+ const name=battle?'Disputa P'+plan.positions[0]+'–P'+plan.positions[1]+' · '+front.name+' / '+rear.name:
+  (plan.kind==='qual'?'Classificação':plan.kind==='test'?'Teste de volta':plan.kind==='finish'?'Chegada':'TV · P'+plan.positions[0])+' · '+front.name;
+ const tunnel=t.config.tunnel;
+ if(tunnel&&balls.some(b=>{const u=t.at(b.s).t;return u>tunnel[0]-7/t.length&&u<tunnel[1]+7/t.length})){
+  const view=tunnelView(t,balls,points,target,aspect);
+  return {...view,target,zone:'tunnel',name:'Túnel · '+name};
+ }
+ const p=t.at((front.s+rear.s)/2),shot=plan.shot||0;
+ const backwards=[3,6.5,-4][shot],side=[-5,1,5][shot],height=[5,3.4,5.6][shot];
+ let offset=[-p.tx*backwards+p.nx*side,height,-p.tz*backwards+p.nz*side];
+ const direction=norm(offset),alpha=1-Math.exp(-Math.max(dt,0)*10);
+ // Não misturar a direção interna do túnel com um plano externo.
+ const smooth=previousDirection&&previousDirection[1]>.20?norm(direction.map((v,i)=>mix(previousDirection[i],v,alpha))):direction;
+ const fov=51,dist=Math.max(Math.hypot(...offset),fitDistance(points,target,smooth,fov,aspect));
+ return {eye:add(target,scaleVec(smooth,dist)),target,direction:smooth,fov,zone:'outdoor',name};
+}
 export class Renderer{
  constructor(canvas,labels){this.canvas=canvas;this.labels=labels;let gl=this.gl=canvas.getContext('webgl',{antialias:true,alpha:false,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL indisponível neste navegador.');
  const compile=(type,src)=>{let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
@@ -171,20 +238,21 @@ export class Renderer{
  const post=new Mesh();
  for(const [y,h,r,v] of [[0,.15,1,.28],[.15,.52,.94,1],[.67,.17,.94,.32],[.84,.28,.94,1],[1.12,.06,.78,.72]])
   post.cylinder([0,y,0],r,h,[v,v,v],20);
- this.post=this.buffer(post);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;
+ this.post=this.buffer(post);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;this.director=new BroadcastDirector();this.tvDirection=null;
  }
  buffer(m){let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
- setTrack(t){this.track=t;if(this.static)this.gl.deleteBuffer(this.static.b);this.static=this.buffer(terrain(t));this.eye=null;this.target=null}
+ setTrack(t){this.track=t;if(this.static)this.gl.deleteBuffer(this.static.b);this.static=this.buffer(terrain(t));this.eye=null;this.target=null;this.director.reset();this.tvDirection=null}
  draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0,quat=[0,0,0,1]){let gl=this.gl,u=this.u;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);
  Object.values(this.a).forEach((loc,i)=>{gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12)});
  gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
- camera(race,mode,selected,manual,dt){
+ camera(race,mode,selected,manual,dt,aspect=1){
+  if(mode!=='broadcast'&&this.tvPlan){this.tvPlan=null;this.director.reset();this.tvDirection=null}
   let t=this.track,b=race.balls.find(b=>b.id===selected)||race.standings()[0],p=t.at(b.s),center=t.center(b.s,b.x),d=[p.tx,0,p.tz],side=[p.nx,0,p.nz],eye,target,name;
   if(mode==='overview'){
    target=t.point(b.s+2,b.x*.5,.6);
    eye=[center[0]-5,center[1]+19,center[2]+7];name='Aérea móvel'
   }
-  else if(mode==='broadcast'&&race.state==='ready'){eye=t.point(-12,7,9);target=t.point(-2,0,1);name='Grid'}
+  else if(mode==='broadcast')return this.broadcastCamera(race,dt,aspect);
   else if(mode==='onboard'){eye=[center[0]+d[0]*.22,center[1]+.98,center[2]+d[2]*.22];target=t.point(b.s+16,b.x,1.1);name='Onboard · '+b.name}
   else if(mode==='cinema'){let a=race.time*.25;eye=[center[0]+Math.cos(a)*12,center[1]+5.8,center[2]+Math.sin(a)*12];target=[center[0]+d[0]*2,center[1],center[2]+d[2]*2];name='Cinematográfica · '+b.name}
   else if(mode==='chase'){eye=[center[0]-d[0]*9+side[0]*3,center[1]+6,center[2]-d[2]*9+side[2]*3];target=t.point(b.s+7,b.x,1);name='Perseguição · '+b.name}
@@ -194,25 +262,9 @@ export class Renderer{
     const u=((b.s%L)+L)%L/L;
     idx=cams.reduce((k,v,i)=>Math.abs(v-u)<Math.abs(cams[k]-u)?i:k,0);
    }
-   if(mode==='broadcast'){
-    const order=race.standings().filter(b=>b.status==='active'),slot=Math.floor(race.time/8);
-    if(this.directorSerial!==race.serial||this.directorSlot!==slot||!order.some(b=>b.id===this.directorId)){
-     this.directorSerial=race.serial;this.directorSlot=slot;
-     const battles=order.slice(1).map((b,i)=>({b,g:order[i].s-b.s})).filter(v=>v.g>=0&&v.g<6).sort((a,b)=>a.g-b.g);
-     this.directorId=(slot%3===1&&battles.length?battles[0].b:order[0]||race.standings()[0]).id;
-    }
-    b=order.find(b=>b.id===this.directorId)||race.standings()[0];let u=((b.s%L)+L)%L/L;idx=cams.reduce((best,v,i)=>Math.min(Math.abs(v-u),1-Math.abs(v-u))<Math.min(Math.abs(cams[best]-u),1-Math.abs(cams[best]-u))?i:best,0)}
-   idx=clamp(idx,0,cams.length-1);let s=cams[idx]*L,q=t.at(s),sign=idx%2?1:-1;
+   idx=clamp(idx,0,cams.length-1);let s=cams[idx]*L,sign=idx%2?1:-1;
    eye=t.point(s-5,sign*14,10);target=t.point(s+5,0,.8);
-   if(mode==='broadcast'){
-    // Um plano contínuo por tomada. Não cortar ao atravessar limites de setor.
-    const shot=Math.floor(race.time/8)%3,focus=t.center(b.s,b.x);
-    const q=t.at(b.s),back=shot===1?6.5:shot===2?-4:3;
-    const offset=[-5,1,5][shot],height=[5,3.4,5.6][shot];
-    eye=[focus[0]-q.tx*back+q.nx*offset,focus[1]+height,focus[2]-q.tz*back+q.nz*offset];
-    target=focus;
-    name='TV '+shot+' · '+b.id;
-   }else if(manual<0)target=t.center(b.s,b.x);
+   if(manual<0)target=t.center(b.s,b.x);
    if(mode!=='broadcast')name='Câmera '+String(idx+1).padStart(2,'0')+(mode==='broadcast'?' · TV automática':' · Fixa');
   }
   const tunnel=t.config.tunnel,progress=t.at(b.s).t;
@@ -229,8 +281,18 @@ export class Renderer{
   }
   let key=String(!!inside)+mode+':'+(mode==='broadcast'?name:mode==='fixed'?name:selected);
   if(!this.eye||this.camKey!==key){this.eye=eye;this.target=target}else{let f=1-Math.exp(-dt*12);this.eye=this.eye.map((v,i)=>mix(v,eye[i],f));this.target=this.target.map((v,i)=>mix(v,target[i],f))}
-  if(mode==='broadcast')this.target=target;
-  this.camKey=key;this.camName=name;return mode==='overview'||(mode==='broadcast'&&race.state==='ready')?43:mode==='onboard'?70:51;
+  this.camKey=key;this.camName=name;return mode==='overview'?43:mode==='onboard'?70:51;
+ }
+ broadcastCamera(race,dt,aspect){
+  const plan=this.director.update(race,dt),key=plan.key+':'+plan.shot;
+  this.tvPlan=plan;
+  const same=this.camKey?.startsWith('tv:'+key+':');
+  const view=televisionView(this.track,race,plan,aspect,same&&this.camKey.endsWith(':outdoor')?this.tvDirection:null,dt);
+  // O centro acompanha o duelo em tempo real. Suavizamos o ângulo, sem deixar a câmera
+  // atrasar em relação às esferas em 4×/8×. O tamanho do plano é recalculado a cada quadro.
+  this.eye=view.eye;this.target=view.target;this.tvDirection=view.direction;
+  this.camKey='tv:'+key+':'+view.zone;this.camName=view.name;
+  return view.fov;
  }
  render(race,mode,selected,manual,dt,showLabels=true){
   let gl=this.gl,canvas=this.canvas;
@@ -241,7 +303,7 @@ export class Renderer{
   const ratio=Math.max(.75,targetRatio*this.resolutionScale),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}if(this.labels.width!==w||this.labels.height!==h){this.labels.width=w;this.labels.height=h}let ctx=this.labels.getContext('2d');ctx.clearRect(0,0,w,h);
   gl.viewport(0,0,w,h);let sky=this.track.config.theme==='desert'?[.53,.65,.72]:[.38,.52,.60];gl.clearColor(...sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  let fov=this.camera(race,mode,selected,manual,dt),vp=mul(perspective(fov/180*PI,w/h,.2,650),look(this.eye,this.target));
+  let fov=this.camera(race,mode,selected,manual,dt,w/h),vp=mul(perspective(fov/180*PI,w/h,.2,650),look(this.eye,this.target));
   gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);this.draw(this.static);
   // Belt slats move uphill independently of camera and paused time.
   const t=this.track;let belts=[[t.config.liftStart,.94],...(t.config.midLift?[t.config.midLift]:[])];
@@ -262,7 +324,8 @@ export class Renderer{
    this.draw(this.sphere,pos,[RADIUS,RADIUS,RADIUS],rgb(b.color),0,0,1,0,b.q);
    if(showLabels&&mode!=='onboard'&&(b.id===selected||mode==='overview'||mode==='broadcast')){
     let v=transform(vp,[pos[0],pos[1]+1.1,pos[2]]);if(v[3]<=0)continue;let x=(v[0]/v[3]+1)*w/2,y=(1-v[1]/v[3])*h/2;if(x<0||x>w||y<0||y>h)continue;
-    let r=(b.id===selected?13:9)*ratio;markers.push({x,y,r,id:b.id,selected:b.id===selected});
+    const focus=mode==='broadcast'?this.tvPlan?.ids.includes(b.id):b.id===selected;
+    let r=(focus?13:9)*ratio;markers.push({x,y,r,id:b.id,selected:focus});
    }
   }
   // Em tomadas distantes, números se ocultam quando não há espaço. A esfera selecionada tem prioridade.

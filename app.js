@@ -136,7 +136,19 @@ function updateUI(){
  $('main').classList.toggle('tv-clean',busy&&prefs.graphicsMode!=='panel');
  $('tvLap').textContent=race.state==='intermission'?'GRID DE LARGADA':qual?'CLASSIF. '+Math.min(race.qualLaps,leader.laps+1)+'/'+race.qualLaps:race.state==='ready'?'PRÉ-LARGADA':'VOLTA '+Math.min(race.laps,leader.laps+1)+'/'+race.laps;
  $('tvClock').textContent=formatTime(race.time);
- $('tvLeader').hidden=race.state!=='running'||prefs.graphicsMode==='clean';
+ const battle=mode==='broadcast'&&race.state==='running'&&prefs.graphicsMode!=='clean'&&renderer?.tvPlan?.kind==='battle'?renderer.tvPlan:null;
+ $('tvLeader').hidden=race.state!=='running'||prefs.graphicsMode==='clean'||!!battle;
+ $('tvBattle').hidden=!battle;
+ if(battle){
+  $('tvBattleTitle').textContent='Disputa pela P'+battle.positions[0]+' · '+battle.gap.toFixed(1).replace('.',',')+' m';
+  const list=$('tvBattleDrivers');list.replaceChildren();
+  battle.ids.forEach((id,i)=>{
+   const b=race.balls.find(b=>b.id===id);if(!b)return;
+   const item=document.createElement('span'),dot=document.createElement('span'),label=document.createElement('span');
+   dot.className='ball-dot';paintBall(dot,b);label.className='battle-name';label.textContent='P'+battle.positions[i]+' '+b.name;
+   item.append(dot,label);list.append(item);
+  });
+ }
  paintBall($('tvLeaderBall'),leader);$('tvLeaderName').textContent='P1 · '+leader.name;
 
  if(race.mode==='test'){
@@ -250,7 +262,15 @@ document.addEventListener('visibilitychange',()=>{last=performance.now();accum=0
 function frame(now){
  const real=Math.max(0,Math.min((now-last)/1000,.5));last=now;
  if(!document.hidden)accum=advancePlayback(race,real,Number($('speed').value),prefs.basePace,accum);
- if(renderer){let caption=renderer.render(race,mode,selected,manual,real,prefs.showLabels);if($('cameraCaption').textContent!==caption)$('cameraCaption').textContent=caption}
+ if(renderer){
+  let caption=renderer.render(race,mode,selected,manual,real,prefs.showLabels),el=$('cameraCaption');
+  if(el.textContent!==caption)el.textContent=caption;
+  const plan=mode==='broadcast'?renderer.tvPlan:null;
+  const kind=plan?.kind||mode,focus=plan?.ids.join(',')||'',positions=plan?.positions.join(',')||'';
+  if(el.dataset.kind!==kind)el.dataset.kind=kind;
+  if(el.dataset.focus!==focus)el.dataset.focus=focus;
+  if(el.dataset.positions!==positions)el.dataset.positions=positions;
+ }
  if(now-lastUI>200){updateUI();lastUI=now}
  if(prefs.showMap&&now-lastMap>140){drawMap();lastMap=now}
  requestAnimationFrame(frame);
