@@ -16,7 +16,7 @@ export function makeSeason({name,rounds,drivers,rules,points=DEFAULT_POINTS,team
  const constructors=Array.from({length:Math.ceil(roster.length/2)},(_,i)=>String(teams[i]||'Equipe '+(i+1)).trim().slice(0,28)||'Equipe '+(i+1));
  return {id,name:String(name).trim().slice(0,48),rounds:copy(rounds),roster,rules:copy(rules),points,teams:constructors,fastestBonus:!!fastestBonus,results:[]};
 }
-export function summarizeRace(race,{seed=0,seasonId=null,round=null,date=new Date().toISOString(),revision='1.0.3'}={}){
+export function summarizeRace(race,{seed=0,seasonId=null,round=null,date=new Date().toISOString(),revision='1.0.4'}={}){
  const rows=race.standings().map((b,i)=>({id:b.id,name:b.name,color:b.color,position:i+1,status:b.status,laps:b.laps,
   best:finite(b.best),finish:finite(b.finish),lapTimes:(b.lapTimes||[]).map(finite),retireReason:b.retireReason||null,sectors:b.bestSector?.map(finite)||[],jumps:b.jumps||0,impacts:(b.wallHits||0)+(b.ballHits||0),assists:b.assists||0}));
  const measured=[...rows,...(race.qualifiedResults||[]).map(b=>({id:b.id,name:b.name,best:finite(b.best)}))].filter(b=>b.best!==null&&Number.isFinite(b.best)).sort((a,b)=>a.best-b.best);
