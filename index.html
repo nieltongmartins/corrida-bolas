@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
 <meta name="app-version" content="1.0.4">
-<meta name="app-revision" content="1.0.4-b7462f832fab">
-<link rel="stylesheet" href="style.css?v=1.0.4-b7462f832fab">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.4-b7462f832fab","./physics.js":"./physics.js?v=1.0.4-b7462f832fab","./renderer.js":"./renderer.js?v=1.0.4-b7462f832fab","./broadcast.js":"./broadcast.js?v=1.0.4-b7462f832fab","./playback.js":"./playback.js?v=1.0.4-b7462f832fab","./updates.js":"./updates.js?v=1.0.4-b7462f832fab","./replay.js":"./replay.js?v=1.0.4-b7462f832fab","./championship.js":"./championship.js?v=1.0.4-b7462f832fab","./circuits.js":"./circuits.js?v=1.0.4-b7462f832fab"}}</script>
+<meta name="app-revision" content="1.0.4-533efb4e8bb2">
+<link rel="stylesheet" href="style.css?v=1.0.4-533efb4e8bb2">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.4-533efb4e8bb2","./physics.js":"./physics.js?v=1.0.4-533efb4e8bb2","./renderer.js":"./renderer.js?v=1.0.4-533efb4e8bb2","./broadcast.js":"./broadcast.js?v=1.0.4-533efb4e8bb2","./playback.js":"./playback.js?v=1.0.4-533efb4e8bb2","./updates.js":"./updates.js?v=1.0.4-533efb4e8bb2","./replay.js":"./replay.js?v=1.0.4-533efb4e8bb2","./championship.js":"./championship.js?v=1.0.4-533efb4e8bb2","./circuits.js":"./circuits.js?v=1.0.4-533efb4e8bb2"}}</script>
 <!-- release:end -->
 </head>
 <body>
@@ -49,7 +49,7 @@
     <div class="highlight-head"><div><h2>Melhores momentos</h2><p id="highlightSummary"></p></div><button class="button secondary" id="highlightExit">Voltar ao resultado</button></div>
     <div class="highlight-now"><div><span id="highlightIndex" class="highlight-index"></span><strong id="highlightTitle"></strong><span id="highlightMeta" class="muted"></span></div><div id="highlightDrivers" class="highlight-drivers"></div></div>
     <div class="highlight-progress"><label for="highlightSeek" class="sr-only">Posição no replay</label><input id="highlightSeek" type="range" min="0" max="1000" step="1" value="0"><span id="highlightTime">0:00 / 0:00</span></div>
-    <div class="highlight-controls"><div class="highlight-transport"><button class="button secondary" id="highlightPrev" aria-label="Momento anterior">‹ Anterior</button><button class="button primary" id="highlightPlay" aria-label="Pausar replay">Ⅱ Pausar</button><button class="button secondary" id="highlightNext" aria-label="Próximo momento">Próximo ›</button></div><div class="highlight-settings"><label>Velocidade <select id="highlightSpeed" aria-label="Velocidade do replay"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label><label class="toggle"><input type="checkbox" id="highlightAuto" checked>Sequência automática</label></div></div>
+    <div class="highlight-controls"><div class="highlight-transport"><button class="button secondary" id="highlightPrev" aria-label="Momento anterior">‹ Anterior</button><button class="button primary" id="highlightPlay" aria-label="Pausar replay">Ⅱ Pausar</button><button class="button secondary" id="highlightNext" aria-label="Próximo momento">Próximo ›</button></div><div class="highlight-settings"><label>Velocidade <select id="highlightSpeed" aria-label="Velocidade do replay"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label><label class="toggle"><input type="checkbox" id="highlightAuto" checked>Sequência automática</label></div></div>
     <div class="highlight-filters"><label>Participante <select id="highlightDriver"><option value="0">Todos</option></select></label><label>Tipo de lance <select id="highlightType"><option value="all">Todos os lances</option><option value="overtake">Ultrapassagens</option><option value="finish">Chegada</option><option value="incident">Incidentes</option></select></label><span id="highlightFiltered" class="muted"></span></div>
     <div id="highlightList" class="highlight-list" aria-label="Lista de melhores momentos"></div>
    </section>
@@ -131,6 +131,6 @@
  <div class="dialog-actions"><button id="exportTrack" type="button">Exportar circuito</button><label class="button secondary file-label">Importar circuito<input id="importTrack" type="file" accept=".json,application/json"></label><button id="saveTrack" class="button primary" type="button">Salvar e pilotar</button></div>
  </dialog>
  <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=1.0.4-b7462f832fab"></script>
+<script type="module" src="app.js?v=1.0.4-533efb4e8bb2"></script>
 </body>
 </html>
