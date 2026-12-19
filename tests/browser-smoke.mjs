@@ -145,6 +145,11 @@ try{
  await eventPage.locator('#undoPoint').click();assert.equal(await eventPage.locator('#elementList button').count(),7);
  await eventPage.locator('#togglePreview').click();await eventPage.waitForFunction(()=>document.querySelector('#previewNote').textContent.includes('Arraste o seletor'));
  await eventPage.locator('#previewPanel').screenshot({path:'screenshots/studio-preview.png'});await eventPage.locator('#togglePreview').click();
+ assert.equal(await eventPage.locator('#elementType option[value=chicane]').count(),1);
+ assert.equal(await eventPage.locator('#elementType option[value=bumpers]').count(),1);
+ await eventPage.locator('#elementType').selectOption('sweeper');await eventPage.locator('#elementStart').fill('62');await eventPage.locator('#suggestElement').click();await eventPage.locator('#addElement').click();
+ assert.equal(await eventPage.locator('#elementList button').count(),8);assert.equal(await eventPage.locator('#elementList .invalid-element').count(),0);
+ await eventPage.locator('#undoPoint').click();assert.equal(await eventPage.locator('#elementList button').count(),7);
  await eventPage.locator('#validateTrack').click();assert.match(await eventPage.locator('#editorNote').textContent(),/Traçado válido/);
  await eventPage.locator('#trackEditor').evaluate(el=>el.scrollTop=0);await eventPage.locator('#trackEditor').screenshot({path:'screenshots/editor-mobile.png'});
  await eventPage.locator('#elementList').scrollIntoViewIfNeeded();await eventPage.locator('.editor-panel').screenshot({path:'screenshots/editor-elements-mobile.png'});
@@ -180,7 +185,7 @@ try{
  await updatePage.goto(origin);await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===22);
  await updatePage.locator('#driverCount').selectOption('5');
  await updatePage.locator('#settingsBtn').click();
- const fake={version:'1.0.3',revision:'1.0.3-test-new-release'};
+ const fake={version:'1.0.4',revision:'1.0.4-test-new-release'};
  await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
  await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});

@@ -31,7 +31,7 @@ test('câmera estática mantém a tomada depois da passagem',()=>{
 });
 test('queda 3D mantém esfera visível e arquiva replay com motivo; abandono imobilizado também',()=>{
  const t=makeTrack(TRACKS[0]),race=new Race(t,defaultDrivers(),{driverCount:3,retire:true}),replay=new ReplayDirector();
- race.state='running';const [a,b,c]=race.balls;Object.assign(a,{s:.23*t.length,x:t.widthAt(.23*t.length)/2+3.8,v:3,vx:1,status:'active'});
+ race.state='running';const [a,b,c]=race.balls;Object.assign(a,{s:.23*t.length,x:t.boundary(.23*t.length).width+.15,v:3,vx:1,status:'active'});
  b.status='active';c.status='active';replay.capture(race);race.step();assert.equal(a.status,'falling');
  const y=ballCenter(t,a)[1];for(let i=0;i<5/STEP;i++){race.step();replay.capture(race)}
  assert.equal(a.status,'retired');assert.equal(ballCenter(t,a)[1],RADIUS);assert(y>RADIUS);

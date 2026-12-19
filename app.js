@@ -82,7 +82,7 @@ function updateOptions(){
  $('fixedCam').replaceChildren();addOption($('fixedCam'),-1,'Automática · passagem');track.cameraStations.forEach((c,i)=>addOption($('fixedCam'),i,c.name));$('fixedCam').value=manual;
  const counts=track.obstacles.reduce((m,o)=>{m[o.type]=(m[o.type]||0)+1;return m},{});
  $('courseInfo').textContent=track.obstacles.length?
-  Object.entries({pin:'pinos fixos',moving:'móveis',deflector:'defletores',fork:'bifurcações',jump:'rampas de salto',rotor:'giradores',gate:'portões'}).filter(([k])=>counts[k]).map(([k,label])=>counts[k]+' '+label).join(' · '):'Pista livre';
+  Object.entries({pin:'pinos fixos',moving:'móveis',deflector:'defletores',fork:'bifurcações',jump:'rampas de salto',rotor:'giradores',gate:'portões',chicane:'chicanes',bumpers:'trios elásticos',sweeper:'braços oscilantes'}).filter(([k])=>counts[k]).map(([k,label])=>counts[k]+' '+label).join(' · '):'Pista livre';
  $('routeKey').hidden=!track.obstacles.length;
  $('trackName').textContent=track.config.name;$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.belts.length+' '+(track.belts.length===1?'esteira mecânica':'esteiras mecânicas'))+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos'+(track.obstacles.some(o=>o.manual)?' ('+track.obstacles.filter(o=>o.manual).length+' fixados no editor)':'');$('entryCount').textContent=prefs.driverCount+' inscrições';
 }
@@ -168,7 +168,7 @@ function updateUI(){
  paintBall($('selectedBall'),b);$('selectedName').textContent=String(b.id).padStart(2,'0')+' · '+b.name;$('selectedSpeed').textContent=(b.status==='active'?Math.abs(b.v)*3.6:0).toFixed(1);
  if(!busy||prefs.graphicsMode==='panel'){
  $('telemetryName').textContent=b.name+' · Nº '+String(b.id).padStart(2,'0');$('driverStatus').textContent={active:track.at(b.s).lift?'ESTEIRA':Math.abs(b.x)>track.widthAt(b.s)/2-.6?'ESCAPE':'EM PISTA',finished:'CONCLUÍDA',retired:'ABANDONO',falling:'SAÍDA DE PISTA',waiting:'AGUARDANDO',grid:'GRID'}[b.status];$('lastLap').textContent=formatTime(b.last??Infinity);$('driverBest').textContent=formatTime(b.best);$('driverMass').textContent=b.mass.toFixed(1)+' g';$('driverSector').textContent='S'+(Math.floor(track.at(b.s).t*3)+1);$('driverGrip').textContent=Math.round(b.grip*100)+'%';$('driverDistance').textContent=Math.max(0,Math.floor(b.s))+' m';
- $('driverJumps').textContent=(b.jumps||0)+' / '+(b.landings||0);
+ $('driverJumps').textContent=(b.jumps||0)+' / '+(b.landings||0);$('driverContacts').textContent=(b.ballHits||0)+' / '+(b.wallHits||0)+' / '+(b.obstacleHits||0);
  $('driverSurface').textContent=b.air?'NO AR':({asphalt:'Asfalto',grip:'Alta aderência',polished:'Polida',gravel:'Brita'}[track.surface(b.s,b.x)]||'—');
  $('driverSplits').textContent=(b.lastSector||[]).map(x=>x===null?'—':x.toFixed(2)+'s').join(' · ');
  let log=$('eventLog');log.replaceChildren();if(!race.events.length){let li=document.createElement('li');li.className='muted';li.textContent='Aguardando a largada.';log.append(li)}else for(let event of race.events.slice(0,14)){let li=document.createElement('li'),time=document.createElement('time'),msg=document.createElement('span');time.textContent=formatTime(event.time);msg.textContent=event.message;msg.className=event.kind;li.append(time,msg);log.append(li)}
@@ -356,8 +356,8 @@ function drawMap(picture=race){
   const scale=Math.min((w-24)/(maxX-minX),(h-24)/(maxZ-minZ)),x=p=>w/2+(p.x-(minX+maxX)/2)*scale,y=p=>h/2+(p.z-(minZ+maxZ)/2)*scale;
   const bg=document.createElement('canvas');bg.width=w;bg.height=h;const g=bg.getContext('2d');g.beginPath();samples.forEach((p,i)=>i?g.lineTo(x(p),y(p)):g.moveTo(x(p),y(p)));g.closePath();g.strokeStyle='#d9e5ee';g.lineWidth=8;g.lineJoin='round';g.stroke();g.strokeStyle='#526477';g.lineWidth=4;g.stroke();
   for(let i=0;i<samples.length;i+=3){let p=samples[i];if(p.lift){g.fillStyle='#ffcf62';g.fillRect(x(p)-1,y(p)-1,2,2)}}
-  for(const o of track.obstacles)if(o.type==='fork'||o.type==='jump'){
-   const fork=track.at(o.s);g.fillStyle='#35dfb2';g.fillRect(x(fork)-3,y(fork)-3,6,6);
+  for(const o of track.obstacles){
+   const fork=track.at(o.s);g.fillStyle=ELEMENTS[o.type]?.color||'#35dfb2';const size=['fork','jump','chicane'].includes(o.type)?5:3;g.fillRect(x(fork)-size/2,y(fork)-size/2,size,size);
   }
   const p=track.at(0);g.fillStyle='#fff';g.fillRect(x(p)-3.5,y(p)-3.5,7,7);mapCache={track,bg,x,y};
  }
@@ -589,7 +589,7 @@ function nearestProgress(x,y){
  return Math.sqrt(best)*view.zoom<=Math.max(26,5*view.zoom)?clamp(s/t.length,.0001,.9999):null
 }
 function elementFields(){
- const meta=ELEMENTS[$('elementType').value];$('elementEndLabel').hidden=!meta.segment;$('elementSideLabel').hidden=meta.segment||!['pin','deflector','gate','jump','fork','stand','boxes','camera'].includes($('elementType').value);$('elementRiseLabel').hidden=$('elementType').value!=='lift';$('elementPowerLabel').hidden=!['jump','fork','moving','rotor','gate'].includes($('elementType').value);$('elementCameraLabel').hidden=$('elementType').value!=='camera';
+ const meta=ELEMENTS[$('elementType').value];$('elementEndLabel').hidden=!meta.segment;$('elementSideLabel').hidden=meta.segment||!['pin','deflector','gate','jump','fork','stand','boxes','camera','chicane','bumpers','sweeper'].includes($('elementType').value);$('elementRiseLabel').hidden=$('elementType').value!=='lift';$('elementPowerLabel').hidden=!['jump','fork','moving','rotor','gate','sweeper','bumpers','chicane'].includes($('elementType').value);$('elementCameraLabel').hidden=$('elementType').value!=='camera';
 }
 function selectElement(i){
  selectedElement=i;const f=editorFeatures[i];

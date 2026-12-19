@@ -1,4 +1,4 @@
-import {obstaclePosts,ballCenter,gridSlot,WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
+import {obstaclePosts,obstacleBeams,obstacleWalls,POST_HEIGHT,ballCenter,gridSlot,WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
 import {BroadcastDirector} from './broadcast.js';
 const PI=Math.PI,TAU=PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{let l=Math.hypot(...a)||1;return a.map(v=>v/l)};
@@ -155,13 +155,13 @@ function terrain(track){
  }
  // Ilhas zebradas e defletores usam os mesmos vértices do motor.
  for(const o of t.obstacles){
-  if(['moving','pin','rotor','gate'].includes(o.type)){
+  if(['moving','pin','rotor','gate','bumpers','sweeper'].includes(o.type)){
    if(o.type==='moving')for(let i=-6;i<=6;i++){
     const x=i*.24;
     m.quad(t.point(o.s-.08,x,.047),t.point(o.s+.08,x,.047),t.point(o.s+.08,x+.15,.047),t.point(o.s-.08,x+.15,.047),[.91,.56,.98]);
    }
-   if(o.type==='rotor'||o.type==='gate'){
-    const c=o.type==='rotor'?[.93,.54,.12]:[.35,.80,.97];
+   if(['rotor','gate','sweeper','bumpers'].includes(o.type)){
+    const c=o.type==='rotor'?[.93,.54,.12]:o.type==='bumpers'?[.8,.44,.96]:o.type==='sweeper'?[.96,.34,.29]:[.35,.80,.97];
     for(let j=-8;j<8;j++){
      const x=j*.4;
      m.quad(t.point(o.s-.1,x,.035),t.point(o.s+.1,x,.035),t.point(o.s+.1,x+.19,.035),t.point(o.s-.1,x+.19,.035),c);
@@ -192,7 +192,7 @@ function terrain(track){
     const fast=o.fast===side,paint=fast?[.02,.36+.13*(o.power??1),.34]:[.52+.14*(o.power??1),.16,.08];
     for(let j=-16;j<16;j++){
      const a=o.s+j*o.span/16,b=a+o.span/16;
-     for(const [l,r] of [[0,2.95],[2.95,3.45]]){
+     for(let i=0;i<18;i++){const l=i*3.45/18,r=(i+1)*3.45/18;
       m.quad(rampPoint(a,l*side),rampPoint(a,r*side),rampPoint(b,r*side),rampPoint(b,l*side),paint);
      }
     }
@@ -205,12 +205,14 @@ function terrain(track){
     }
    }
   }
-  const mid=Math.abs(o.x)<3,sign=Math.sign(o.x);
-  const edge=(j,side,h)=>t.point(o.s+j*o.span/12,o.x+(mid?side:side===sign?0:-sign)*o.radius*(1-Math.abs(j)/12),h);
-  for(let j=-12;j<12;j++){
-   const color=Math.floor(j/2)%2===0?[1,.62,.03]:[.10,.13,.16];
-   m.quad(edge(j,-1,.84),edge(j,1,.84),edge(j+1,1,.84),edge(j+1,-1,.84),color);
-   for(let side of [-1,1])m.quad(edge(j,side,0),edge(j,side,.84),edge(j+1,side,.84),edge(j+1,side,0),color);
+  // Contorno e altura vêm da geometria física compartilhada.
+  for(const shape of obstacleWalls(t,o)){
+   const edge=(row,key,top)=>t.point(row.s,row[key],top?t.ramp(row.s,row[key])+shape.height:0);
+   for(let j=0;j<shape.rows.length-1;j++){
+    const a=shape.rows[j],b=shape.rows[j+1],color=Math.floor(j/2)%2===0?(o.type==='chicane'?[.97,.22,.16]:[1,.62,.03]):[.10,.13,.16];
+    m.quad(edge(a,'left',true),edge(a,'right',true),edge(b,'right',true),edge(b,'left',true),color);
+    for(const key of ['left','right'])m.quad(edge(a,key,false),edge(a,key,true),edge(b,key,true),edge(b,key,false),color);
+   }
   }
  }
  if(t.config.id==='monaco'){
@@ -335,7 +337,7 @@ export class Renderer{
  this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uVP','uOffset','uScale','uAngle','uSpin','uQuat','uEye','uTint','uSecond','uThird','uFourth','uStops','uFog','uBall','uUnlit'])this.u[x]=gl.getUniformLocation(p,x);
  gl.enable(gl.DEPTH_TEST);this.sphere=this.buffer(sphereMesh());
  const post=new Mesh();
- for(const [y,h,r,v] of [[0,.15,1,.28],[.15,.52,.94,1],[.67,.17,.94,.32],[.84,.28,.94,1],[1.12,.06,.78,.72]])
+ for(const [y,h,r,v] of [[0,.15,1,.28],[.15,.52,1,1],[.67,.17,1,.32],[.84,.28,1,1],[1.12,POST_HEIGHT-1.12,1,.72]])
   post.cylinder([0,y,0],r,h,[v,v,v],20);
  this.post=this.buffer(post);const beam=new Mesh();beam.box([0,0,0],[1,1,1],[1,1,1]);this.beam=this.buffer(beam);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;this.director=new BroadcastDirector();this.tvDirection=null;
  }
@@ -408,12 +410,14 @@ export class Renderer{
   for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*10.5)%2.5;s<end;s+=2.5){let p=t.at(s);if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>400)continue;this.draw(this.disc,t.point(s,0,.065),[.16,1,Math.max(2.5,p.width/2-.6)],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
   for(const o of t.obstacles){
    const posts=obstaclePosts(o,race.time);
-   const tint=o.type==='moving'?[1,.31,.93]:o.type==='rotor'?[.98,.45,.08]:o.type==='gate'?[.16,.68,1]:[1,.72,.12];
-   if(posts.length>1){
-    const a=posts[o.type==='rotor'?1:0],b=posts.at(-1),p=t.point(a.s,a.x,.53),q=t.point(b.s,b.x,.53);
-    this.draw(this.beam,p.map((v,i)=>(v+q[i])/2),[Math.hypot(q[0]-p[0],q[2]-p[2]),.22,.22],tint,Math.atan2(p[2]-q[2],q[0]-p[0]));
+   const tint=o.type==='moving'?[1,.31,.93]:o.type==='rotor'?[.98,.45,.08]:o.type==='gate'?[.16,.68,1]:o.type==='bumpers'?[.72,.32,.94]:o.type==='sweeper'?[.98,.22,.19]:[1,.72,.12];
+   for(const beam of obstacleBeams(o,posts)){
+    const h=(beam.top+beam.bottom)/2,p=t.point(beam.a.s,beam.a.x,h),q=t.point(beam.b.s,beam.b.x,h),delta=sub(q,p),length=Math.hypot(...delta),dir=norm(delta);
+    // Orientação tridimensional da barra, inclusive sobre pista inclinada.
+    const raw=[0,-dir[2],dir[1],1+dir[0]],len=Math.hypot(...raw),quat=len>1e-6?raw.map(v=>v/len):[0,1,0,0];
+    this.draw(this.beam,p.map((v,i)=>(v+q[i])/2),[length,beam.top-beam.bottom,beam.r*2],tint,0,0,0,.12,quat);
    }
-   for(const p of posts)this.draw(this.post,t.point(p.s,p.x,.018),[p.r,1,p.r],tint,0,0,0,.45,upQuat(t.frame(p.s,p.x).up));
+   for(const p of posts)this.draw(this.post,t.point(p.s,p.x,.018),[p.r,1,p.r],tint,0,0,0,.45);
   }
   const markers=[];
   for(let b of race.balls){if(b.status==='waiting'||b.status==='finished'&&!race.replayPlan?.ids.includes(b.id)&&!(mode==='broadcast'&&this.tvPlan?.kind==='finish'&&this.tvPlan.ids.includes(b.id)))continue;let p=t.at(b.s),pos=ballCenter(t,b),surface=t.frame(b.s,b.x),tilt=upQuat(surface.up);
