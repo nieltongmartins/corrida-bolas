@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,STEP,WIDTH,RADIUS} from '../physics.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {movingPin,TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,STEP,WIDTH,RADIUS} from '../physics.js';
 const advance=(r,seconds)=>{for(let i=0;i<seconds/STEP&&r.state!=='finished';i++)r.step()};
 test('seis circuitos fechados, esteiras e áreas de escape',()=>{for(let c of TRACKS){let t=makeTrack(c);assert(t.length>250);assert.deepEqual(t.point(0),t.point(t.length));assert(t.samples.some(p=>p.lift));assert(t.samples.some(p=>p.escape));assert(t.samples.every(p=>Number.isFinite(p.curve)));}});
 test('22 esferas, IDs estáveis e valores seguros',()=>{let ds=sanitizeDrivers([{name:'TESTE',color:'#112233',mass:99,grip:-1}]);assert.equal(ds.length,22);assert.equal(ds[0].mass,15);assert.equal(ds[0].grip,.15);assert.equal(ds[0].color,'#112233');assert.equal(ds[21].id,22)});
@@ -77,7 +77,7 @@ test('Teste solo abre na linha e preserva o grid da prova',()=>{
  assert(b.best>0&&b.finish>b.best);r.reset('race');assert.deepEqual(r.balls.map(b=>b.id),[3,1,2,4,5]);
 });
 test('Contagem exata de obstáculos inclusive zero e túnel livre',()=>{
- for(const c of TRACKS)for(let i=0;i<=6;i++){
+ for(const c of TRACKS)for(let i=0;i<=25;i++){
   const t=makeTrack(c,500+i,i);assert.equal(t.obstacles.length,i);
   if(c.tunnel)for(const o of t.obstacles)assert(o.s+o.span<c.tunnel[0]*t.length||o.s-o.span>c.tunnel[1]*t.length)
  }
@@ -85,4 +85,49 @@ test('Contagem exata de obstáculos inclusive zero e túnel livre',()=>{
 test('Paleta aceita até quatro cores válidas e mantém a cor base',()=>{
  const d=sanitizeDrivers([{color:'#ffaa22',extra:['invalid','#ffffff','#ff0000','#00ff00','#000000']}])[0];
  assert.equal(d.color,'#ffaa22');assert.deepEqual(d.extra,['#ffffff','#ff0000','#00ff00']);
+});
+test('Bordas internas, externas e áreas de escape avançam sem dobras',()=>{
+ for(const c of TRACKS){
+  const t=makeTrack(c);
+  for(const p of t.samples)for(const side of [-1,1]){
+   for(const outer of [false,true]){
+    const edge=s=>t.point(s,side*(outer?t.boundary(s).width+.15:WIDTH/2));
+    const a=edge(p.s),b=edge(p.s+t.ds);
+    assert((b[0]-a[0])*p.tx+(b[2]-a[2])*p.tz>0,c.id+' '+p.s);
+   }
+  }
+ }
+});
+test('25 obstáculos em todas as pistas, separados e sem ocupar trecho protegido',()=>{
+ for(const c of TRACKS)for(const seed of [1,2026,7919,987654,2147483647]){
+  const t=makeTrack(c,seed,25);
+  assert.equal(t.obstacles.length,25);
+  assert.equal(new Set(t.obstacles.map(o=>o.type)).size,4);
+  for(const o of t.obstacles){
+   for(const other of t.obstacles)if(o!==other)assert(Math.abs(o.s-other.s)>o.span+other.span+1.4);
+   for(let s=o.s-o.span;s<=o.s+o.span;s+=.15){
+    assert.equal(t.obstacleAt(s),o);assert(!t.at(s).lift&&!t.boundary(s).escape);
+   }
+  }
+ }
+});
+test('Pinos fixos e móveis desviam e a pausa congela a fase',()=>{
+ const t=makeTrack(TRACKS[0],2026,25),r=new Race(t,defaultDrivers());
+ for(const type of ['pin','moving']){
+  const o=t.obstacles.find(o=>o.type===type);
+  const x=type==='pin'?o.x:movingPin(o,r.time).x;
+  const b={id:1,s:o.s-.77,x:x+.26,v:9,vx:0};
+  r.obstacleContact(b);assert(b.v<9&&b.vx>0);assert(Math.hypot(b.x-x,b.s-o.s)>=RADIUS+o.radius-1e-6);
+ }
+ const o=t.obstacles.find(o=>o.type==='moving');r.state='running';r.pause();r.step();
+ assert.deepEqual(movingPin(o,r.time),movingPin(o,0));assert.notEqual(movingPin(o,0).x,movingPin(o,.3).x);
+});
+test('Ramificações com relevo e aceleração oposta para a mesma entrada',()=>{
+ const t=makeTrack(TRACKS[1],2026,25),fork=t.obstacles.find(o=>o.type==='fork');
+ function speed(side){
+  const r=new Race(t,defaultDrivers(),{driverCount:1,retire:false});
+  const b=r.balls[0];r.state='running';Object.assign(b,{status:'active',s:fork.s,x:side*1.6,v:9});
+  r.step();return b.v
+ }
+ assert(t.ramp(fork.s,1.6)>.15);assert(speed(fork.fast)>9);assert(speed(-fork.fast)<9);
 });

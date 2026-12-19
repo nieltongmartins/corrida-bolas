@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)
 function readPrefs(){try{return JSON.parse(localStorage.getItem(STORAGE)||'{}')}catch{return {}}}
 function settingsFrom(raw={}){
  if(!raw||typeof raw!=='object')raw={};
- return {obstacles:Number.isInteger(raw.obstacles)?clamp(raw.obstacles,0,6):3,track:TRACKS.some(t=>t.id===raw.track)?raw.track:TRACKS[0].id,laps:clamp(Math.floor(+raw.laps)||5,1,30),qualLaps:clamp(Math.floor(+raw.qualLaps)||2,1,5),seed:clamp(Math.floor(+raw.seed)||2026,1,2147483647),retire:raw.retire!==false,driverCount:countDrivers(raw.driverCount),autoRace:raw.autoRace!==false,wallRestitution:clamp(Number(raw.wallRestitution)||.64,.15,.95),ballRestitution:clamp(Number(raw.ballRestitution)||.72,.15,.95),wallFriction:clamp(Number(raw.wallFriction)||.18,.03,.6),graphicsMode:['auto','clean','panel'].includes(raw.graphicsMode)?raw.graphicsMode:'auto',basePace:sanitizePace(raw.basePace),showMap:raw.showMap!==false,showLabels:raw.showLabels===true,drivers:sanitizeDrivers(raw.drivers)};
+ return {obstacles:Number.isInteger(raw.obstacles)?clamp(raw.obstacles,0,25):8,track:TRACKS.some(t=>t.id===raw.track)?raw.track:TRACKS[0].id,laps:clamp(Math.floor(+raw.laps)||5,1,30),qualLaps:clamp(Math.floor(+raw.qualLaps)||2,1,5),seed:clamp(Math.floor(+raw.seed)||2026,1,2147483647),retire:raw.retire!==false,driverCount:countDrivers(raw.driverCount),autoRace:raw.autoRace!==false,wallRestitution:clamp(Number(raw.wallRestitution)||.64,.15,.95),ballRestitution:clamp(Number(raw.ballRestitution)||.72,.15,.95),wallFriction:clamp(Number(raw.wallFriction)||.18,.03,.6),graphicsMode:['auto','clean','panel'].includes(raw.graphicsMode)?raw.graphicsMode:'auto',basePace:sanitizePace(raw.basePace),showMap:raw.showMap!==false,showLabels:raw.showLabels===true,drivers:sanitizeDrivers(raw.drivers)};
 }
 let prefs=settingsFrom(readPrefs()), track=makeTrack(TRACKS.find(t=>t.id===prefs.track),prefs.seed,prefs.obstacles),race=new Race(track,prefs.drivers,prefs),renderer=null,mode='broadcast',selected=1,manual=-1,accum=0,last=performance.now(),lastUI=0,lastMap=0,shownResults=false,toastTimer,formBase=null;
 let rank=0;
@@ -53,7 +53,7 @@ const addOption=(el,value,label)=>{let option=document.createElement('option');o
 for(let t of TRACKS)addOption($('trackSelect'),t.id,t.name);
 for(let n=1;n<=MAX_DRIVERS;n++){addOption($('driverCount'),n,n);addOption($('configCount'),n,n)}
 $('obstacles').onchange=e=>{
- prefs.obstacles=clamp(Math.round(Number(e.target.value)||0),0,6);
+ prefs.obstacles=clamp(Math.round(Number(e.target.value)||0),0,25);
  setTrack(prefs.track);
 };
 function updateOptions(){
@@ -61,6 +61,10 @@ function updateOptions(){
  $('trackSelect').value=prefs.track;$('laps').value=prefs.laps;$('driverCount').value=prefs.driverCount;$('graphicsMode').value=prefs.graphicsMode;$('mapToggle').checked=prefs.showMap;$('labelsToggle').checked=prefs.showLabels;applyMapVisibility();if(selected>prefs.driverCount)selected=1;
  $('selectedDriver').replaceChildren();for(let d of prefs.drivers.slice(0,prefs.driverCount))addOption($('selectedDriver'),d.id,String(d.id).padStart(2,'0')+' · '+d.name);$('selectedDriver').value=selected;
  $('fixedCam').replaceChildren();addOption($('fixedCam'),-1,'Por setor');track.config.cameras.forEach((_,i)=>addOption($('fixedCam'),i,'Câmera '+String(i+1).padStart(2,'0')));$('fixedCam').value=manual;
+ const counts=track.obstacles.reduce((m,o)=>{m[o.type]++;return m},{pin:0,moving:0,deflector:0,fork:0});
+ $('courseInfo').textContent=track.obstacles.length?
+  [counts.pin+' pinos fixos',counts.moving+' móveis',counts.deflector+' defletores',counts.fork+' bifurcações'].join(' · '):'Pista livre';
+ $('routeKey').hidden=!track.obstacles.length;
  $('trackName').textContent=track.config.name;$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.config.midLift?'2 esteiras mecânicas':'1 esteira mecânica')+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos';$('entryCount').textContent=prefs.driverCount+' inscrições';
 }
 function applyMapVisibility(){$('miniMap').hidden=!prefs.showMap;$('transmissionFooter').classList.toggle('map-off',!prefs.showMap)}
@@ -227,6 +231,9 @@ function drawMap(){
   const scale=Math.min((w-24)/(maxX-minX),(h-24)/(maxZ-minZ)),x=p=>w/2+(p.x-(minX+maxX)/2)*scale,y=p=>h/2+(p.z-(minZ+maxZ)/2)*scale;
   const bg=document.createElement('canvas');bg.width=w;bg.height=h;const g=bg.getContext('2d');g.beginPath();samples.forEach((p,i)=>i?g.lineTo(x(p),y(p)):g.moveTo(x(p),y(p)));g.closePath();g.strokeStyle='#d9e5ee';g.lineWidth=8;g.lineJoin='round';g.stroke();g.strokeStyle='#526477';g.lineWidth=4;g.stroke();
   for(let i=0;i<samples.length;i+=3){let p=samples[i];if(p.lift){g.fillStyle='#ffcf62';g.fillRect(x(p)-1,y(p)-1,2,2)}}
+  for(const o of track.obstacles)if(o.type==='fork'){
+   const fork=track.at(o.s);g.fillStyle='#35dfb2';g.fillRect(x(fork)-3,y(fork)-3,6,6);
+  }
   const p=track.at(0);g.fillStyle='#fff';g.fillRect(x(p)-3.5,y(p)-3.5,7,7);mapCache={track,bg,x,y};
  }
  ctx.clearRect(0,0,w,h);ctx.drawImage(mapCache.bg,0,0);

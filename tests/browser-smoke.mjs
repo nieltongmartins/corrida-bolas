@@ -24,8 +24,8 @@ try{
  assert.equal(await page.locator('#selectedDriver option').count(),6);
  for(const circuit of ['interlagos','spa','monaco']){
   await page.locator('#trackSelect').selectOption(circuit);
-  await page.locator('#obstacles').fill('6');await page.locator('#obstacles').dispatchEvent('change');
-  assert.match(await page.locator('#trackMeta').textContent(),/6 obstáculos/);
+  await page.locator('#obstacles').fill('25');await page.locator('#obstacles').dispatchEvent('change');
+  assert.match(await page.locator('#trackMeta').textContent(),/25 obstáculos/);
  }
  await page.locator('#fullscreenBtn').click();
  await page.locator('#screenExit').waitFor({state:'visible'});
@@ -101,7 +101,7 @@ try{
  await updatePage.goto(origin);await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===22);
  await updatePage.locator('#driverCount').selectOption('5');
  await updatePage.locator('#settingsBtn').click();
- const fake={version:'0.4.1',revision:'0.4.1-test-new-release'};
+ const fake={version:'0.5.1',revision:'0.5.1-test-new-release'};
  await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
  await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});

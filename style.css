@@ -116,3 +116,5 @@
  .camera-options{flex-wrap:wrap}
 }
 @media(max-width:365px){.tv-information{min-height:128px}}
+#routeKey{font-size:11px;font-weight:650}#routeKey span:first-child{color:#52dbb5}#routeKey span:nth-child(2){color:#ff966d}#routeKey span:last-child{color:#ee8bf6}
+.count input{width:66px}

@@ -16,7 +16,6 @@ export const TRACKS=[
 ];
 const mod=(x,n)=>((x%n)+n)%n, clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=x=>x*x*(3-2*x);
-function cat(a,b,c,d,t){return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t)}
 function level(t,c){
  const end=.94, H=c.height, low=2.2;
  if(t>=end)return H;
@@ -30,14 +29,34 @@ function level(t,c){
  return H-(H-low)*(.80*t/c.liftStart+.20*smooth(t/c.liftStart));
 }
 export function makeTrack(config,layoutSeed=0,quantity=null){
- const N=config.points.length*80, raw=[]; let length=0;
- for(let i=0;i<=N;i++){
-  let u=i/N*config.points.length,j=Math.floor(u),t=u-j,p=k=>config.points[mod(k,config.points.length)];
-  let x=cat(p(j-1)[0],p(j)[0],p(j+1)[0],p(j+2)[0],t),z=cat(p(j-1)[1],p(j)[1],p(j+1)[1],p(j+2)[1],t);
-  if(i)length+=Math.hypot(x-raw[i-1].x,z-raw[i-1].z);
+ // Arcos tangentes cabem entre as duas retas vizinhas, sem inverter a borda interna.
+ const scale=config.points.length<=12?1.22:1.09;
+ const pts=config.points.map(([x,z])=>[x*scale,z*scale]),count=pts.length,raw=[];
+ let length=0;
+ const legs=pts.map(([x,z],i)=>{
+  const [u,v]=pts[(i+1)%count],len=Math.hypot(u-x,v-z);
+  return {x:(u-x)/len,z:(v-z)/len,len};
+ });
+ const turns=legs.map((out,i)=>{
+  const inc=legs[mod(i-1,count)],angle=Math.atan2(inc.x*out.z-inc.z*out.x,inc.x*out.x+inc.z*out.z);
+  return {inc,out,angle,k:Math.tan(Math.abs(angle)/2)};
+ });
+ function push(x,z){
+  const prev=raw.at(-1);
+  if(prev){const d=Math.hypot(x-prev.x,z-prev.z);if(d<1e-7)return;length+=d}
   raw.push({x,z,s:length});
  }
- const n=Math.ceil(length/.40), ds=length/n, samples=[];let j=0;
+ turns.forEach(({inc,out,angle,k},i)=>{
+  const [x,z]=pts[i],r=Math.min(13,.987*inc.len/(k+turns[mod(i-1,count)].k),.987*out.len/(k+turns[(i+1)%count].k));
+  const sign=Math.sign(angle),cx=x-inc.x*k*r-sign*inc.z*r,cz=z-inc.z*k*r+sign*inc.x*r;
+  const steps=Math.max(1,Math.ceil(Math.abs(angle)*r/.12));
+  for(let j=0;j<=steps;j++){
+   const a=angle*j/steps,c=Math.cos(a),sn=Math.sin(a);
+   push(cx+sign*r*(inc.z*c+inc.x*sn),cz+sign*r*(inc.z*sn-inc.x*c));
+  }
+ });
+ push(raw[0].x,raw[0].z);
+ const n=Math.ceil(length/.32), ds=length/n, samples=[];let j=0;
  for(let i=0;i<n;i++){
   let s=i*ds;while(raw[j+1].s<s)j++;let a=raw[j],b=raw[j+1],f=(s-a.s)/(b.s-a.s||1);
   let t=s/length;samples.push({x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f,y:level(t,config),s,t});
@@ -52,6 +71,15 @@ export function makeTrack(config,layoutSeed=0,quantity=null){
   p.bank=clamp(p.curve*1.55,-.19,.19);p.lift=(p.t>=config.liftStart&&p.t<.94)||(config.midLift&&p.t>=config.midLift[0]&&p.t<config.midLift[1]);
   p.escape=config.escape.some(([a,b])=>p.t>=a&&p.t<b);
  }
+ // Limitar a extensão da brita pelo raio local, suavizando os dois ombros.
+ for(let i=0;i<n;i++){
+  let room=3.65;
+  for(let j=-25;j<=25;j++){
+   const curvature=Math.abs(samples[mod(i+j,n)].curve);
+   room=Math.min(room,.78/Math.max(.001,curvature)-WIDTH/2+Math.abs(j)*ds*.48);
+  }
+  samples[i].room=clamp(room,0,3.65);
+ }
  function at(s){
   let u=mod(s,length)/ds,i=Math.floor(u),f=u-i,a=samples[i],b=samples[(i+1)%n],p={lift:a.lift,escape:a.escape};
   for(const k of ['x','y','z','tx','tz','nx','nz','slope','curve','bank'])p[k]=a[k]+(b[k]-a[k])*f;
@@ -65,41 +93,78 @@ export function makeTrack(config,layoutSeed=0,quantity=null){
   let zone=config.escape.find(([a,b])=>u>=a&&u<b);
   if(!zone)return {escape:false,width:WIDTH/2,open:0};
   const dist=Math.min((u-zone[0])*length,(zone[1]-u)*length);
-  let open=smooth(clamp(dist/5.5,0,1));
+  const idx=u*n,i=Math.floor(idx),f=idx-i;
+  const clearance=samples[i].room*(1-f)+samples[(i+1)%n].room*f;
+  let open=smooth(clamp(dist/5.5,0,1))*clearance/3.65;
   return {escape:true,width:WIDTH/2+3.65*open,open};
  }
  function frame(s,x=0,p=at(s)){const k=Math.max(.45,1-p.curve*x),forward=unit([p.tx*k,p.slope,p.tz*k]),side0=unit([p.nx,-p.bank,p.nz]),up=unit(cross3(side0,forward)),side=unit(cross3(forward,up));return {forward,side,up}}
- function center(s,x=0){let p=at(s),up=frame(s,x,p).up;return [p.x+p.nx*x+up[0]*RADIUS,p.y-p.bank*x+up[1]*RADIUS,p.z+p.nz*x+up[2]*RADIUS]}
+ function center(s,x=0){let p=at(s),up=frame(s,x,p).up;return [p.x+p.nx*x+up[0]*RADIUS,p.y-p.bank*x+ramp(s,x)+up[1]*RADIUS,p.z+p.nz*x+up[2]*RADIUS]}
  // Ilhas com duas passagens e defletores laterais. Um mesmo sorteio vale para todas as voltas.
  const obstacles=[],random=rng(layoutSeed);
- const total=quantity==null?(layoutSeed?Math.round(length/120):0):clamp(Math.round(quantity)||0,0,6);
- // Escolher trechos inteiros, incluindo as extremidades dos defletores.
+ const total=quantity==null?(layoutSeed?Math.round(length/120):0):clamp(Math.round(quantity)||0,0,25);
+ // Espaçar as peças pelo comprimento real e reservar as passagens livres.
  const slots=[];
- for(let s=19;s<length*.82;s+=2){
-  if([-6,-4,-2,0,2,4,6].some(d=>{
-   const p=at(s+d);
-   return p.lift||boundary(s+d).escape||Math.abs(p.curve)>.125||
-    (config.tunnel&&p.t>=config.tunnel[0]&&p.t<=config.tunnel[1]);
-  }))continue;
-  slots.push({s,key:random()});
+ for(let i=0;i<n;i++){
+  const p=samples[i],s=p.s;
+  if(s<14||s>length-24||p.lift||p.escape||Math.abs(p.curve)>.137||
+   (config.tunnel&&p.t>=config.tunnel[0]&&p.t<=config.tunnel[1]))continue;
+  slots.push(i);
  }
- const chosen=[];
- for(const slot of slots.sort((a,b)=>a.key-b.key)){
-  if(chosen.every(o=>Math.abs(o.s-slot.s)>=15))chosen.push(slot);
+ const free=new Set(slots);
+ const candidates=slots.map(i=>{
+  let reach=0;
+  
+  while(reach<20&&free.has(i+reach)&&free.has(i-reach))reach++;
+  return {s:i*ds,space:(reach-1)*ds,key:random(),bend:samples[(i+Math.round(6/ds))%n].curve};
+ }).filter(c=>c.space>=1.55);
+ // As ilhas precisam de mais espaço. Em alta densidade, reservar também posições para pinos.
+ const planned=[],fits=(s,span)=>planned.every(o=>Math.abs(o.s-s)>=span+o.span+1.45);
+ function place(type,span){
+  let best,score=-Infinity;
+  for(const c of candidates){
+   if(c.space<span+.33||!fits(c.s,span))continue;
+   const distance=planned.reduce((d,o)=>Math.min(d,Math.abs(c.s-o.s)),length);
+   const merit=c.key+Math.min(1,distance*total/length)*1.4+(type==='pin'?Math.min(.4,Math.abs(c.bend)*4):0);
+   if(merit>score){score=merit;best=c}
+  }
+  if(best)planned.push({...best,span,type});
  }
- if(chosen.length<total){
-  chosen.length=0;
-  for(const slot of slots.sort((a,b)=>a.s-b.s)){
-   if(!chosen.length||slot.s-chosen.at(-1).s>=14)chosen.push(slot);
+ const types=['fork','moving','pin','deflector','pin'];
+ for(let i=0;i<total;i++){
+  const type=types[i%types.length];
+  place(type,type==='fork'?5.1:type==='deflector'?3.9:1.15);
+ }
+ if(planned.length<total){
+  // Liberar os últimos espaços grandes até caber a quantidade solicitada.
+  while(planned.length<total){
+   const compact=[];
+   for(const c of candidates){
+    if(!fits(c.s,1.15)||compact.length&&c.s-compact.at(-1).s<3.75)continue;
+    compact.push({...c,span:1.15,type:compact.length%3?'pin':'moving'});
+   }
+   if(planned.length+compact.length>=total){planned.push(...compact.slice(0,total-planned.length));break}
+   if(!planned.length)throw Error('Circuito sem espaço para os obstáculos');
+   planned.pop();
   }
  }
- for(const {s} of chosen){
-  if(obstacles.length>=total)break;
-
-  const split=obstacles.length%2===0;
-  obstacles.push({s,x:split?random()-.5:(random()<.5?-1:1)*WIDTH/2,radius:split?.68:1.5+random()*.8,span:4.8+random()});
+ for(const {s,span,type,bend} of planned){
+  const sign=random()<.5?-1:1,fast=random()<.5?-1:1;
+  const x=type==='deflector'?sign*WIDTH/2:type==='fork'?0:type==='moving'?0:
+   (Math.abs(bend)>.02?-Math.sign(bend):sign)*(.45+random()*1.1);
+  obstacles.push({type,s,x,span,fast,radius:type==='fork'?.54:type==='deflector'?1.45+random()*.45:.36,
+    phase:random()*Math.PI*2,rate:1.3+random()*.85});
  }
- return {layoutSeed,obstacles,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
+ const nearby=Array(n).fill(null);
+ for(const o of obstacles)for(let i=Math.floor((o.s-o.span-.1)/ds);i<=Math.ceil((o.s+o.span+.1)/ds);i++)nearby[i]=o;
+ function obstacleAt(s){return nearby[Math.floor(mod(s,length)/ds)]}
+ function ramp(s,x){
+  const o=obstacleAt(s);
+  if(o?.type!=='fork')return 0;
+  const d=Math.abs(mod(s,length)-o.s)/o.span;
+  return d<1?.19*Math.cos(d*Math.PI/2)**2*clamp((3.45-Math.abs(x))*2,0,1):0;
+ }
+ return {layoutSeed,obstacles,obstacleAt,ramp,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
@@ -130,6 +195,10 @@ function impulseBody(b,f,impulse,contact){
  const vel=add3(planarVelocity(b,f),scale3(impulse,1/b.mass));
  b.v=clamp(dot3(vel,f.forward),-7,25);b.vx=clamp(dot3(vel,f.side),-13,13);
  b.omega=add3(b.omega,scale3(cross3(contact,impulse),inertiaInv(b)));
+}
+export function movingPin(o,time){
+ const a=o.phase+time*o.rate;
+ return {x:1.36*Math.sin(a),vx:1.36*o.rate*Math.cos(a)};
 }
 export function gridSlot(i){return {s:-1-i*.88,x:i%2?1.48:-1.48}}
 export class Race{
@@ -164,12 +233,29 @@ export class Race{
  // Barreira de largura compartilhada com a malha 3D; restituição normal e atrito tangencial.
  obstacleContact(b){
   const u=mod(b.s,this.track.length);
-  for(const o of this.track.obstacles){
+  const o=this.track.obstacleAt(u);
+  if(!o)return;
+  if(o.type==='moving'||o.type==='pin'){
+   const pin=o.type==='moving'?movingPin(o,this.time):{x:o.x,vx:0};
+   const ds=u-o.s,dx=b.x-pin.x,dist=Math.hypot(ds,dx),radius=o.radius+RADIUS;
+   if(dist>=radius)return;
+   const ns=dist?ds/dist:0,nx=dist?dx/dist:1;
+   b.s+=ns*(radius-dist);b.x+=nx*(radius-dist);
+   const vn=b.v*ns+(b.vx-pin.vx)*nx;
+   if(vn<0){
+    const kick=-(1+this.wallRestitution*.55)*vn;
+    b.v+=kick*ns;b.vx+=kick*nx;
+    if(ns<-.8)b.vx+=(Math.sign(nx)||(b.id%2?1:-1))*Math.min(4,-vn*.5+1.8);
+    b.obstacleHits=(b.obstacleHits||0)+1;
+   }
+   return;
+  }
+  {
    const d=(u-o.s)/o.span;
-   if(Math.abs(d)>=1)continue;
+   if(Math.abs(d)>=1)return;
    const side=Math.abs(o.x)>3?-Math.sign(o.x):Math.sign(b.x-o.x)||(b.id%2?1:-1);
    const width=(o.radius+RADIUS)*(1-Math.abs(d));
-   if((b.x-o.x)*side>=width)continue;
+   if((b.x-o.x)*side>=width)return;
    b.x=o.x+side*width;
    const slope=-Math.sign(d)*(o.radius+RADIUS)/o.span;
    const incoming=b.v*slope-side*b.vx;
@@ -252,6 +338,14 @@ export class Race{
     const draft=this.mode==='race'&&this.balls.some(a=>a.status==='active'&&a.s>b.s&&a.s-b.s<5&&Math.abs(a.x-b.x)<1.15);
     let resistance=drag*(draft?.32:1)+roll+(runoff?1.5:0);let next=b.v+(grav+(t.config.id==="monaco"&&b.v<8?1.1:0)+(draft?.55:0)-Math.sign(b.v)*resistance)*dt;
     if(Math.sign(next)!==Math.sign(b.v)&&Math.abs(grav)<resistance)next=0;b.v=next;
+    // Retomada progressiva após perda de embalo em circuitos equipados.
+    if(t.obstacles.length&&!runoff&&b.v<5)b.v+=Math.min(3,(5-b.v)*.85)*dt;
+    const gate=t.obstacleAt(b.s);
+    if(gate?.type==='fork'&&Math.abs(p.t*t.length-gate.s)<gate.span*.75&&b.v>0){
+     const fast=b.x*gate.fast>0;
+     b.v+=dt*(fast?Math.max(0,15-b.v)*1.8:-Math.max(0,b.v-4)*.85);
+     b.route=fast?'boost':'brake';
+    }
     const effective=Math.max(.45,1-p.curve*b.x),outward=-p.curve*(b.v/effective)**2;
     b.vx+=(outward+9.81*p.bank-b.vx*(1.1+b.grip*2.6)+(this.random()-.5)*.65)*dt;
     if(runoff){b.vx+=-Math.sign(b.x)*dt*7;b.vx*=Math.exp(-dt*1.3);}
