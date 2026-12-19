@@ -517,14 +517,21 @@ export class Race{
  }
  wallContact(b,oldS=b.s,previous=null){
   this.obstacleContact(b,this.time,previous);
-  const t=this.track,edge=t.widthAt(b.s)/2-RADIUS;if(Math.abs(b.x)<=edge+1e-6)return;const bound=t.boundary(b.s),sign=Math.sign(b.x)||1;
-  const taper=(t.boundary(b.s+.16).width-t.boundary(b.s-.16).width)/.32;
-  let limit=bound.width-RADIUS*Math.hypot(1,taper);
+  const t=this.track,p=t.at(b.s),edge=p.width/2-RADIUS;
+  // Em curvas inclinadas, o centro visível da esfera é deslocado pela
+  // normal da pista. Use seu raio no espaço mundo, não só a coordenada x.
+  if(Math.abs(b.x)<=edge-.36)return;
+  const bound=t.boundary(b.s),sign=Math.sign(b.x)||1;
+  const widthSlope=(t.boundary(b.s+.16).width-t.boundary(b.s-.16).width)/.32;
+  const taper=widthSlope/Math.max(.45,1-p.curve*sign*bound.width),frame=t.frame(b.s,b.x,p);
+  const shift=RADIUS*(frame.up[0]*p.nx+frame.up[2]*p.nz),forwardShift=RADIUS*(frame.up[0]*p.tx+frame.up[2]*p.tz);
+  const drift=sign*shift-taper*forwardShift;
+  const limit=bound.width-RADIUS*Math.hypot(1,taper)-Math.max(0,drift);
   if(Math.abs(b.x)<=limit+1e-6)return;
   const open=bound.escape&&bound.open>=.94;
   const clears=this.track.advanced&&b.air&&ballCenter(t,b)[1]-RADIUS>=t.point(b.s,sign*bound.width,t.tunnelAt(b.s)?5:WALL_HEIGHT)[1]-.002;
   if(open||clears){
-   if(this.retire&&this.mode==='race'){if(Math.abs(b.x)>=bound.width-RADIUS*.22)this.beginFall(b,clears?'jumped':'fell');return}
+   if(this.retire&&this.mode==='race'){if(Math.abs(b.x)+sign*shift>=bound.width-RADIUS*.22)this.beginFall(b,clears?'jumped':'fell');return}
    b.x=sign*limit;b.vx=-sign*Math.max(1.5,Math.abs(b.vx)*.45);b.v*=.88;return;
   }
   b.x=sign*limit;

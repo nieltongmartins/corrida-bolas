@@ -91,3 +91,17 @@ test('pelotão de 12 esferas com 25 obstáculos permanece fora dos sólidos a ca
  }
  assert.equal(r.state,'finished');assert.equal(r.finishOrder.length,12);assert(max<.06,'penetração residual: '+max);
 });
+test('parede em curva peraltada considera o centro real, incluindo o deslocamento da normal',()=>{
+ const t=makeTrack(TRACKS[0],0,0,true),r=new Race(t,defaultDrivers(),{retire:false,driverCount:1}),b=r.balls[0];
+ let count=0;
+ for(const p of t.samples){
+  if(Math.abs(p.bank)<.18||t.boundary(p.s).escape||p.lift)continue;
+  for(const side of [-1,1]){
+   set(b,p.s,side*(p.width/2-RADIUS+.15),10,0,side*4);r.wallContact(b);
+   const c=t.center(b.s,b.x),q=t.at(b.s),lateral=(c[0]-q.x)*q.nx+(c[2]-q.z)*q.nz;
+   assert(Math.abs(lateral)+RADIUS<=t.boundary(b.s).width+.012,'centro invade a parede peraltada');
+   count++;
+  }
+ }
+ assert(count>20);
+});
