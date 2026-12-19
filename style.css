@@ -128,3 +128,27 @@
 #tvBattleDrivers .battle-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:760px){#tvBattleTitle{font-size:10px}#tvBattleDrivers{font-size:11px;gap:4px 6px}}
 .tv-idle:has(.tv-battle:not([hidden])) .on-screen-card{display:none}
+/* V1.0 — gestão esportiva e replay, com a pista sempre livre de painéis. */
+[hidden]{display:none!important}
+.event-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}.event-tools .button{font-size:12px}
+#sectorFlag{font-size:10px;color:#ffe272;letter-spacing:0;white-space:nowrap}
+.replay-badge{position:absolute;z-index:3;right:8px;bottom:8px;display:flex;align-items:center;gap:7px;background:#102031dc;padding:5px 6px;border-left:2px solid #e7b55b;border-radius:4px;font-size:10px;font-weight:700}
+.replay-badge button{font-size:11px;padding:5px 8px}
+.replay-detail{padding:8px 3px;color:#e9c37d;font-size:13px;font-weight:650}
+.photo-finish{background:#23352f;color:#a4edc9;padding:9px;border-radius:7px;font-size:13px}
+.wide-dialog{width:min(960px,calc(100vw - 20px));max-width:960px;max-height:94dvh;overflow:auto}
+.wide-dialog h3{margin:17px 0 7px;font-size:15px}
+.season-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.season-summary>div{background:#172536;border:1px solid #2b3e50;border-radius:7px;padding:10px;min-width:0}
+.season-summary small{display:block;color:#99afc3;font-size:11px;margin-bottom:4px}.season-summary strong{display:block;font-size:15px;overflow-wrap:anywhere}
+.season-calendar{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:4px;max-height:230px;overflow:auto}
+.season-calendar li{display:flex;gap:8px;align-items:center;background:#122132;border:1px solid #2b3c4c;padding:7px 10px;border-radius:5px;font-size:12px}
+.season-calendar li span:first-child{font-weight:720;color:#9cb2c8;min-width:21px}.season-calendar li span:nth-child(2){flex:1;min-width:0}.season-calendar li button{padding:3px 7px;font-size:11px}
+.champ-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:12px}.champ-grid>div{min-width:0}
+.team-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.team-fields label{display:grid;gap:4px;font-size:11px;color:#adc1d3}.team-fields input{min-width:0;width:100%}
+.setting-line .grow{flex:1;min-width:180px}.setting-line .grow input{width:100%;max-width:none}
+#editorCanvas{display:block;width:100%;max-height:45dvh;aspect-ratio:640/420;object-fit:contain;background:#0c1825;border:1px solid #314559;border-radius:8px;touch-action:none}
+#seasonArchive{font-size:12px;color:#b9d2df;display:grid;gap:5px}
+#historyRows td,#recordRows td,#seasonDrivers td,#seasonTeams td{font-size:12px}
+@media(max-width:760px){.champ-grid{grid-template-columns:1fr}.season-summary{gap:4px}.season-summary>div{padding:7px}.season-summary strong{font-size:13px}.season-summary small{font-size:9px}.wide-dialog h3{font-size:13px}.team-fields{gap:5px}.team-fields label{font-size:10px}.event-tools .button{padding:6px 8px;font-size:11px}.replay-badge{font-size:8px}.replay-badge button{font-size:10px}.replay-detail{font-size:11px}#sectorFlag{font-size:8px}}
+.finish-photo{display:block;width:min(100%,480px);max-height:180px;object-fit:contain;margin:8px auto;border-radius:7px;border:1px solid #324b5c}
