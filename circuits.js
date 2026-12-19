@@ -1,4 +1,4 @@
-import {makeTrack,WIDTH,PIECE_SPANS,pieceIssue} from './physics.js';
+import {makeTrack,WIDTH,PIECE_SPANS,pieceIssue,MIXED_PIECES} from './physics.js';
 export const VIADUCT={
  id:'viaduto',name:'Viaduto das Águias',tag:'Montanha · cruzamento em desnível',theme:'mountain',overpass:true,
  points:[[-62,-32],[-30,-34],[30,34],[62,32],[73,0],[62,-32],[30,-34],[-30,34],[-62,32],[-73,0]],
@@ -18,6 +18,9 @@ export const ELEMENTS={
  deflector:{name:'Defletor lateral',color:'#f4e1a1'},
  jump:{name:'Rampa de salto',color:'#4b9fff'},
  fork:{name:'Bifurcação rápida / lenta',color:'#35dfb2'},
+ chicane:{name:'Chicane alternada',color:'#f77f70'},
+ bumpers:{name:'Trio de amortecedores elásticos',color:'#ad86f5'},
+ sweeper:{name:'Braço oscilante',color:'#ee6d5b'},
  stand:{name:'Arquibancada',color:'#c1a7f4'},
  boxes:{name:'Boxes e paddock',color:'#dfad84'},
  camera:{name:'Câmera de transmissão',color:'#e4eef5'}
@@ -125,7 +128,7 @@ export function suggestPlacement(raw,index,feature=raw.features?.[index]){
  return null;
 }
 export function autoPieces(raw,count=4,type='mixed'){
- const features=[...(raw.features||[])],types=['pin','jump','gate','fork','moving','rotor','deflector'];
+ const features=[...(raw.features||[])],types=['pin','jump','gate','fork','moving','rotor','deflector',...MIXED_PIECES.filter(t=>['bumpers','chicane','sweeper'].includes(t))];
  const {track:t}=inspectFeatures(raw);
  let added=0;count=clamp(Math.round(count)||1,1,25);
  for(let i=0;i<count&&features.length<EDITOR_LIMITS.features;i++){

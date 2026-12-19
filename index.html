@@ -5,16 +5,16 @@
 <title>Arena Marble Racing · Corrida de Esferas</title>
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
-<meta name="app-version" content="1.0.2">
-<meta name="app-revision" content="1.0.2-1663b40fc7ed">
-<link rel="stylesheet" href="style.css?v=1.0.2-1663b40fc7ed">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.2-1663b40fc7ed","./physics.js":"./physics.js?v=1.0.2-1663b40fc7ed","./renderer.js":"./renderer.js?v=1.0.2-1663b40fc7ed","./broadcast.js":"./broadcast.js?v=1.0.2-1663b40fc7ed","./playback.js":"./playback.js?v=1.0.2-1663b40fc7ed","./updates.js":"./updates.js?v=1.0.2-1663b40fc7ed","./replay.js":"./replay.js?v=1.0.2-1663b40fc7ed","./championship.js":"./championship.js?v=1.0.2-1663b40fc7ed","./circuits.js":"./circuits.js?v=1.0.2-1663b40fc7ed"}}</script>
+<meta name="app-version" content="1.0.3">
+<meta name="app-revision" content="1.0.3-dbe66821f3ec">
+<link rel="stylesheet" href="style.css?v=1.0.3-dbe66821f3ec">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.3-dbe66821f3ec","./physics.js":"./physics.js?v=1.0.3-dbe66821f3ec","./renderer.js":"./renderer.js?v=1.0.3-dbe66821f3ec","./broadcast.js":"./broadcast.js?v=1.0.3-dbe66821f3ec","./playback.js":"./playback.js?v=1.0.3-dbe66821f3ec","./updates.js":"./updates.js?v=1.0.3-dbe66821f3ec","./replay.js":"./replay.js?v=1.0.3-dbe66821f3ec","./championship.js":"./championship.js?v=1.0.3-dbe66821f3ec","./circuits.js":"./circuits.js?v=1.0.3-dbe66821f3ec"}}</script>
 <!-- release:end -->
 </head>
 <body>
 <header class="topbar">
  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ARENA <b>MARBLE</b><small>RACING SIMULATOR</small></span></a>
- <div class="header-right"><span class="build">V1.0.2</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
+ <div class="header-right"><span class="build">V1.0.3</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
 </header>
 <main id="main">
  <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 id="trackName">Serra do Vento</h1><p id="trackMeta"></p><p id="courseInfo"></p><p id="routeKey"><span>» Acelera</span> · <span>═ Reduz</span> · <span>↔ Pino móvel</span></p></div><label class="track-picker">Circuito<select id="trackSelect" aria-label="Selecionar circuito"></select></label></div>
@@ -60,7 +60,7 @@
  <section class="controls"><div class="control-group"><label class="count">Obstáculos aleatórios (0–25) <input id="obstacles" type="number" min="0" max="25" step="1" value="8"></label><button id="shuffle" class="button secondary">Sortear obstáculos</button><button id="solo" class="button secondary">Teste de volta</button><button id="startQual" class="button secondary">Classificar + corrida</button><button id="startRace" class="button primary">▶ Iniciar corrida</button><button id="pauseBtn" class="button secondary" disabled>Ⅱ Pausar</button><button id="resetBtn" class="button secondary">↻ Reiniciar</button></div><div class="control-group options"><label>Esferas <select id="driverCount" aria-label="Quantidade de esferas"></select></label><label>Voltas <input id="laps" type="number" min="1" max="30" value="5"></label><label>Velocidade <select id="speed"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label></div></section>
  <div class="event-tools"><button id="champBtn" class="button secondary">🏆 Campeonatos</button><button id="reopenResults" class="button secondary" hidden>Resultado da prova</button><button id="historyBtn" class="button secondary">Histórico e recordes</button><button id="editorBtn" class="button secondary">Editor de circuitos</button><span id="seasonStatus" class="muted"></span></div>
  <section class="bottom-grid" id="bottomGrid">
-  <div class="panel"><div class="panel-title"><div><small>TELEMETRIA</small><h2 id="telemetryName">Esfera 01</h2></div><span id="driverStatus" class="subtle">GRID</span></div><div class="telemetry"><div><small>Última volta</small><strong id="lastLap">—</strong></div><div><small>Melhor volta</small><strong id="driverBest">—</strong></div><div><small>Massa</small><strong id="driverMass">5.0 g</strong></div><div><small>Setor</small><strong id="driverSector">S1</strong></div><div><small>Aderência</small><strong id="driverGrip">50%</strong></div><div><small>Distância</small><strong id="driverDistance">0 m</strong></div><div><small>Saltos / pousos</small><strong id="driverJumps">0 / 0</strong></div><div><small>Superfície</small><strong id="driverSurface">—</strong></div><div><small>Parciais S1 / S2 / S3</small><strong id="driverSplits">—</strong></div></div></div>
+  <div class="panel"><div class="panel-title"><div><small>TELEMETRIA</small><h2 id="telemetryName">Esfera 01</h2></div><span id="driverStatus" class="subtle">GRID</span></div><div class="telemetry"><div><small>Última volta</small><strong id="lastLap">—</strong></div><div><small>Melhor volta</small><strong id="driverBest">—</strong></div><div><small>Massa</small><strong id="driverMass">5.0 g</strong></div><div><small>Setor</small><strong id="driverSector">S1</strong></div><div><small>Aderência</small><strong id="driverGrip">50%</strong></div><div><small>Distância</small><strong id="driverDistance">0 m</strong></div><div><small>Saltos / pousos</small><strong id="driverJumps">0 / 0</strong></div><div><small>Contatos: esferas / parede / peças</small><strong id="driverContacts">0 / 0 / 0</strong></div><div><small>Superfície</small><strong id="driverSurface">—</strong></div><div><small>Parciais S1 / S2 / S3</small><strong id="driverSplits">—</strong></div></div></div>
   <div class="panel"><div class="panel-title"><div><small>CONTROLE DE PROVA</small><h2>Ocorrências</h2></div></div><ul id="eventLog" class="event-log"><li class="muted">Aguardando a largada.</li></ul></div>
  </section>
  <footer>Arena Marble Racing · Simulação física experimental · Circuitos originais</footer>
@@ -123,6 +123,6 @@
  <div class="dialog-actions"><button id="exportTrack" type="button">Exportar circuito</button><label class="button secondary file-label">Importar circuito<input id="importTrack" type="file" accept=".json,application/json"></label><button id="saveTrack" class="button primary" type="button">Salvar e pilotar</button></div>
  </dialog>
  <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=1.0.2-1663b40fc7ed"></script>
+<script type="module" src="app.js?v=1.0.3-dbe66821f3ec"></script>
 </body>
 </html>

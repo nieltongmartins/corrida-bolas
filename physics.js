@@ -16,7 +16,9 @@ export const TRACKS=[
 ];
 const mod=(x,n)=>((x%n)+n)%n, clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=x=>x*x*(3-2*x);
-export const PIECE_SPANS={fork:5.1,deflector:3.9,jump:4.5,rotor:2.15,gate:1.45,pin:1.15,moving:1.15};
+export const PIECE_SPANS={fork:5.1,deflector:3.9,jump:4.5,rotor:2.15,gate:1.45,pin:1.15,moving:1.15,chicane:4.2,bumpers:2.65,sweeper:2.45};
+export const POST_HEIGHT=1.18, BEAM_RADIUS=.14, BEAM_BOTTOM=.39, BEAM_TOP=.83, ISLAND_HEIGHT=.88;
+export const MIXED_PIECES=['fork','moving','pin','deflector','jump','rotor','gate','bumpers','chicane','sweeper'];
 export function pieceIssue(t,f,others=[]){
  const span=PIECE_SPANS[f.type];if(!span)return '';
  const s=f.start*t.length;
@@ -75,7 +77,11 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  const features=config.features||[],zones=type=>features.filter(f=>f.type===type).map(f=>[f.start,f.end]);
  const tunnels=config.features?zones('tunnel'):config.tunnel?[config.tunnel]:[];
  const belts=[[config.liftStart,.94],...(config.features?zones('lift'):config.midLift?[config.midLift]:[])];
- const escapes=config.features?zones('escape'):config.escape;
+ // Recorte antes de calcular os ombros: uma área de escape que começa
+ // dentro de um túnel deve abrir gradualmente somente depois da saída.
+ // Sem isto, a borda saltaria vários metros de uma amostra para outra.
+ let escapes=(config.features?zones('escape'):config.escape||[]).map(z=>[...z]);
+ for(const [a,b] of [...belts,...tunnels])escapes=escapes.flatMap(([start,end])=>end<=a||start>=b?[[start,end]]:[[start,Math.min(a,end)],[Math.max(b,start),end]].filter(([x,y])=>y-x>1e-6));
  const inZone=(ranges,u,pad=0)=>ranges.find(([a,b])=>u>=a-pad&&u<b+pad);
  const tunnelAt=(s,pad=0)=>inZone(tunnels,mod(s,length)/length,pad/length);
  const n=Math.min(30000,Math.ceil(length/.32)), ds=length/n, samples=[];let j=0;
@@ -166,7 +172,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
   const s=f.start*length,span=spans[f.type],fast=f.side===-1?-1:1;
   const issue=pieceIssue({length,at,tunnelAt,widthAt},f,fixedFeatures);
   if(issue)throw Error('Obstáculo '+(i+1)+' fora de um trecho seguro: '+issue+(issue.includes('outro obstáculo')?' Obstáculos manuais muito próximos.':''));
-  return {type:f.type,s,span,fast,x:f.type==='pin'?fast*1.55:f.type==='deflector'?fast*widthAt(s)/2:f.type==='fork'?fast*.28:0,
+  return {type:f.type,s,span,fast,halfWidth:widthAt(s)/2,x:f.type==='pin'?fast*1.55:f.type==='deflector'?fast*widthAt(s)/2:f.type==='fork'?fast*.28:0,
    radius:f.type==='fork'?.54:f.type==='deflector'?1.65:f.type==='rotor'?.33:.36,phase:(i*2.399)%6.283,rate:1.65*(f.power??1),power:f.power??1,manual:true};
  });
  const planned=[],fits=(s,span)=>fixed.every(o=>Math.abs(o.s-s)>=span+o.span+1.45)&&planned.every(o=>Math.abs(o.s-s)>=span+o.span+1.45);
@@ -180,10 +186,10 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
   }
   if(best)planned.push({...best,span,type});
  }
- const types=advanced?['fork','moving','pin','deflector','jump','rotor','gate','pin']:['fork','moving','pin','deflector','pin'];
+ const types=advanced?MIXED_PIECES:['fork','moving','pin','deflector','pin'];
  for(let i=0;i<total;i++){
   const type=types[i%types.length];
-  place(type,type==='fork'?5.1:type==='deflector'?3.9:type==='jump'?4.5:type==='rotor'?2.15:type==='gate'?1.45:1.15);
+  place(type,spans[type]);
  }
  if(planned.length<total){
   // Liberar os últimos espaços grandes até caber a quantidade solicitada.
@@ -200,15 +206,23 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  }
  obstacles.push(...fixed);
  for(const {s,span,type,bend} of planned){
-  const sign=random()<.5?-1:1,fast=random()<.5?-1:1;
-  const x=type==='deflector'?sign*widthAt(s)/2:type==='fork'?(advanced?fast*.28:0):['moving','jump','rotor','gate'].includes(type)?0:
+  const sign=random()<.5?-1:1,draw=random()<.5?-1:1,fast=type==='deflector'?sign:draw;
+  const x=type==='deflector'?sign*widthAt(s)/2:type==='fork'?(advanced?fast*.28:0):['moving','jump','rotor','gate','bumpers','chicane','sweeper'].includes(type)?0:
    (Math.abs(bend)>.02?-Math.sign(bend):sign)*(.45+random()*1.1);
-  obstacles.push({type,s,x,span,fast,radius:type==='fork'?.54:type==='deflector'?1.45+random()*.45:type==='rotor'?.33:.36,
+  obstacles.push({type,s,x,span,fast,halfWidth:widthAt(s)/2,radius:type==='fork'?.54:type==='deflector'?1.45+random()*.45:type==='rotor'?.33:.36,
     phase:random()*Math.PI*2,rate:1.3+random()*.85,power:.75+((Math.floor(s*37+layoutSeed)%101)/100)*.65});
  }
- const nearby=Array(n).fill(null);
+ const nearby=Array(n).fill(null),contacts=Array(n).fill(null);
  for(const o of obstacles)for(let i=Math.floor((o.s-o.span-.1)/ds);i<=Math.ceil((o.s+o.span+.1)/ds);i++)nearby[i]=o;
+ for(const o of obstacles){
+  if(o.type==='jump')continue;
+  for(let i=Math.max(0,Math.floor((o.s-o.span-1.6)/ds));i<=Math.min(n-1,Math.ceil((o.s+o.span+1.6)/ds));i++){
+   (contacts[i]??=[]).push(o);
+  }
+ }
+ const NO_CONTACTS=Object.freeze([]);
  function obstacleAt(s){return nearby[Math.floor(mod(s,length)/ds)]}
+ function contactAt(s){return contacts[Math.floor(mod(s,length)/ds)]||NO_CONTACTS}
  function ramp(s,x){
   const o=obstacleAt(s);
   const d=o?(mod(s,length)-o.s)/o.span:0;
@@ -220,7 +234,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
    return .78*(o.power??1)*lane*h;
   }
   if(o?.type!=='fork')return 0;
-  const h=advanced?(x*o.fast>0?.33:.48):.19;
+  const h=advanced?.405-.075*clamp(x*o.fast/.65,-1,1):.19;
   return Math.abs(d)<1?h*Math.cos(d*Math.PI/2)**2*clamp((Math.min(3.45,widthAt(s)/2-.15)-Math.abs(x))*2,0,1):0;
  }
  const zonesGrip=zones('grip'),zonesPolished=zones('polished');
@@ -236,7 +250,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  const cameraStations=[...config.cameras.map((u,i)=>({s:u*length,side:i%2?1:-1,kind:'sector',name:'Câmera '+String(i+1).padStart(2,'0')})),
   ...features.filter(f=>f.type==='camera').map((f,i)=>({s:f.start*length,side:f.side,kind:f.cameraStyle||'low',name:'Personalizada '+(i+1)})),
   ...obstacles.map((o,i)=>({s:o.s,side:o.fast===1?-1:1,kind:'obstacle',name:'Obstáculo '+(i+1)}))].sort((a,b)=>a.s-b.s);
- return {layoutSeed,advanced,obstacles,widthAt,knots,cameraStations,randomCount:total,tunnels,tunnelAt,belts,obstacleAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
+ return {layoutSeed,advanced,obstacles,widthAt,knots,cameraStations,randomCount:total,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
@@ -284,10 +298,123 @@ export function obstaclePosts(o,time){
  }
  if(o.type==='gate'){
   const a=o.phase+time*o.rate*.62,span=.77*(1+Math.sin(a)),vx=.77*Math.cos(a)*o.rate*.62;
-  // Três segmentos solidários. A abertura nunca ocupa a pista toda.
-  return [0,1,2].map(i=>({s:o.s,x:o.fast*(3.26-span-i*.31),v:0,vx:-o.fast*vx,r:.35}));
+  return [0,1,2].map(i=>({s:o.s,x:o.fast*((o.halfWidth??WIDTH/2)-.37-span-i*.31),v:0,vx:-o.fast*vx,r:.35}));
+ }
+ if(o.type==='bumpers')return [-1,0,1].map(k=>({s:o.s+k*1.85,x:k===0?0:o.fast*k*1.42,v:0,vx:0,r:.48}));
+ if(o.type==='sweeper'){
+  const a=.85*Math.sin(o.phase+time*o.rate*.68),da=.85*Math.cos(o.phase+time*o.rate*.68)*o.rate*.68,arm=1.95,x=o.fast*((o.halfWidth??WIDTH/2)-.42);
+  return [{s:o.s,x,v:0,vx:0,r:.38},{s:o.s+arm*Math.sin(a),x:x-o.fast*arm*Math.cos(a),v:arm*Math.cos(a)*da,vx:o.fast*arm*Math.sin(a)*da,r:.42}];
  }
  return [];
+}
+// Barras são sólidos completos, não apenas os pinos nas extremidades.
+export function obstacleBeams(o,posts){
+ const pair=o.type==='rotor'?[posts[1],posts[2]]:o.type==='gate'?[posts[0],posts[2]]:o.type==='sweeper'?[posts[0],posts[1]]:null;
+ return pair?.every(Boolean)?[{a:pair[0],b:pair[1],r:BEAM_RADIUS,bottom:BEAM_BOTTOM,top:BEAM_TOP}]:[];
+}
+// Contornos da ilha central e das cunhas laterais: também usados pela malha 3D.
+export function obstacleWalls(t,o){
+ const make=(s,span,side,depth,center)=>{
+  const rows=[];
+  for(let j=-12;j<=12;j++){
+   const q=s+j*span/12,w=depth*(1-Math.abs(j)/12),edge=side*t.widthAt(q)/2;
+   rows.push({s:q,left:center==null?Math.min(edge,edge-side*w):center-w,right:center==null?Math.max(edge,edge-side*w):center+w});
+  }
+  return {rows,height:ISLAND_HEIGHT,side:center==null?side:0};
+ };
+ if(o.type==='fork')return [make(o.s,o.span,0,o.radius,o.x)];
+ if(o.type==='deflector')return [make(o.s,o.span,o.fast,o.radius,null)];
+ if(o.type==='chicane')return [make(o.s-2.05,1.85,o.fast,1.75*clamp(o.power??1,.8,1.2),null),make(o.s+2.05,1.85,-o.fast,1.75*clamp(o.power??1,.8,1.2),null)];
+ return [];
+}
+const wallCache=new WeakMap();
+function worldWalls(t,o){
+ let map=wallCache.get(t);if(!map){map=new Map();wallCache.set(t,map)}
+ if(map.has(o))return map.get(o);
+ const walls=obstacleWalls(t,o).map(w=>{
+  const edge=(row,x)=>{const v=t.point(row.s,x);return [v[0],v[2],v[1],v[1]+t.ramp(row.s,x)+w.height]};
+  const vertices=[...w.rows.map(row=>edge(row,row.left)),...w.rows.slice().reverse().map(row=>edge(row,row.right))];
+  const bounds=vertices.reduce((b,v)=>[Math.min(b[0],v[0]),Math.min(b[1],v[1]),Math.max(b[2],v[0]),Math.max(b[3],v[1])],[Infinity,Infinity,-Infinity,-Infinity]);
+  return {vertices,bounds,side:w.side,rowCount:w.rows.length};
+ });map.set(o,walls);return walls;
+}
+function closestSegment(x,z,a,b){
+ const dx=b[0]-a[0],dz=b[1]-a[1],k=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);
+ const px=a[0]+dx*k,pz=a[1]+dz*k;return {k,px,pz,d:Math.hypot(x-px,z-pz)};
+}
+function polygonContact(w,x,z){
+ const {vertices:v,bounds:b,side,rowCount}=w;if(x<b[0]-RADIUS||x>b[2]+RADIUS||z<b[1]-RADIUS||z>b[3]+RADIUS)return null;
+ let inside=false,nearest=null,area=0;
+ for(let i=0;i<v.length;i++){
+  const a=v[i],c=v[(i+1)%v.length];area+=a[0]*c[1]-a[1]*c[0];
+  if((a[1]>z)!==(c[1]>z)&&x<(c[0]-a[0])*(z-a[1])/(c[1]-a[1])+a[0])inside=!inside;
+  // A face mergulhada na parede externa não oferece passagem. Resolva
+  // pela face interna/diagonal, nunca empurrando a esfera para dentro do muro.
+  if(side===-1&&i<rowCount-1||side===1&&i>=rowCount&&i<v.length-1)continue;
+  if(Math.abs(a[0]-c[0])+Math.abs(a[1]-c[1])<1e-8)continue;
+  const q=closestSegment(x,z,a,c);if(!nearest||q.d<nearest.d)nearest={...q,a,c};
+ }
+ const {px,pz,d,k,a,c}=nearest;let normal;
+ if(d>1e-7)normal=inside?[(px-x)/d,(pz-z)/d]:[(x-px)/d,(z-pz)/d];
+ else {const dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz)||1,sign=Math.sign(area)||1;normal=[sign*dz/len,-sign*dx/len]}
+ return {kind:'island',distance:inside?-d:d,normal,bottom:a[2]+(c[2]-a[2])*k,top:a[3]+(c[3]-a[3])*k,v:[0,0,0]};
+}
+function worldPost(t,p){
+ const point=t.point(p.s,p.x,.018),f=t.at(p.s),k=1-f.curve*p.x;
+ return {center:point,vel:[f.tx*k*p.v+f.nx*p.vx,f.slope*p.v-f.bank*p.vx,f.tz*k*p.v+f.nz*p.vx],r:p.r};
+}
+function cylinderContact(x,z,p,preferred){
+ const dx=x-p.center[0],dz=z-p.center[2],d=Math.hypot(dx,dz);
+ return {kind:'post',distance:d-p.r,normal:d>1e-7?[dx/d,dz/d]:preferred,bottom:p.center[1],top:p.center[1]+POST_HEIGHT,v:p.vel};
+}
+function barContact(x,z,beam,a,b,preferred){
+ const q=closestSegment(x,z,[a.center[0],a.center[2]],[b.center[0],b.center[2]]),y=a.center[1]+(b.center[1]-a.center[1])*q.k-.018;
+ return {kind:'beam',distance:q.d-beam.r,normal:q.d>1e-7?[(x-q.px)/q.d,(z-q.pz)/q.d]:preferred,bottom:y+beam.bottom,top:y+beam.top,v:a.vel.map((v,i)=>v+(b.vel[i]-v)*q.k)};
+}
+// Retorna as penetrações físicas em coordenadas do mundo. Um teste usa esta
+// mesma consulta para validar contatos em todas as poses dos mecanismos.
+const poseCache=new WeakMap();
+function pose(t,o,time){
+ let map=poseCache.get(t);if(!map){map=new Map();poseCache.set(t,map)}
+ const animated=['moving','rotor','gate','sweeper'].includes(o.type),key=animated?time:0;
+ let cached=map.get(o);
+ if(cached?.time===key)return cached;
+ const posts=obstaclePosts(o,time),world=posts.map(p=>worldPost(t,p));
+ cached={time:key,world,bars:obstacleBeams(o,posts).map(beam=>({beam,a:world[posts.indexOf(beam.a)],b:world[posts.indexOf(beam.b)]})),walls:worldWalls(t,o)};
+ map.set(o,cached);return cached;
+}
+export function obstacleContacts(t,b,o,time){
+ const [x,y,z]=ballCenter(t,b),p=t.at(b.s),side=Math.sign(b.x-o.x)||(b.id%2?1:-1),preferred=[p.nx*side,p.nz*side],contacts=[];
+ const push=c=>{
+  if(!c)return;
+  const vertical=Math.max(c.bottom-y,y-c.top,0);
+  if(vertical>=RADIUS)return;
+  const radius=Math.sqrt(Math.max(0,RADIUS*RADIUS-vertical*vertical));
+  const depth=radius-c.distance;
+  if(depth>1e-5)contacts.push({...c,depth,object:o});
+ };
+ const {world,bars,walls}=pose(t,o,time);
+ for(const p of world)push(cylinderContact(x,z,p,preferred));
+ for(const {beam,a,b} of bars)push(barContact(x,z,beam,a,b,preferred));
+ for(const w of walls)push(polygonContact(w,x,z));
+ return contacts;
+}
+function nearestPiece(t,b){
+ const u=mod(b.s,t.length);
+ return t.contactAt(b.s).reduce((best,o)=>!best||Math.abs(u-o.s)+(u>o.s+o.span?5:0)<Math.abs(u-best.s)+(u>best.s+best.span?5:0)?o:best,null);
+}
+function clearLane(t,o,b,time){
+ const edge=t.widthAt(b.s)/2-RADIUS-.25,sign=b.x>=o.x?1:-1;
+ if(o.type==='gate'||o.type==='sweeper'||o.type==='deflector')return -o.fast*edge*.75;
+ if(o.type==='chicane')return (mod(b.s,t.length)<o.s?-o.fast:o.fast)*edge*.75;
+ if(o.type==='pin'){
+  const side=Math.sign(b.x-o.x)||sign;
+  const same=side*edge;
+  return Math.abs(same-o.x)>o.radius+RADIUS+.12?same:-same;
+ }
+ if(o.type==='moving')return -Math.sign(movingPin(o,time).x||sign)*edge*.78;
+ if(o.type==='bumpers')return sign*edge;
+ return sign*edge*.8;
 }
 export function ballCenter(track,b){return b.fallPos||track.center(b.s,b.x,b.h||0)}
 export function gridSlot(i){return {s:-1-i*.88,x:i%2?1.48:-1.48}}
@@ -301,7 +428,7 @@ export class Race{
   const order=this.grid.length===this.driverCount&&mode==='race'&&this.grid.every(id=>this.drivers.some(d=>d.id===id))?this.grid:this.drivers.map(d=>d.id);
   this.balls=order.map((id,i)=>{
    let d=this.drivers.find(d=>d.id===id),s=mode==='qual'?0:gridSlot(i).s;
-   return {...d,s,h:0,vy:0,air:false,jumps:0,landings:0,sectorTimes:[],lastSector:[null,null,null],bestSector:[Infinity,Infinity,Infinity],sectorStart:null,x:mode==='qual'?0:gridSlot(i).x,v:0,vx:0,q:[0,0,0,1],omega:[0,0,0],laps:0,lapStart:null,best:Infinity,last:null,finish:null,status:mode==='qual'?'waiting':'grid',release:mode==='qual'?i*4:0,escapeTime:0,lastEscape:-999,stuck:0,progressMark:s,assist:0,assists:0,impact:0,impactKind:'',lastImpact:-999,wallHits:0,ballHits:0,nextSensor:0,sensorTimes:[],lapTimes:[]};
+   return {...d,s,h:0,vy:0,air:false,jumps:0,landings:0,sectorTimes:[],lastSector:[null,null,null],bestSector:[Infinity,Infinity,Infinity],sectorStart:null,x:mode==='qual'?0:gridSlot(i).x,v:0,vx:0,q:[0,0,0,1],omega:[0,0,0],laps:0,lapStart:null,best:Infinity,last:null,finish:null,status:mode==='qual'?'waiting':'grid',release:mode==='qual'?i*4:0,escapeTime:0,lastEscape:-999,stuck:0,progressMark:s,assist:0,assists:0,impact:0,impactKind:'',lastImpact:-999,wallHits:0,ballHits:0,obstacleHits:0,nextSensor:0,sensorTimes:[],lapTimes:[]};
   });
  }
  openLap(id){
@@ -339,61 +466,80 @@ export class Race{
  }
 
  impact(b,power,kind){
-  b.impact=Math.max(b.impact,clamp(power/7,.1,1));b.impactKind=kind;
-  if(kind==='wall')b.wallHits++;else b.ballHits++;
-  if(power>2.8&&this.time-b.lastImpact>2.8){if(power>5.8)this.caution(b,3.5);b.lastImpact=this.time;this.emit('impact',b.name+(kind==='wall'?' tocou a barreira':' sofreu uma colisão'),b,{power,contact:kind})}
+  b.impact=Math.max(b.impact||0,clamp(power/7,.1,1));b.impactKind=kind;
+  if(kind==='wall')b.wallHits=(b.wallHits||0)+1;else if(kind==='ball')b.ballHits=(b.ballHits||0)+1;
+  if(power>2.8&&this.time-(b.lastImpact??-999)>2.8){if(power>5.8)this.caution(b,3.5);b.lastImpact=this.time;this.emit('impact',b.name+(kind==='wall'?' tocou a barreira':kind==='obstacle'?' colidiu com um obstáculo':' sofreu uma colisão'),b,{power,contact:kind})}
  }
  // Barreira de largura compartilhada com a malha 3D; restituição normal e atrito tangencial.
- obstacleContact(b){
-  const u=mod(b.s,this.track.length);
-  const o=this.track.obstacleAt(u);
-  if(!o)return;
-  if(o.type==='jump'||(b.h||0)>1.18)return;
-  const posts=obstaclePosts(o,this.time);
-  if(posts.length){
-   for(const pin of posts){
-    const ds=mod(b.s,this.track.length)-pin.s,dx=b.x-pin.x,dist=Math.hypot(ds,dx),radius=pin.r+RADIUS;
-    if(dist>=radius)continue;
-    const ns=dist?ds/dist:0,nx=dist?dx/dist:1;
-    b.s+=ns*(radius-dist);b.x+=nx*(radius-dist);
-    const vn=(b.v-pin.v)*ns+(b.vx-pin.vx)*nx;
-    if(vn<0){
-     const kick=-(1+this.wallRestitution*.55)*vn;
-     b.v+=kick*ns;b.vx+=kick*nx;
-     if(ns<-.8)b.vx+=(Math.sign(nx)||(b.id%2?1:-1))*Math.min(4,-vn*.5+1.8);
-     b.obstacleHits=(b.obstacleHits||0)+1;
-     if(this.track.advanced&&-vn>3.4)this.impact(b,-vn,'wall');
+ obstacleContact(b,time=this.time,previous=null){
+  const t=this.track;
+  let pieces=t.contactAt(b.s);
+  if(!pieces.length&&(!previous||!t.contactAt(previous.s).length&&!t.contactAt((b.s+previous.s)/2).length))return false;
+  const find=body=>t.contactAt(body.s).flatMap(o=>obstacleContacts(t,body,o,time));
+  let list=pieces.length?find(b):[];
+  // Só pesquisar o meio da trajetória quando o destino está livre. Não
+  // rebobinar uma esfera que já está saindo de uma peça em movimento.
+  if(!list.length&&previous&&Math.hypot(b.s-previous.s,b.x-previous.x)>.12){
+   const end={s:b.s,x:b.x,h:b.h},start=previous;
+   const count=Math.min(20,Math.ceil(Math.hypot(end.s-start.s,end.x-start.x)/.12));
+   if(count>1&&!find({...b,...start}).length)for(let i=1;i<count;i++){
+    const k=i/count,sample={...b,s:start.s+(end.s-start.s)*k,x:start.x+(end.x-start.x)*k,h:(start.h||0)+((end.h||0)-(start.h||0))*k};
+    const intermediate=find(sample);
+    if(intermediate.some(c=>c.depth>.009)){b.s=sample.s;b.x=sample.x;b.h=sample.h;list=intermediate;break}
+   }
+  }
+  if(!list.length)return false;
+  b.mass??=5;b.omega??=[0,0,0];let hit=false;
+  for(let iteration=0;iteration<5;iteration++){
+   if(iteration)list=find(b);
+   if(!list.length)break;
+   const c=list.reduce((a,b)=>a.depth>=b.depth?a:b),p=t.at(b.s),f=t.frame(b.s,b.x,p);
+   if(b.air&&previous&&b.vy<0&&c.distance<=0&&ballCenter(t,{...b,...previous})[1]-RADIUS>=c.top-.035){
+    b.h+=Math.max(0,c.top+RADIUS-ballCenter(t,b)[1])+.002;b.vy=Math.max(.2,-b.vy*.25);b.obstacleHits=(b.obstacleHits||0)+1;hit=true;continue;
+   }
+   const [nx,nz]=c.normal,n=[nx,0,nz],velocity=planarVelocity(b,f),relative=sub3(velocity,c.v),vn=dot3(relative,n);
+   // Desfaz a penetração pela normal do contorno real em metros de mundo.
+   const d=c.depth+.0015,k=Math.max(.45,1-p.curve*b.x);
+   b.s+=(nx*p.tx+nz*p.tz)*d/k;b.x+=(nx*p.nx+nz*p.nz)*d;
+   if(vn<-.01){
+    const elasticity=c.object.type==='bumpers'?clamp(.78+.075*(c.object.power??1),.82,.92):c.object.type==='fork'||c.object.type==='deflector'||c.object.type==='chicane'?this.wallRestitution*.58:this.wallRestitution*.68;
+    const e=-vn<.55?.08:elasticity,j=-(1+e)*vn*b.mass;
+    const tangent=[-nz,0,nx],arm=scale3(n,-RADIUS),slip=dot3(add3(relative,cross3(b.omega,arm)),tangent);
+    const jt=clamp(-slip/(1/b.mass+RADIUS*RADIUS*inertiaInv(b)),-.16*j,.16*j);
+    impulseBody(b,f,add3(scale3(n,j),scale3(tangent,jt)),arm);
+    // Uma batida quase perfeitamente frontal não repete indefinidamente no
+    // mesmo eixo: o ressalto tangencial segue o lado de entrada.
+    if(dot3(n,f.forward)<-.85&&Math.abs(b.vx)<1.9){
+     const side=Math.sign(b.x-c.object.x)||(b.id%2?1:-1);
+     b.vx+=side*Math.min(1.9,-vn*.22+.35);
     }
-   }
-   return;
-  }
-  {
-   const d=(u-o.s)/o.span;
-   if(Math.abs(d)>=1)return;
-   const side=Math.abs(o.x)>3?-Math.sign(o.x):Math.sign(b.x-o.x)||(b.id%2?1:-1);
-   const width=(o.radius+RADIUS)*(1-Math.abs(d));
-   if((b.x-o.x)*side>=width)return;
-   b.x=o.x+side*width;
-   const slope=-Math.sign(d)*(o.radius+RADIUS)/o.span;
-   const incoming=b.v*slope-side*b.vx;
-   if(incoming>0){
-    const impulse=(1+this.wallRestitution)*incoming/(1+slope*slope);
-    b.v-=impulse*slope;b.vx+=side*impulse;
-    b.obstacleHits=(b.obstacleHits||0)+1;
+    b.obstacleHits=(b.obstacleHits||0)+1;hit=true;
+    if(-vn>.5)this.impact(b,-vn,'obstacle');
    }
   }
+  return hit;
  }
- wallContact(b,oldS=b.s){
-  this.obstacleContact(b);
-  const t=this.track,edge=t.widthAt(b.s)/2-RADIUS;if(Math.abs(b.x)<=edge+1e-6)return;const bound=t.boundary(b.s),sign=Math.sign(b.x)||1;
-  let limit=bound.width-RADIUS;
+ wallContact(b,oldS=b.s,previous=null){
+  this.obstacleContact(b,this.time,previous);
+  const t=this.track,p=t.at(b.s),edge=p.width/2-RADIUS;
+  // Em curvas inclinadas, o centro visível da esfera é deslocado pela
+  // normal da pista. Use seu raio no espaço mundo, não só a coordenada x.
+  if(Math.abs(b.x)<=edge-.36)return;
+  const bound=t.boundary(b.s),sign=Math.sign(b.x)||1;
+  const widthSlope=(t.boundary(b.s+.16).width-t.boundary(b.s-.16).width)/.32;
+  const taper=widthSlope/Math.max(.45,1-p.curve*sign*bound.width),frame=t.frame(b.s,b.x,p);
+  const shift=RADIUS*(frame.up[0]*p.nx+frame.up[2]*p.nz),forwardShift=RADIUS*(frame.up[0]*p.tx+frame.up[2]*p.tz);
+  const drift=sign*shift-taper*forwardShift;
+  const limit=Math.max(.25,bound.width-RADIUS*Math.hypot(1,taper)-Math.max(0,sign*shift,drift));
   if(Math.abs(b.x)<=limit+1e-6)return;
-  if(((bound.escape&&bound.open>.94)||(this.track.advanced&&(b.h||0)>WALL_HEIGHT&&b.air))&&Math.abs(b.x)>limit){
-   if(this.retire&&this.mode==='race'){this.beginFall(b,b.air&&b.h>WALL_HEIGHT?'jumped':'fell');return}
+  const open=bound.escape&&bound.open>=.94;
+  const clears=this.track.advanced&&b.air&&ballCenter(t,b)[1]-RADIUS>=t.point(b.s,sign*bound.width,t.tunnelAt(b.s)?5:WALL_HEIGHT)[1]-.002;
+  if(open||clears){
+   if(this.retire&&this.mode==='race'){if(Math.abs(b.x)+sign*shift>=bound.width-RADIUS*.22)this.beginFall(b,clears?'jumped':'fell');return}
    b.x=sign*limit;b.vx=-sign*Math.max(1.5,Math.abs(b.vx)*.45);b.v*=.88;return;
   }
   b.x=sign*limit;
-  const f=t.frame(b.s,b.x),slope=(t.boundary(b.s+.16).width-t.boundary(b.s-.16).width)/.32;
+  const f=t.frame(b.s,b.x),slope=taper;
   // A normal aponta para dentro, inclusive nos afunilamentos da área de escape.
   const n=unit(add3(scale3(f.forward,slope),scale3(f.side,-sign)));
   const vel=planarVelocity(b,f),vn=dot3(vel,n);if(vn>=0)return;
@@ -466,6 +612,7 @@ export class Race{
   }
   if(this.state==='countdown'){this.countdown-=dt;if(this.countdown<=0){this.state='running';this.emit('green',this.mode==='qual'?'Pista liberada para classificação':'Largada autorizada!');}return}
   if(this.state!=='running')return;
+  if(dt>STEP+1e-8){const n=Math.ceil(dt/STEP);for(let i=0;i<n&&this.state==='running';i++)this.step(dt/n);return}
   this.time+=dt;
   const t=this.track,previous=new Map();
   for(let b of this.balls){
@@ -478,7 +625,7 @@ export class Race{
    if(b.status!=='active')continue;
    previous.set(b.id,b.s);b.impact=Math.max(0,b.impact-dt*3.5);
    const p=t.at(b.s),edge=t.widthAt(b.s)/2-RADIUS,runoff=Math.abs(b.x)>edge&&t.boundary(b.s).escape;
-   const priorS=b.s,priorX=b.x,oldGround=t.advanced?t.center(b.s,b.x)[1]:0;
+   const priorS=b.s,priorX=b.x,priorH=b.h,oldGround=t.advanced?t.center(b.s,b.x)[1]:0;
    if(t.advanced&&b.air&&!p.lift){this.stepAir(b,dt,p)}
    else {
    b.air=false;b.h=0;b.vy=0;
@@ -504,13 +651,22 @@ export class Race{
     if(runoff){b.vx+=-Math.sign(b.x)*dt*7;b.vx*=Math.exp(-dt*1.3);}
    }
    // Reboque suave quando uma esfera fica parada, recua ou permanece bloqueada.
-   if(b.assist>0){b.assist-=dt;b.v+=(Math.max(3.6,b.v)-b.v)*dt*5;b.vx+=(-b.x*.9-b.vx)*dt*3}
+   if(b.assist>0){
+    b.assist-=dt;
+    const piece=nearestPiece(t,b),lane=piece?clearLane(t,piece,b,this.time):0;
+    const reverse=b.assists>1&&piece&&b.assist>2.1;
+    b.v+=((reverse?-1.8:Math.max(4.5,b.v))-b.v)*dt*(reverse?8:5);
+    // O mecanismo de resgate primeiro permite ajustar a faixa; não empurra
+    // a esfera continuamente contra a peça que bloqueou a sua passagem.
+    if(!reverse&&piece&&Math.abs(lane-b.x)>.75&&Math.abs(mod(b.s,t.length)-piece.s)<piece.span+1.4)b.v+=(.65-b.v)*dt*7;
+    b.vx+=((lane-b.x)*2.6-b.vx)*dt*4;
+   }
    // O portão deixa uma faixa permanentemente livre; em baixa velocidade o
    // guia de recuperação encaminha a esfera para essa abertura.
    if(t.advanced&&b.v<4.8){
     const piece=t.obstacleAt(b.s);
-    if(piece?.type==='gate'&&mod(b.s,t.length)<piece.s+.25){
-     b.vx+=(-piece.fast*2.6-b.vx)*dt*5;
+    if(['gate','sweeper','deflector','chicane'].includes(piece?.type)&&mod(b.s,t.length)<piece.s+.25){
+     b.vx+=((clearLane(t,piece,b,this.time)-b.x)*1.9-b.vx)*dt*4;
     }else if(piece?.type==='rotor'&&Math.abs(b.x)<2.15){
      const side=Math.sign(b.x)||(b.id%2?1:-1);
      b.vx+=(side*2.5-b.vx)*dt*4;
@@ -531,13 +687,13 @@ export class Race{
     }
    }
    }
-   this.wallContact(b,previous.get(b.id));if(b.status!=='active')continue;
+   this.wallContact(b,priorS,{s:priorS,x:priorX,h:priorH});if(b.status!=='active')continue;
    if(runoff&&b.escapeTime===0&&this.time-b.lastEscape>6){this.caution(b);this.emit('yellow',b.name+' na área de escape',b);b.lastEscape=this.time}
    b.escapeTime=runoff?b.escapeTime+dt:0;
    if(b.s>b.progressMark+.85){b.progressMark=b.s;b.stuck=0;}else b.stuck+=dt;
    if(b.stuck>3.8&&b.assist<=0){
     if(this.retire&&this.mode==='race'&&b.assists>=2&&Math.abs(b.x)>edge){this.retireBall(b,'imobilizada na área de escape');continue}
-    b.assist=1.8;b.assists++;b.stuck=0;b.progressMark=b.s;b.v=Math.max(b.v,1.8);b.vx=-b.x*.5;
+    b.assist=b.assists?2.8:1.8;b.assists++;b.stuck=0;b.progressMark=b.s;b.v=Math.max(b.v,1.8);b.vx=-b.x*.5;
     this.emit('info',b.name+' recebeu assistência mecânica automática',b);
    }
   }
@@ -561,10 +717,12 @@ export class Race{
   const active=this.balls.filter(b=>b.status==='active'),t=this.track,L=t.length,diam=RADIUS*2;
   // Múltiplas iterações resolvem o pelotão comprimido, inclusive em curvas e na emenda do circuito.
   for(let iteration=0;iteration<3;iteration++){
+   const displaced=new Set();
    for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){
     const a=active[i],b=active[j];if(a.status!=='active'||b.status!=='active')continue;
     const ds=mod(b.s-a.s+L/2,L)-L/2;if(Math.abs(ds)>3.6||Math.abs(b.x-a.x)>2)continue;
     const pa=ballCenter(t,a),pb=ballCenter(t,b),delta=sub3(pb,pa);let d=Math.hypot(...delta);if(d>=diam)continue;
+    displaced.add(a);displaced.add(b);
     const fa=t.frame(a.s,a.x),fb=t.frame(b.s,b.x),n=d>1e-7?scale3(delta,1/d):fa.forward;d=Math.max(d,1e-7);
     const ia=1/a.mass,ib=1/b.mass,sum=ia+ib,overlap=Math.max(0,diam-d-.002)*.74/sum;
     // Corrige posição longitudinal e lateral de acordo com a massa, sem teleporte de volta.
@@ -583,7 +741,8 @@ export class Race{
      if(-vn>.40){this.impact(a,-vn,'ball');this.impact(b,-vn,'ball')}
     }
    }
-   for(let b of active)if(b.status==='active')this.wallContact(b);
+   for(let b of displaced)if(b.status==='active')this.wallContact(b);
+   if(!displaced.size)break;
   }
  }
  standings(){
