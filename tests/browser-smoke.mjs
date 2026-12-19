@@ -4,15 +4,20 @@ import { createServer } from 'node:http';
 import { readFile,mkdir } from 'node:fs/promises';
 import { resolve,extname } from 'node:path';
 import assert from 'node:assert/strict';
-const root=process.cwd(), mime={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
+const root=process.cwd(), mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json'};
 const server=createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://localhost').pathname;if(pathname==='/favicon.ico'){res.writeHead(204);res.end();return}const file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!file.startsWith(root+'/')){res.writeHead(403);res.end();return}res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404);res.end()}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
 try{
  browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({viewport:{width:1440,height:960}}),errors=[];
+ const assets=new Map();
+ page.on('request',req=>{const u=new URL(req.url());if(/\.(js|css)$/.test(u.pathname))assets.set(u.pathname,u.searchParams.get('v'))});
  page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port);
  await page.waitForFunction(()=>document.querySelector('#scene').width>300);
  assert.equal(await page.locator('#renderError').isVisible(),false);
+ const release=JSON.parse(await readFile('release.json','utf8'));
+ assert.equal(await page.locator('.build').textContent(),'V'+release.version);
+ for(const path of ['style.css','app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js'])assert.equal(assets.get('/'+path),release.revision,path);
  assert.equal(await page.locator('#leaderboard tr').count(),22);
  await mkdir('screenshots',{recursive:true});await page.screenshot({path:'screenshots/desktop.png'});
  await page.locator('#driverCount').selectOption('6');assert.equal(await page.locator('#leaderboard tr').count(),6);
@@ -73,5 +78,21 @@ try{
  await page.waitForFunction(()=>document.querySelector('#statusText').textContent==='GRID DEFINIDO',{},{timeout:120000});
  assert.equal(await page.locator('#tvGraphic').isVisible(),true);
  await page.waitForFunction(()=>document.querySelector('#sessionText').textContent==='CORRIDA',{},{timeout:30000});
+ // In a separate page, simulate a publication and confirm that open settings prevent auto reload.
+ const updatePage=await browser.newPage({viewport:{width:1100,height:800}});
+ const origin='http://127.0.0.1:'+server.address().port;
+ await updatePage.goto(origin);await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===22);
+ await updatePage.locator('#driverCount').selectOption('5');
+ await updatePage.locator('#settingsBtn').click();
+ const fake={version:'0.3.2',revision:'0.3.2-test-new-release'};
+ await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
+ await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});
+ assert.equal(new URL(updatePage.url()).searchParams.get('v'),null);
+ await updatePage.locator('#closeSettings').click();
+ await updatePage.waitForURL('**/?v='+fake.revision,{timeout:15000});
+ await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===5);
+ assert.equal(await updatePage.locator('#driverCount').inputValue(),'5');
+ await updatePage.close();
  assert.deepEqual(errors,[]);console.log('OK: rodapé fora da imagem, minimapa permanente, 1×, gráficos temporários, WebGL, 6 câmeras, 1–22 esferas, sessão automática, pausa, persistência e layout móvel');
 }finally{await browser?.close();server.close()}

@@ -1,6 +1,6 @@
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.3.0**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.3.1**.
 
 ## Executar
 
@@ -61,3 +61,10 @@ Mônaco adapta a silhueta da referência a uma pista de gravidade de 839 m com d
 Antes da classificação, use **Sortear obstáculos**. A semente também controla a largada e é salva nas configurações. Randomizar esferas também troca a semente. As ilhas deixam duas passagens e os defletores obrigam a mudar a linha. O traçado permanece estável entre classificação e corrida.
 
 Os botões numerados são ordenados por posição. Toque para acompanhar uma esfera ou marque **Seguir posição** para trocar de alvo nas ultrapassagens. **Fixa → Por setor** troca automaticamente de posto. A escolha de um posto numerado mantém o enquadramento manual.
+
+
+## V0.3.1 — atualização automática e cache
+
+Todos os módulos JS e o CSS recebem a mesma revisão de conteúdo via import map. O navegador verifica `release.json` ao abrir, retornar à aba e periodicamente. Uma revisão nova é carregada automaticamente quando a tela está em pré-largada, sem grid definido ou diálogo aberto. A atualização é adiada durante classificação, corrida, pausa e consulta do resultado. Preferências locais são preservadas.
+
+Para publicar alterações, atualize a versão no `package.json` quando apropriado, execute `npm run release:assets` e rode `npm test`. A verificação de revisão impede que o CI aprove um pacote que reutilize os endereços dos arquivos anteriores. Nenhuma mudança na configuração atual do GitHub Pages é necessária.

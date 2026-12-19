@@ -2,6 +2,7 @@ import {TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,co
 import {Renderer} from './renderer.js';
 import {BroadcastGraphics} from './broadcast.js';
 import {advancePlayback,sanitizePace} from './playback.js';
+import {createUpdateController} from './updates.js';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), STORAGE='arena-marble-racing-v1';
 function readPrefs(){try{return JSON.parse(localStorage.getItem(STORAGE)||'{}')}catch{return {}}}
 function settingsFrom(raw={}){
@@ -202,4 +203,31 @@ function frame(now){
  if(prefs.showMap&&now-lastMap>140){drawMap();lastMap=now}
  requestAnimationFrame(frame);
 }
-updateUI();drawMap();requestAnimationFrame(frame);
+// Check the deployed manifest when opening/returning to the page and once per minute.
+// Never reload a running, paused or qualified session, or discard edits in an open dialog.
+const currentRelease={version:document.querySelector('meta[name="app-version"]').content,revision:document.querySelector('meta[name="app-revision"]').content};
+const updater=createUpdateController({
+ current:currentRelease,
+ load:async()=>{
+  const url=new URL('./release.json',location.href);url.searchParams.set('check',Date.now());
+  const response=await fetch(url,{cache:'no-store'});
+  if(!response.ok)throw Error('Manifesto indisponível');return response.json();
+ },
+ canReload:()=>!document.hidden&&race.state==='ready'&&!race.grid.length&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,select,textarea'),
+ notify:remote=>toast('Versão '+remote.version+' disponível. Atualização automática quando não houver prova ou grid em andamento.'),
+ reload:remote=>{
+  const url=new URL(location.href),key='arena-update-attempt-'+remote.revision;
+  // Prevent a reload loop if the CDN has published the manifest before the HTML.
+  try{const previous=Number(sessionStorage.getItem(key)||0);if(Date.now()-previous<120000)return false;sessionStorage.setItem(key,String(Date.now()))}
+  catch{if(url.searchParams.get('v')===remote.revision)return false}
+  if(url.searchParams.get('v')===remote.revision)url.searchParams.set('refresh',Date.now());
+  save();url.searchParams.set('v',remote.revision);
+  location.replace(url.href);
+ }
+});
+function checkRelease(){if(!document.hidden)updater.check()}
+window.addEventListener('focus',checkRelease);
+document.addEventListener('visibilitychange',checkRelease);
+setInterval(checkRelease,60000);
+setInterval(()=>updater.applyIfSafe(),1000);
+updateUI();drawMap();requestAnimationFrame(frame);checkRelease();
