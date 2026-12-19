@@ -77,7 +77,11 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  const features=config.features||[],zones=type=>features.filter(f=>f.type===type).map(f=>[f.start,f.end]);
  const tunnels=config.features?zones('tunnel'):config.tunnel?[config.tunnel]:[];
  const belts=[[config.liftStart,.94],...(config.features?zones('lift'):config.midLift?[config.midLift]:[])];
- const escapes=config.features?zones('escape'):config.escape;
+ // Recorte antes de calcular os ombros: uma área de escape que começa
+ // dentro de um túnel deve abrir gradualmente somente depois da saída.
+ // Sem isto, a borda saltaria vários metros de uma amostra para outra.
+ let escapes=(config.features?zones('escape'):config.escape||[]).map(z=>[...z]);
+ for(const [a,b] of [...belts,...tunnels])escapes=escapes.flatMap(([start,end])=>end<=a||start>=b?[[start,end]]:[[start,Math.min(a,end)],[Math.max(b,start),end]].filter(([x,y])=>y-x>1e-6));
  const inZone=(ranges,u,pad=0)=>ranges.find(([a,b])=>u>=a-pad&&u<b+pad);
  const tunnelAt=(s,pad=0)=>inZone(tunnels,mod(s,length)/length,pad/length);
  const n=Math.min(30000,Math.ceil(length/.32)), ds=length/n, samples=[];let j=0;
@@ -526,7 +530,7 @@ export class Race{
   const taper=widthSlope/Math.max(.45,1-p.curve*sign*bound.width),frame=t.frame(b.s,b.x,p);
   const shift=RADIUS*(frame.up[0]*p.nx+frame.up[2]*p.nz),forwardShift=RADIUS*(frame.up[0]*p.tx+frame.up[2]*p.tz);
   const drift=sign*shift-taper*forwardShift;
-  const limit=bound.width-RADIUS*Math.hypot(1,taper)-Math.max(0,drift);
+  const limit=Math.max(.25,bound.width-RADIUS*Math.hypot(1,taper)-Math.max(0,sign*shift,drift));
   if(Math.abs(b.x)<=limit+1e-6)return;
   const open=bound.escape&&bound.open>=.94;
   const clears=this.track.advanced&&b.air&&ballCenter(t,b)[1]-RADIUS>=t.point(b.s,sign*bound.width,t.tunnelAt(b.s)?5:WALL_HEIGHT)[1]-.002;

@@ -105,3 +105,14 @@ test('parede em curva peraltada considera o centro real, incluindo o deslocament
  }
  assert(count>20);
 });
+test('a área de escape abre gradualmente depois do túnel de Mônaco, sem salto da parede ou inversão de faixa',()=>{
+ const t=makeTrack(TRACKS.find(c=>c.id==='monaco'),0,0,true),s=t.tunnels[0][1]*t.length;
+ assert(t.boundary(s-.05).width<=t.widthAt(s)/2+.0001);
+ assert(t.boundary(s+.05).width<t.widthAt(s)/2+.025);
+ const r=new Race(t,defaultDrivers(),{driverCount:1,retire:false}),b=r.balls[0];
+ for(let d=-2;d<8;d+=.05){
+  const q=s+d;
+  assert(Math.abs(t.boundary(q+.05).width-t.boundary(q-.05).width)<.15,'a largura não deve saltar');
+  set(b,q,-t.widthAt(q)/2-.1,12,0,-3);r.wallContact(b);assert(b.x<0);
+ }
+});
