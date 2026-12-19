@@ -16,6 +16,21 @@ export const TRACKS=[
 ];
 const mod=(x,n)=>((x%n)+n)%n, clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=x=>x*x*(3-2*x);
+export const PIECE_SPANS={fork:5.1,deflector:3.9,jump:4.5,rotor:2.15,gate:1.45,pin:1.15,moving:1.15};
+export function pieceIssue(t,f,others=[]){
+ const span=PIECE_SPANS[f.type];if(!span)return '';
+ const s=f.start*t.length;
+ for(let d=-span-.35;d<=span+.35;d+=.30){
+  const pos=s+d,p=t.at(pos);
+  if(pos<14||pos>t.length-24)return 'Muito perto da largada/grid.';
+  if(p.lift)return 'Sobre uma esteira.';
+  if(p.escape)return 'Sobre uma área de escape.';
+  if(t.tunnelAt(pos))return 'Dentro de um túnel.';
+  if(Math.abs(p.curve)>.137||Math.abs(p.curve)*t.widthAt(pos)/2>.57)return 'Curva fechada: procure uma reta.';
+ }
+ if(others.some(g=>g!==f&&PIECE_SPANS[g.type]&&Math.abs(g.start*t.length-s)<span+PIECE_SPANS[g.type]+1.45))return 'Muito perto de outro obstáculo.';
+ return '';
+}
 function level(t,c){
  const end=.94, H=c.height, low=2.2;
  if(t>=end)return H;
@@ -31,7 +46,7 @@ function level(t,c){
 export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  // Arcos tangentes cabem entre as duas retas vizinhas, sem inverter a borda interna.
  const scale=config.coordinateScale===1?1:config.points.length<=12?1.22:1.09;
- const pts=config.points.map(([x,z])=>[x*scale,z*scale]),count=pts.length,raw=[];
+ const pts=config.points.map(([x,z])=>[x*scale,z*scale]),count=pts.length,raw=[],knots=[];
  let length=0;
  const legs=pts.map(([x,z],i)=>{
   const [u,v]=pts[(i+1)%count],len=Math.hypot(u-x,v-z);
@@ -47,12 +62,12 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
   raw.push({x,z,s:length});
  }
  turns.forEach(({inc,out,angle,k},i)=>{
-  const [x,z]=pts[i],r=Math.min(13,.987*inc.len/(k+turns[mod(i-1,count)].k),.987*out.len/(k+turns[(i+1)%count].k));
+  const [x,z]=pts[i],r=Math.min(config.pointProfiles?.[i]?.radius??13,.987*inc.len/(k+turns[mod(i-1,count)].k),.987*out.len/(k+turns[(i+1)%count].k));
   const sign=Math.sign(angle),cx=x-inc.x*k*r-sign*inc.z*r,cz=z-inc.z*k*r+sign*inc.x*r;
   const steps=Math.max(1,Math.ceil(Math.abs(angle)*r/.12));
   for(let j=0;j<=steps;j++){
    const a=angle*j/steps,c=Math.cos(a),sn=Math.sin(a);
-   push(cx+sign*r*(inc.z*c+inc.x*sn),cz+sign*r*(inc.z*sn-inc.x*c));
+   push(cx+sign*r*(inc.z*c+inc.x*sn),cz+sign*r*(inc.z*sn-inc.x*c));if(j===Math.floor(steps/2))knots[i]=length;
   }
  });
  push(raw[0].x,raw[0].z);
@@ -64,6 +79,13 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  const inZone=(ranges,u,pad=0)=>ranges.find(([a,b])=>u>=a-pad&&u<b+pad);
  const tunnelAt=(s,pad=0)=>inZone(tunnels,mod(s,length)/length,pad/length);
  const n=Math.min(30000,Math.ceil(length/.32)), ds=length/n, samples=[];let j=0;
+ const profiles=config.pointProfiles||[],hasProfiles=profiles.some(p=>p&&(p.width!=null||p.height!=null));
+ const profileKnots=knots.map((s,i)=>({s,width:profiles[i]?.width??config.roadWidth??WIDTH,offset:profiles[i]?.height==null?0:profiles[i].height-level(s/length,config)}));
+ const profile=(s,key)=>{if(!hasProfiles)return key==='width'?(config.roadWidth??WIDTH):0;
+  let lo=0,hi=profileKnots.length;while(lo<hi){const m=(lo+hi)>>1;if(profileKnots[m].s<=s)lo=m+1;else hi=m}
+  const a=profileKnots[mod(lo-1,count)],b=profileKnots[lo%count],as=lo===0?a.s-length:a.s,bs=lo===count?b.s+length:b.s;
+  const f=smooth(clamp((s-as)/(bs-as||1),0,1));return a[key]+(b[key]-a[key])*f;
+ };
  const extraLift=config.features?features.filter(f=>f.type==='lift'&&f.rise>0):[];
  const elevation=t=>{
   let h=level(t,config);
@@ -73,11 +95,11 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
    if(t>=f.start&&t<f.end)h+=f.rise*smooth((t-f.start)/(f.end-f.start));
    else if(t>=f.end&&t<end)h+=f.rise*(1-smooth((t-f.end)/(end-f.end)));
   }
-  return h;
+  return Math.max(1.4,h+profile(t*length,'offset'));
  };
  for(let i=0;i<n;i++){
   let s=i*ds;while(raw[j+1].s<s)j++;let a=raw[j],b=raw[j+1],f=(s-a.s)/(b.s-a.s||1);
-  let t=s/length;samples.push({x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f,y:elevation(t),s,t});
+  let t=s/length;samples.push({x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f,y:elevation(t),width:profile(s,'width'),s,t});
  }
  for(let i=0;i<n;i++){
   let a=samples[mod(i-2,n)],b=samples[mod(i+2,n)],p=samples[i],d=Math.hypot(b.x-a.x,b.z-a.z);
@@ -94,27 +116,28 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
   let room=3.65;
   for(let j=-25;j<=25;j++){
    const curvature=Math.abs(samples[mod(i+j,n)].curve);
-   room=Math.min(room,.78/Math.max(.001,curvature)-WIDTH/2+Math.abs(j)*ds*.48);
+   room=Math.min(room,.78/Math.max(.001,curvature)-samples[i].width/2+Math.abs(j)*ds*.48);
   }
   samples[i].room=clamp(room,0,3.65);
  }
  function at(s){
   let u=mod(s,length)/ds,i=Math.floor(u),f=u-i,a=samples[i],b=samples[(i+1)%n],p={lift:a.lift,escape:a.escape};
-  for(const k of ['x','y','z','tx','tz','nx','nz','slope','curve','bank'])p[k]=a[k]+(b[k]-a[k])*f;
+  for(const k of ['x','y','z','tx','tz','nx','nz','slope','curve','bank','width'])p[k]=a[k]+(b[k]-a[k])*f;
   p.t=mod(s,length)/length;return p;
  }
+ function widthAt(s){return at(s).width}
  function point(s,lateral=0,yOffset=0){let p=at(s);return [p.x+p.nx*lateral,p.y-p.bank*lateral+yOffset,p.z+p.nz*lateral]}
  // Uma abertura de escape possui ombros afunilados. A mesma borda é usada no render e na física.
  function boundary(s){
   const u=mod(s,length)/length;
-  if(inZone(belts,u)||inZone(tunnels,u))return {escape:false,width:WIDTH/2,open:0};
+  if(inZone(belts,u)||inZone(tunnels,u))return {escape:false,width:widthAt(s)/2,open:0};
   let zone=inZone(escapes,u);
-  if(!zone)return {escape:false,width:WIDTH/2,open:0};
+  if(!zone)return {escape:false,width:widthAt(s)/2,open:0};
   const dist=Math.min((u-zone[0])*length,(zone[1]-u)*length);
   const idx=u*n,i=Math.floor(idx),f=idx-i;
   const clearance=samples[i].room*(1-f)+samples[(i+1)%n].room*f;
   let open=smooth(clamp(dist/5.5,0,1))*clearance/3.65;
-  return {escape:true,width:WIDTH/2+3.65*open,open};
+  return {escape:true,width:widthAt(s)/2+3.65*open,open};
  }
  function frame(s,x=0,p=at(s)){const k=Math.max(.45,1-p.curve*x),forward=unit([p.tx*k,p.slope,p.tz*k]),side0=unit([p.nx,-p.bank,p.nz]),up=unit(cross3(side0,forward)),side=unit(cross3(forward,up));return {forward,side,up}}
  function center(s,x=0,h=0){let p=at(s),up=frame(s,x,p).up;return [p.x+p.nx*x+up[0]*RADIUS,p.y-p.bank*x+ramp(s,x)+up[1]*RADIUS+h,p.z+p.nz*x+up[2]*RADIUS]}
@@ -125,7 +148,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  const slots=[];
  for(let i=0;i<n;i++){
   const p=samples[i],s=p.s;
-  if(s<14||s>length-24||p.lift||p.escape||Math.abs(p.curve)>.137||
+  if(s<14||s>length-24||p.lift||p.escape||(Math.abs(p.curve)>.137||Math.abs(p.curve)*p.width/2>.57)||
    inZone(tunnels,p.t))continue;
   slots.push(i);
  }
@@ -137,18 +160,15 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
   return {s:i*ds,space:(reach-1)*ds,key:random(),bend:samples[(i+Math.round(6/ds))%n].curve};
  }).filter(c=>c.space>=1.55);
  // As ilhas precisam de mais espaço. Em alta densidade, reservar também posições para pinos.
- const spans={fork:5.1,deflector:3.9,jump:4.5,rotor:2.15,gate:1.45,pin:1.15,moving:1.15};
- const fixed=features.filter(f=>Object.hasOwn(spans,f.type)).map((f,i)=>{
+ const spans=PIECE_SPANS;
+ const fixedFeatures=features.filter(f=>Object.hasOwn(spans,f.type));
+ const fixed=fixedFeatures.map((f,i)=>{
   const s=f.start*length,span=spans[f.type],fast=f.side===-1?-1:1;
-  for(let d=-span-.35;d<=span+.35;d+=.30){
-   let pos=s+d,p=at(pos);
-   if(pos<14||pos>length-24||p.lift||p.escape||tunnelAt(pos)||Math.abs(p.curve)>.137)
-    throw Error('Obstáculo '+(i+1)+' fora de um trecho seguro: afaste da largada, curvas fechadas, túneis, esteiras e áreas de escape.');
-  }
-  return {type:f.type,s,span,fast,x:f.type==='pin'?fast*1.55:f.type==='deflector'?fast*WIDTH/2:f.type==='fork'?fast*.28:0,
-   radius:f.type==='fork'?.54:f.type==='deflector'?1.65:f.type==='rotor'?.33:.36,phase:(i*2.399)%6.283,rate:1.65,manual:true};
+  const issue=pieceIssue({length,at,tunnelAt,widthAt},f,fixedFeatures);
+  if(issue)throw Error('Obstáculo '+(i+1)+' fora de um trecho seguro: '+issue+(issue.includes('outro obstáculo')?' Obstáculos manuais muito próximos.':''));
+  return {type:f.type,s,span,fast,x:f.type==='pin'?fast*1.55:f.type==='deflector'?fast*widthAt(s)/2:f.type==='fork'?fast*.28:0,
+   radius:f.type==='fork'?.54:f.type==='deflector'?1.65:f.type==='rotor'?.33:.36,phase:(i*2.399)%6.283,rate:1.65*(f.power??1),power:f.power??1,manual:true};
  });
- for(let i=0;i<fixed.length;i++)for(let j=0;j<i;j++)if(Math.abs(fixed[i].s-fixed[j].s)<fixed[i].span+fixed[j].span+1.45)throw Error('Obstáculos manuais muito próximos.');
  const planned=[],fits=(s,span)=>fixed.every(o=>Math.abs(o.s-s)>=span+o.span+1.45)&&planned.every(o=>Math.abs(o.s-s)>=span+o.span+1.45);
  function place(type,span){
   let best,score=-Infinity;
@@ -181,10 +201,10 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  obstacles.push(...fixed);
  for(const {s,span,type,bend} of planned){
   const sign=random()<.5?-1:1,fast=random()<.5?-1:1;
-  const x=type==='deflector'?sign*WIDTH/2:type==='fork'?(advanced?fast*.28:0):['moving','jump','rotor','gate'].includes(type)?0:
+  const x=type==='deflector'?sign*widthAt(s)/2:type==='fork'?(advanced?fast*.28:0):['moving','jump','rotor','gate'].includes(type)?0:
    (Math.abs(bend)>.02?-Math.sign(bend):sign)*(.45+random()*1.1);
   obstacles.push({type,s,x,span,fast,radius:type==='fork'?.54:type==='deflector'?1.45+random()*.45:type==='rotor'?.33:.36,
-    phase:random()*Math.PI*2,rate:1.3+random()*.85});
+    phase:random()*Math.PI*2,rate:1.3+random()*.85,power:.75+((Math.floor(s*37+layoutSeed)%101)/100)*.65});
  }
  const nearby=Array(n).fill(null);
  for(const o of obstacles)for(let i=Math.floor((o.s-o.span-.1)/ds);i<=Math.ceil((o.s+o.span+.1)/ds);i++)nearby[i]=o;
@@ -194,26 +214,29 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
   const d=o?(mod(s,length)-o.s)/o.span:0;
   if(o?.type==='jump'){
    // Uma passagem é uma rampa com crista e descenso. A outra permanece livre.
-   const lane=clamp((x*o.fast-.48)*2,0,1)*clamp((3.5-Math.abs(x))*2,0,1);
+   const lane=clamp((x*o.fast-.48)*2,0,1)*clamp((Math.min(3.5,widthAt(s)/2-.1)-Math.abs(x))*2,0,1);
    if(d<=-1||d>=1)return 0;
    const h=d<.12?(d+1)/1.12:Math.max(0,1-(d-.12)/.88);
-   return .78*lane*h;
+   return .78*(o.power??1)*lane*h;
   }
   if(o?.type!=='fork')return 0;
   const h=advanced?(x*o.fast>0?.33:.48):.19;
-  return Math.abs(d)<1?h*Math.cos(d*Math.PI/2)**2*clamp((3.45-Math.abs(x))*2,0,1):0;
+  return Math.abs(d)<1?h*Math.cos(d*Math.PI/2)**2*clamp((Math.min(3.45,widthAt(s)/2-.15)-Math.abs(x))*2,0,1):0;
  }
  const zonesGrip=zones('grip'),zonesPolished=zones('polished');
  function surface(s,x){
   if(!advanced)return 'asphalt';
-  if(Math.abs(x)>WIDTH/2-RADIUS&&boundary(s).escape)return 'gravel';
+  if(Math.abs(x)>widthAt(s)/2-RADIUS&&boundary(s).escape)return 'gravel';
   const u=mod(s,length)/length;
   if(config.features){if(inZone(zonesGrip,u))return 'grip';if(inZone(zonesPolished,u))return 'polished';return 'asphalt'}
   if(u>.32&&u<.38)return 'grip';
   if(u>.66&&u<.71)return 'polished';
   return 'asphalt';
  }
- return {layoutSeed,advanced,obstacles,randomCount:total,tunnels,tunnelAt,belts,obstacleAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
+ const cameraStations=[...config.cameras.map((u,i)=>({s:u*length,side:i%2?1:-1,kind:'sector',name:'Câmera '+String(i+1).padStart(2,'0')})),
+  ...features.filter(f=>f.type==='camera').map((f,i)=>({s:f.start*length,side:f.side,kind:f.cameraStyle||'low',name:'Personalizada '+(i+1)})),
+  ...obstacles.map((o,i)=>({s:o.s,side:o.fast===1?-1:1,kind:'obstacle',name:'Obstáculo '+(i+1)}))].sort((a,b)=>a.s-b.s);
+ return {layoutSeed,advanced,obstacles,widthAt,knots,cameraStations,randomCount:total,tunnels,tunnelAt,belts,obstacleAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
@@ -266,14 +289,14 @@ export function obstaclePosts(o,time){
  }
  return [];
 }
-export function ballCenter(track,b){return track.center(b.s,b.x,b.h||0)}
+export function ballCenter(track,b){return b.fallPos||track.center(b.s,b.x,b.h||0)}
 export function gridSlot(i){return {s:-1-i*.88,x:i%2?1.48:-1.48}}
 export class Race{
  constructor(track,drivers,{laps=5,qualLaps=2,seed=2026,retire=true,driverCount=MAX_DRIVERS,autoRace=false,wallRestitution=.64,ballRestitution=.72,wallFriction=.18,flags=true}={}){
   this.track=track;this.flagsEnabled=flags!==false;this.driverCount=countDrivers(driverCount);this.drivers=sanitizeDrivers(drivers).slice(0,this.driverCount);this.laps=clamp(Math.floor(+laps)||5,1,30);this.qualLaps=clamp(Math.floor(+qualLaps)||2,1,5);this.seed=seed;this.retire=retire;this.autoRace=autoRace===true;this.wallRestitution=clamp(+wallRestitution||.64,.15,.95);this.ballRestitution=clamp(+ballRestitution||.72,.15,.95);this.wallFriction=clamp(+wallFriction||.18,.03,.6);this.grid=[];this.serial=0;this.reset('race');
  }
  reset(mode='race'){
-  this.serial++;this.mode=mode;this.time=0;this.countdown=3;this.state='ready';this.events=[];this.eventSequence=0;this.random=rng(this.seed+(mode==='qual'?81:0));this.finishOrder=[];this.intermission=0;this.qualifiedResults=null;this.yellowUntil=[0,0,0];this.overtakes=0;
+  this.serial++;this.mode=mode;this.time=0;this.countdown=3;this.state='ready';this.events=[];this.eventSequence=0;this.random=rng(this.seed+(mode==='qual'?81:0));this.finishOrder=[];this.incidents=[];this.intermission=0;this.qualifiedResults=null;this.yellowUntil=[0,0,0];this.overtakes=0;
   if(mode==='qual')this.grid=[];
   const order=this.grid.length===this.driverCount&&mode==='race'&&this.grid.every(id=>this.drivers.some(d=>d.id===id))?this.grid:this.drivers.map(d=>d.id);
   this.balls=order.map((id,i)=>{
@@ -293,7 +316,28 @@ export class Race{
  emit(kind,message,ball,details={}){this.events.unshift({seq:++this.eventSequence,kind,message,id:ball?.id,time:this.time,...details});this.events.length=Math.min(48,this.events.length)}
  sector(s){return Math.min(2,Math.floor(this.track.at(s).t*3))}
  caution(b,duration=5){if(this.track.advanced&&this.flagsEnabled&&this.mode==='race')this.yellowUntil[this.sector(b.s)]=Math.max(this.yellowUntil[this.sector(b.s)],this.time+duration)}
- retireBall(b,why){if(b.status==='retired')return;this.caution(b,7);b.status='retired';b.v=0;b.vx=0;this.emit('yellow',b.name+' abandonou: '+why,b)}
+ retireBall(b,why,kind='stuck'){
+  if(b.status==='retired')return;
+  this.caution(b,7);b.status='retired';b.v=0;b.vx=0;b.retireReason=why;
+  const incident=this.incidents.find(i=>i.id===b.id);
+  if(incident){incident.end=this.time;incident.reason=why}
+  else this.incidents.push({id:b.id,name:b.name,color:b.color,extra:b.extra,kind,reason:why,time:this.time,end:this.time,s:b.s});
+  this.emit('yellow',b.name+' abandonou: '+why,b,{incident:kind,reason:why});
+ }
+ beginFall(b,kind){
+  if(b.status!=='active')return;
+  const t=this.track,p=t.at(b.s),f=t.frame(b.s,b.x),why=kind==='jumped'?'saltou para fora da pista':'caiu pelo bordo elevado da pista';
+  const pos=ballCenter(t,b).slice(),vel=planarVelocity(b,f);
+  b.fallPos=pos;b.fallVelocity=[vel[0],b.air?b.vy:vel[1],vel[2]];b.fallKind=kind;b.retireReason=why;b.status='falling';b.fallTime=0;
+  this.caution(b,8);this.incidents.push({id:b.id,name:b.name,color:b.color,extra:b.extra,kind,reason:why,time:this.time,end:null,s:b.s});
+  this.emit('incident',b.name+' '+why,b,{incident:kind,reason:why});
+ }
+ stepFall(b,dt){
+  b.fallTime+=dt;b.fallVelocity[1]-=9.81*dt;b.fallPos=b.fallPos.map((x,i)=>x+b.fallVelocity[i]*dt);
+  b.q=integrateOrientation(b.q,b.omega,dt);
+  if(b.fallPos[1]<=RADIUS||b.fallTime>8){b.fallPos[1]=RADIUS;this.retireBall(b,b.retireReason,b.fallKind)}
+ }
+
  impact(b,power,kind){
   b.impact=Math.max(b.impact,clamp(power/7,.1,1));b.impactKind=kind;
   if(kind==='wall')b.wallHits++;else b.ballHits++;
@@ -341,11 +385,11 @@ export class Race{
  }
  wallContact(b,oldS=b.s){
   this.obstacleContact(b);
-  const t=this.track,edge=WIDTH/2-RADIUS;if(Math.abs(b.x)<=edge+1e-6)return;const bound=t.boundary(b.s),sign=Math.sign(b.x)||1;
+  const t=this.track,edge=t.widthAt(b.s)/2-RADIUS;if(Math.abs(b.x)<=edge+1e-6)return;const bound=t.boundary(b.s),sign=Math.sign(b.x)||1;
   let limit=bound.width-RADIUS;
   if(Math.abs(b.x)<=limit+1e-6)return;
   if(((bound.escape&&bound.open>.94)||(this.track.advanced&&(b.h||0)>WALL_HEIGHT&&b.air))&&Math.abs(b.x)>limit){
-   if(this.retire&&this.mode==='race'){this.retireBall(b,'saída de pista');return}
+   if(this.retire&&this.mode==='race'){this.beginFall(b,b.air&&b.h>WALL_HEIGHT?'jumped':'fell');return}
    b.x=sign*limit;b.vx=-sign*Math.max(1.5,Math.abs(b.vx)*.45);b.v*=.88;return;
   }
   b.x=sign*limit;
@@ -386,7 +430,8 @@ export class Race{
   }
  }
  gap(ahead,behind){
-  if(!ahead||!behind||behind.status==='retired')return null;
+  if(!ahead||!behind||['retired','falling'].includes(behind.status))return null;
+  if(this.mode==='qual')return Number.isFinite(ahead.best)&&Number.isFinite(behind.best)?{seconds:Math.max(0,behind.best-ahead.best)}:null;
   if(ahead.finish!==null&&behind.finish!==null)return {seconds:Math.max(0,behind.finish-ahead.finish),sensor:'finish'};
   if(ahead.s-behind.s>=this.track.length)return {laps:Math.floor((ahead.s-behind.s)/this.track.length)};
   const idx=Math.min(ahead.nextSensor,behind.nextSensor)-1;
@@ -429,9 +474,10 @@ export class Race{
     b.status='active';b.v=7.4+this.random()*1.8;b.vx=(this.random()-.5)*.3;
     if(this.mode==='qual'){b.lapStart=this.time;b.sectorStart=this.time;b.sensorTimes[0]=this.time;b.nextSensor=1}
    }
+   if(b.status==='falling'){this.stepFall(b,dt);continue}
    if(b.status!=='active')continue;
    previous.set(b.id,b.s);b.impact=Math.max(0,b.impact-dt*3.5);
-   const p=t.at(b.s),edge=WIDTH/2-RADIUS,runoff=Math.abs(b.x)>edge&&t.boundary(b.s).escape;
+   const p=t.at(b.s),edge=t.widthAt(b.s)/2-RADIUS,runoff=Math.abs(b.x)>edge&&t.boundary(b.s).escape;
    const priorS=b.s,priorX=b.x,oldGround=t.advanced?t.center(b.s,b.x)[1]:0;
    if(t.advanced&&b.air&&!p.lift){this.stepAir(b,dt,p)}
    else {
@@ -450,7 +496,7 @@ export class Race{
     const gate=t.obstacleAt(b.s);
     if(gate?.type==='fork'&&Math.abs(p.t*t.length-gate.s)<gate.span*.75&&b.v>0){
      const fast=b.x*gate.fast>0;
-     b.v+=dt*(fast?Math.max(0,15-b.v)*1.8:-Math.max(0,b.v-4)*.85);
+     b.v+=dt*(fast?Math.max(0,(12+3*(gate.power??1))-b.v)*1.8*(gate.power??1):-Math.max(0,b.v-(5.5-1.5*(gate.power??1)))*.85*(gate.power??1));
      b.route=fast?'boost':'brake';
     }
     const effective=Math.max(.45,1-p.curve*b.x),outward=-p.curve*(b.v/effective)**2;
@@ -475,10 +521,10 @@ export class Race{
    const grade=t.advanced?Math.sqrt(1+(p.slope+rampSlope)**2):1;
    b.s+=b.v*dt/(Math.max(.50,1-p.curve*b.x)*grade);b.x+=b.vx*dt;
    const jump=t.advanced?t.obstacleAt(priorS):null;
-   if(jump?.type==='jump'&&b.v>5&&priorX*jump.fast>1&&Math.abs(priorX)<3.05){
+   if(jump?.type==='jump'&&b.v>5&&priorX*jump.fast>1&&Math.abs(priorX)<Math.min(3.05,t.widthAt(priorS)/2-.55)){
     const lip=jump.s+.12*jump.span,L=t.length;
     if(mod(priorS,L)<lip&&mod(b.s,L)>=lip){
-     const rampRise=.78/(jump.span*1.12);
+     const rampRise=.78*(jump.power??1)/(jump.span*1.12);
      b.air=true;b.jumps++;b.vy=b.v*(p.slope+rampRise);
      b.h=Math.max(.006,oldGround-t.center(b.s,b.x)[1]+b.vy*dt);
      this.emit('jump',b.name+' saltou na rampa',b);
@@ -543,7 +589,7 @@ export class Race{
  standings(){
   if(this.mode==='qual')return [...this.balls].sort((a,b)=>a.best-b.best||b.s-a.s||a.id-b.id);
   return [...this.balls].sort((a,b)=>{
-   if(a.status==='retired'&&b.status!=='retired')return 1;if(b.status==='retired'&&a.status!=='retired')return -1;
+   if(['retired','falling'].includes(a.status)!==['retired','falling'].includes(b.status))return ['retired','falling'].includes(a.status)?1:-1;
    if(a.finish!==null||b.finish!==null)return (a.finish??Infinity)-(b.finish??Infinity);
    return b.s-a.s||a.id-b.id;
   });

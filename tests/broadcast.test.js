@@ -84,3 +84,12 @@ test('enquadramento contém as duas esferas nas seis pistas, em retrato, paisage
   }
  }
 });
+test('TV mostra a queda ao vivo e segura a bandeirada antes de voltar às disputas',()=>{
+ const r=pack([[1,110],[2,104],[3,82],[4,81]]),d=new BroadcastDirector();
+ r.balls[2].status='falling';assert.equal(d.update(r,.1).kind,'incident');
+ r.balls[2].status='retired';assert.equal(d.update(r,.1).kind,'battle');
+ r.balls[0].status='finished';r.balls[0].finish=r.time;
+ assert.equal(d.update(r,.1).kind,'finish');assert.equal(d.update(r,.5).ids[0],1);
+ for(let i=0;i<4;i++)d.update(r,.5);
+ assert.notEqual(d.current.kind,'finish');
+});

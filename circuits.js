@@ -1,4 +1,4 @@
-import {makeTrack,WIDTH} from './physics.js';
+import {makeTrack,WIDTH,PIECE_SPANS,pieceIssue} from './physics.js';
 export const VIADUCT={
  id:'viaduto',name:'Viaduto das Águias',tag:'Montanha · cruzamento em desnível',theme:'mountain',overpass:true,
  points:[[-62,-32],[-30,-34],[30,34],[62,32],[73,0],[62,-32],[30,-34],[-30,34],[-62,32],[-73,0]],
@@ -17,7 +17,10 @@ export const ELEMENTS={
  gate:{name:'Portão móvel',color:'#62cfff'},
  deflector:{name:'Defletor lateral',color:'#f4e1a1'},
  jump:{name:'Rampa de salto',color:'#4b9fff'},
- fork:{name:'Bifurcação rápida / lenta',color:'#35dfb2'}
+ fork:{name:'Bifurcação rápida / lenta',color:'#35dfb2'},
+ stand:{name:'Arquibancada',color:'#c1a7f4'},
+ boxes:{name:'Boxes e paddock',color:'#dfad84'},
+ camera:{name:'Câmera de transmissão',color:'#e4eef5'}
 };
 const safeName=value=>String(value??'').trim().slice(0,36);
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
@@ -43,7 +46,7 @@ function normalizeFeatures(raw){
  return raw.map(f=>{
   if(!f||!Object.hasOwn(ELEMENTS,f.type)||typeof f.start!=='number'||!Number.isFinite(f.start)||f.start<=0||f.start>=1)throw Error('Elemento com tipo ou posição inválida.');
   const segment=ELEMENTS[f.type].segment,start=round(f.start);
-  if(!segment)return {type:f.type,start,side:f.side===-1?-1:1};
+  if(!segment)return {type:f.type,start,side:f.side===-1?-1:1,...(PIECE_SPANS[f.type]?{power:clamp(Number(f.power)||1,.55,1.7)}:{}),...(f.type==='camera'?{cameraStyle:['low','high','sector'].includes(f.cameraStyle)?f.cameraStyle:'low'}:{})};
   if(typeof f.end!=='number'||!Number.isFinite(f.end)||f.end<=f.start||f.end>=1)throw Error('Selecione início e fim do trecho em ordem, sem cruzar a largada.');
   return {type:f.type,start,end:round(f.end),...(f.type==='lift'?{rise:clamp(Number(f.rise)||0,0,30)}:{})};
  });
@@ -58,28 +61,93 @@ export function draftConfig(raw,id=raw?.id){
  for(let i=0;i<points.length;i++){
   const a=points[i],b=points[(i+1)%points.length];if(Math.hypot(a[0]-b[0],a[1]-b[1])<8)throw Error('Afaste os pontos consecutivos pelo menos 8 m, inclusive o primeiro e o último.');
  }
+ const pointProfiles=Array.isArray(raw.pointProfiles)?points.map((_,i)=>{
+  const p=raw.pointProfiles[i]||{};
+  return {...(Number.isFinite(p.height)?{height:clamp(p.height,2,160)}:{}),...(Number.isFinite(p.width)?{width:clamp(p.width,6.5,12)}:{}),...(Number.isFinite(p.radius)?{radius:clamp(p.radius,5,60)}:{})};
+ }):undefined;
+ const roadWidth=clamp(Number(raw.roadWidth)||WIDTH,6.5,12);
  const height=clamp(+raw.height||28,16,120),theme=['mountain','city','desert'].includes(raw.theme)?raw.theme:'mountain';
  const liftStart=clamp(Number(raw.liftStart)||.83,.65,.89);
  const features=normalizeFeatures(defaultFeatures({...raw,escape:raw.escape??[[.22,.28],[.61,.67]]}));
  const midLift=Array.isArray(raw.midLift)&&raw.midLift.length===2&&raw.midLift.every(Number.isFinite)&&raw.midLift[0]>0&&raw.midLift[1]>raw.midLift[0]&&raw.midLift[1]<liftStart&&features.some(f=>f.type==='lift'&&Math.abs(f.start-raw.midLift[0])<1e-6&&Math.abs(f.end-raw.midLift[1])<1e-6)?raw.midLift:undefined;
- return {id:typeof id==='string'&&/^custom-[a-z0-9-]{1,52}$/.test(id)?id:'custom-'+Date.now().toString(36),name,tag:'Circuito personalizado',theme,points,height,liftStart,...(midLift?{midLift}:{}),coordinateScale:raw.coordinateScale===1?1:undefined,escape:[],features,cameras:Array.from({length:Math.min(96,Math.max(12,Math.ceil(points.length/2)))},(_,i)=>(i+.4)/Math.min(96,Math.max(12,Math.ceil(points.length/2)))),overpass:true,randomObstacles:clamp(Math.round(Number(raw.randomObstacles??raw.obstacles)||0),0,25)};
+ return {id:typeof id==='string'&&/^custom-[a-z0-9-]{1,52}$/.test(id)?id:'custom-'+Date.now().toString(36),name,tag:'Circuito personalizado',theme,points,roadWidth,...(pointProfiles?{pointProfiles}:{}),height,liftStart,...(midLift?{midLift}:{}),coordinateScale:raw.coordinateScale===1?1:undefined,escape:[],features,cameras:Array.from({length:Math.min(96,Math.max(12,Math.ceil(points.length/2)))},(_,i)=>(i+.4)/Math.min(96,Math.max(12,Math.ceil(points.length/2)))),overpass:true,randomObstacles:clamp(Math.round(Number(raw.randomObstacles??raw.obstacles)||0),0,25)};
+}
+// A mesma regra usada no editor e na validação definitiva, com motivo individual.
+function sectionIssue(t,f,others){
+ const L=t.length;
+ if((f.end-f.start)*L<(f.type==='lift'?12:5))return 'trecho curto demais.';
+ if(f.start*L<12||f.end*L>L-24)return 'muito perto da largada/grid.';
+ if(['lift','escape','tunnel'].includes(f.type)&&f.start<.94&&f.end>t.config.liftStart)return 'Sobre a esteira principal.';
+ if(f.type==='lift'&&f.end>=t.config.liftStart-.01&&f.rise)return 'Deixe espaço antes da esteira principal.';
+ if(f.type==='lift'&&f.rise>Math.min(30,(f.end-f.start)*L*.45))return 'Subida muito íngreme: alongue ou diminua a altura.';
+ const overlap=others.find(g=>g!==f&&ELEMENTS[g.type]?.segment&&f.start<g.end&&g.start<f.end&&((['lift','escape','tunnel'].includes(f.type)&&['lift','escape','tunnel'].includes(g.type))||(['grip','polished'].includes(f.type)&&['grip','polished'].includes(g.type))));
+ return overlap?'trechos incompatíveis sobrepostos: '+ELEMENTS[overlap.type].name+'.':'';
+}
+export function featureIssue(t,f,others=[]){
+ if(ELEMENTS[f.type]?.segment)return sectionIssue(t,f,others);
+ if(PIECE_SPANS[f.type])return pieceIssue(t,f,others);
+ if(f.type==='camera')return '';
+ const s=f.start*t.length,p=t.at(s);
+ if(t.tunnelAt(s)||p.lift)return 'Dentro de túnel ou esteira.';
+ if(Math.abs(p.curve)>.06)return 'Instalação precisa de uma reta.';
+ if(s<18||s>t.length-25)return 'muito perto da largada/grid.';
+ const center=t.point(s,(f.side||1)*(t.widthAt(s)/2+7),0);
+ for(let i=0;i<t.samples.length;i+=Math.max(1,Math.round(2/t.ds))){const q=t.samples[i],d=Math.abs(q.s-s);if(Math.min(d,t.length-d)<19)continue;if(Math.hypot(center[0]-q.x,center[2]-q.z)<t.widthAt(q.s)/2+7&&Math.abs(q.y-center[1])<10)return 'Instalação invadiria outro trecho.'}
+ if(others.some(g=>g!==f&&['stand','boxes'].includes(g.type)&&(g.side||1)===(f.side||1)&&Math.abs(g.start-f.start)*t.length<24))return 'Instalações muito próximas.';
+ return '';
+}
+export function inspectFeatures(raw){
+ const config=draftConfig(raw),features=config.features;
+ // Constrói a geometria com trechos válidos, sem obstáculos, para permitir editar um projeto inválido.
+ const base=makeTrack({...config,features:[]},0,0,true);
+ const issues=features.map(f=>ELEMENTS[f.type].segment?sectionIssue(base,f,features):'');
+ const validSections=features.filter((f,i)=>ELEMENTS[f.type].segment&&!issues[i]);
+ const track=makeTrack({...config,features:validSections},0,0,true);
+ features.forEach((f,i)=>{if(!ELEMENTS[f.type].segment)issues[i]=featureIssue(track,f,features)});
+ return {config,track,issues};
+}
+export function suggestPlacement(raw,index,feature=raw.features?.[index]){
+ if(!feature)return null;
+ const others=(raw.features||[]).filter((_,i)=>i!==index);
+ const {track:t}=inspectFeatures({...raw,features:others});
+ const L=t.length,dist=ELEMENTS[feature.type].segment?Math.max((feature.end-feature.start)*L,feature.type==='lift'?Math.max(12,(feature.rise||0)/.45):5):0;
+ const step=Math.max(1,L/2400),target=feature.start*L;
+ if(!Number.isFinite(dist)||dist>L-40)return null;
+ for(let d=0;d<L;d+=step)for(const sign of d===0?[1]:[1,-1]){
+  const s=target+d*sign;if(s<.01||s+dist>=L)continue;
+  const candidate={...feature,start:s/L,...(dist?{end:(s+dist)/L}:{})};
+  if(!featureIssue(t,candidate,others)){
+   // Um novo trecho não pode invadir peças manuais que já estejam válidas.
+   if(ELEMENTS[candidate.type].segment&&['lift','tunnel','escape'].includes(candidate.type)&&others.some(g=>PIECE_SPANS[g.type]&&g.start*L+PIECE_SPANS[g.type]+.5>=s&&g.start*L-PIECE_SPANS[g.type]-.5<=s+dist))continue;
+   return candidate;
+  }
+ }
+ return null;
+}
+export function autoPieces(raw,count=4,type='mixed'){
+ const features=[...(raw.features||[])],types=['pin','jump','gate','fork','moving','rotor','deflector'];
+ const {track:t}=inspectFeatures(raw);
+ let added=0;count=clamp(Math.round(count)||1,1,25);
+ for(let i=0;i<count&&features.length<EDITOR_LIMITS.features;i++){
+  const f={type:type==='mixed'?types[i%types.length]:type,start:.08+.72*(i+.5)/count,side:i%2?-1:1,power:[.72,1.05,1.5][i%3]};
+  // Busca usando geometria já montada, somente reservas atualizadas.
+  let choice=null,step=Math.max(1,t.length/2400);
+  for(let d=0;d<t.length&&!choice;d+=step)for(const sign of d===0?[1]:[1,-1]){
+   const u=f.start+d*sign/t.length;if(u<=0||u>=1)continue;const g={...f,start:u};
+   if(!featureIssue(t,g,features)){choice=g;break}
+  }
+  if(choice){features.push(choice);added++}
+ }
+ return {features,added};
 }
 export function validateCircuit(raw,{id=raw?.id,seed=2026,obstacles=raw?.randomObstacles??raw?.obstacles??25}={}){
  const config=draftConfig(raw,id);config.randomObstacles=clamp(Math.round(Number(obstacles)||0),0,25);
- // Primeiro monta só a geometria, para validar todos os trechos antes de gerar as peças.
- const geometry=makeTrack({...config,features:[]},seed,0,true),L=geometry.length;
+ const analysis=inspectFeatures(config),L=analysis.track.length;
  if(L<120||L>EDITOR_LIMITS.length)throw Error('O circuito precisa ter entre 120 m e 12 km.');
- const sections=config.features.filter(f=>ELEMENTS[f.type].segment);
- for(const f of sections){
-  if((f.end-f.start)*L<(f.type==='lift'?12:5))throw Error(ELEMENTS[f.type].name+': trecho curto demais.');
-  if(f.start*L<12||f.end*L>L-24)throw Error(ELEMENTS[f.type].name+': mantenha a área de largada livre.');
-  if(['lift','escape','tunnel'].includes(f.type)&&f.start<.94&&f.end>config.liftStart)throw Error(ELEMENTS[f.type].name+': não sobreponha a esteira principal.');
-  if(f.type==='lift'&&f.end>=config.liftStart-.01&&f.rise)throw Error('Deixe espaço para terminar a subida antes da esteira principal.');
-  if(f.type==='lift'&&f.rise>Math.min(30,(f.end-f.start)*L*.45))throw Error('Subida muito íngreme: diminua a elevação ou alongue a esteira.');
- }
- for(let i=0;i<sections.length;i++)for(let j=0;j<i;j++){
-  const a=sections[i],b=sections[j];
-  if(a.start<b.end&&b.start<a.end&&((['lift','escape','tunnel'].includes(a.type)&&['lift','escape','tunnel'].includes(b.type))||(['grip','polished'].includes(a.type)&&['grip','polished'].includes(b.type))))throw Error('Trechos incompatíveis sobrepostos: '+ELEMENTS[a.type].name+' e '+ELEMENTS[b.type].name+'.');
+ const bad=analysis.issues.findIndex(Boolean);
+ if(bad>=0){
+  const f=config.features[bad],msg=analysis.issues[bad];
+  throw Error(ELEMENTS[f.type].name+': '+(PIECE_SPANS[f.type]?'fora de um trecho seguro: ':'')+msg+(msg.includes('outro obstáculo')?' Obstáculos manuais muito próximos.':''));
  }
  let t;
  try{t=makeTrack(config,seed,config.randomObstacles,true)}catch(e){throw Error(e.message==='Circuito sem espaço para os obstáculos'?'O traçado não tem espaço para os obstáculos aleatórios. Reduza a quantidade.':e.message)}
@@ -87,17 +155,17 @@ export function validateCircuit(raw,{id=raw?.id,seed=2026,obstacles=raw?.randomO
   if(!Number.isFinite(p.curve)||!Number.isFinite(p.y)||Math.abs(p.slope)>1.5)throw Error('Curva ou inclinação inválida. Ajuste os pontos ou a altura.');
   for(const side of [-1,1]){
    const a=t.point(p.s,side*(t.boundary(p.s).width+.15)),b=t.point(p.s+t.ds,side*(t.boundary(p.s+t.ds).width+.15));
-   if((b[0]-a[0])*p.tx+(b[2]-a[2])*p.tz<.015)throw Error('Uma curva está fechada demais para a largura da pista.');
+   if((b[0]-a[0])*p.tx+(b[2]-a[2])*p.tz<.015)throw Error('Uma curva está fechada demais para a largura da pista, perto de '+Math.round(p.t*100)+'% da volta.');
   }
  }
  // Índice espacial: evita comparar todos os pares em circuitos quilométricos.
- const cells=new Map(),size=14;
+ const cells=new Map(),size=18;
  for(let i=0;i<t.samples.length;i+=Math.max(1,Math.round(1.5/t.ds))){
   const a=t.samples[i],x=Math.floor(a.x/size),z=Math.floor(a.z/size);
   for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(const b of cells.get((x+dx)+':'+(z+dz))||[]){
    const ds=Math.min(a.s-b.s,t.length-a.s+b.s);
    if(ds<23)continue;
-   if(Math.hypot(a.x-b.x,a.z-b.z)<WIDTH+1.5&&Math.abs(a.y-b.y)<(t.tunnelAt(a.s)||t.tunnelAt(b.s)?8:6.5))throw Error('Trechos se cruzam sem altura suficiente. Afaste-os ou aumente o desnível.');
+   if(Math.hypot(a.x-b.x,a.z-b.z)<(a.width+b.width)/2+1.5&&Math.abs(a.y-b.y)<(t.tunnelAt(a.s)||t.tunnelAt(b.s)?8:6.5))throw Error('Trechos se cruzam sem altura suficiente. Afaste-os ou aumente o desnível.');
   }
   const key=x+':'+z;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(a);
  }

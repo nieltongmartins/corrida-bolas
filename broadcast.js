@@ -65,7 +65,7 @@ export function detectBattles(order,previous=[]){
 }
 
 export class BroadcastDirector{
- reset(){this.race=null;this.serial=-1;this.current=null;this.elapsed=0;this.shot=0}
+ reset(){this.race=null;this.serial=-1;this.current=null;this.elapsed=0;this.shot=0;this.seenFinish=new Set();this.finishHold=null}
  constructor(){this.reset()}
  update(race,dt){
   if(this.race!==race||this.serial!==race.serial){
@@ -75,8 +75,17 @@ export class BroadcastDirector{
   const order=race.standings(),active=order.filter(b=>b.status==='active');
   const phase=race.state==='paused'?race.previousState:race.state;
   let choice;
-  if(race.mode==='race'&&phase==='running'){
-   choice=detectBattles(order,this.current?.kind==='battle'?this.current.ids:[])[0];
+  if(race.mode==='race'&&['running','finished'].includes(phase)){
+   const arrivals=order.filter(b=>b.status==='finished'&&Number.isFinite(b.finish)&&!this.seenFinish.has(b.id)&&race.time>=b.finish&&race.time-b.finish<2);
+   for(const b of arrivals)this.seenFinish.add(b.id);
+   if(arrivals.length&&(!this.finishHold||arrivals[0].id===order[0].id))this.finishHold={id:arrivals[0].id,remaining:1.05};
+   const falling=order.find(b=>b.status==='falling');
+   if(this.finishHold&&this.finishHold.remaining>0){
+    const b=order.find(b=>b.id===this.finishHold.id);
+    if(b){choice={kind:'finish',ids:[b.id],positions:[order.indexOf(b)+1],key:'finish:'+b.id};this.finishHold.remaining-=limit(dt,0,.5)}
+   }else this.finishHold=null;
+   if(!choice&&falling)choice={kind:'incident',ids:[falling.id],positions:[order.indexOf(falling)+1],key:'incident:'+falling.id};
+   if(!choice&&phase==='running')choice=detectBattles(order,this.current?.kind==='battle'?this.current.ids:[])[0];
   }
   if(!choice){
    let b=active[0]||order[0],kind='leader';

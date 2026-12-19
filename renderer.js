@@ -58,21 +58,21 @@ function terrain(track){
  for(let i=0;i<t.samples.length;i+=5){const p=t.samples[i],k=key(p.x,p.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p)}
  const local=(x,z)=>{const a=[];for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)a.push(...(cells.get(key(x+i*10,z+j*10))||[]));return a};
  let point=(i,x,y=0)=>t.point(i*step,x,y);
- let strip=(i,x1,x2,y,c)=>{let lo=Math.min(x1,x2),hi=Math.max(x1,x2);m.quad(point(i,lo,y),point(i,hi,y),point(i+1,hi,y),point(i+1,lo,y),c)};
+ let strip=(i,x1,x2,y,c)=>{let lo=Math.min(x1,x2),hi=Math.max(x1,x2),q=t.widthAt((i+1)*step)/t.widthAt(i*step);m.quad(point(i,lo,y),point(i,hi,y),point(i+1,hi*q,y),point(i+1,lo*q,y),c)};
  for(let i=0;i<n;i++){
   let p=t.at(i*step),material=t.surface(i*step,0),deck=p.lift?[.13,.15,.16]:material==='grip'?[.29,.30,.32]:material==='polished'?[.17,.22,.27]:asphalt;
-  strip(i,-WIDTH/2,WIDTH/2,0,deck);
+  const W=p.width,W2=t.widthAt((i+1)*step);strip(i,-W/2,W/2,0,deck);
   let alt=(Math.floor(i*step/1.15)%2===0)?red:white;
   for(let side of [-1,1]){
-   let edge=WIDTH/2*side;
+   let edge=W/2*side,edge2=W2/2*side;
    strip(i,edge-side*.34,edge,.025,alt);
    // White edge line, raised deck fascia and underside.
    strip(i,edge-side*.50,edge-side*.43,.028,white);
-   m.quad(point(i,edge,0),point(i,edge,-.43),point(i+1,edge,-.43),point(i+1,edge,0),[.12,.14,.16]);
+   m.quad(point(i,edge,0),point(i,edge,-.43),point(i+1,edge2,-.43),point(i+1,edge2,0),[.12,.14,.16]);
    const bound=t.boundary(i*step),next=t.boundary((i+1)*step),e1=side*bound.width,e2=side*next.width;
    if(bound.open>0||next.open>0){
-    const g1=edge+side*.85*bound.open,g2=edge+side*.85*next.open;
-    m.quad(point(i,edge,-.02),point(i,g1,-.02),point(i+1,g2,-.02),point(i+1,edge,-.02),[.20,.43,.32]);
+    const g1=edge+side*.85*bound.open,g2=edge2+side*.85*next.open;
+    m.quad(point(i,edge,-.02),point(i,g1,-.02),point(i+1,g2,-.02),point(i+1,edge2,-.02),[.20,.43,.32]);
     m.quad(point(i,g1,-.025),point(i,e1,-.025),point(i+1,e2,-.025),point(i+1,g2,-.025),i%4===0?[.67,.59,.45]:[.60,.52,.39]);
     m.quad(point(i,e1,-.025),point(i,e1,-.43),point(i+1,e2,-.43),point(i+1,e2,-.025),[.24,.22,.18]);
    }
@@ -89,22 +89,22 @@ function terrain(track){
    }
   }
   if(p.lift){
-   if(i%3===0)strip(i,-WIDTH/2+.4,WIDTH/2-.4,.032,[.31,.34,.35]);
+   if(i%3===0)strip(i,-W/2+.4,W/2-.4,.032,[.31,.34,.35]);
    if(i%9===0){strip(i,-.15,.15,.045,[.87,.63,.12]);}
   }else if(i%11<5)strip(i,-.055,.055,.024,[.70,.73,.75]);
-  if(i%30===0){let q=point(i,0,-.45);let h=q[1];if(h>.4&&(!t.config.overpass||!local(q[0],q[2]).some(p=>p.y<h-4&&Math.hypot(p.x-q[0],p.z-q[2])<5.2))){m.box([q[0],h/2,q[2]],[.95,h,.95],[.34,.37,.39]);m.box([q[0],h-.13,q[2]],[5.8,.26,.8],[.29,.32,.35],Math.atan2(p.tx,p.tz));}}
+  if(i%30===0){let q=point(i,0,-.45);let h=q[1];if(h>.4&&(!t.config.overpass||!local(q[0],q[2]).some(p=>p.y<h-4&&Math.hypot(p.x-q[0],p.z-q[2])<5.2))){m.box([q[0],h/2,q[2]],[.95,h,.95],[.34,.37,.39]);m.box([q[0],h-.13,q[2]],[Math.max(5.8,W-.8),.26,.8],[.29,.32,.35],Math.atan2(p.tx,p.tz));}}
  }
  // Checkerboard timing line and start grid markings
  for(let row=0;row<2;row++)for(let col=0;col<12;col++){
-  let s=(row-1)*.50,x=-WIDTH/2+col*WIDTH/12;
-  m.quad(t.point(s,x,.045),t.point(s,x+WIDTH/12,.045),t.point(s+.5,x+WIDTH/12,.045),t.point(s+.5,x,.045),(row+col)%2?white:[.075,.08,.09]);
+  let s=(row-1)*.50,W=t.widthAt(s),x=-W/2+col*W/12;
+  m.quad(t.point(s,x,.045),t.point(s,x+W/12,.045),t.point(s+.5,x+W/12,.045),t.point(s+.5,x,.045),(row+col)%2?white:[.075,.08,.09]);
  }
  for(let i=0;i<22;i++){let {s,x}=gridSlot(i);
   m.quad(t.point(s-.9,x-.55,.037),t.point(s-.82,x-.55,.037),t.point(s-.82,x+.55,.037),t.point(s-.9,x+.55,.037),white);
  }
  let p=t.at(0),ang=Math.atan2(-p.nz,p.nx);
- for(let sign of [-1,1])m.box(t.point(0,sign*(WIDTH/2+.40),2.25),[.30,4.5,.30],[.13,.16,.19]);
- m.box(t.point(0,0,4.35),[WIDTH+1.1,.65,.65],[.10,.13,.16],ang);
+ for(let sign of [-1,1])m.box(t.point(0,sign*(t.widthAt(0)/2+.40),2.25),[.30,4.5,.30],[.13,.16,.19]);
+ m.box(t.point(0,0,4.35),[t.widthAt(0)+1.1,.65,.65],[.10,.13,.16],ang);
  for(let i=0;i<5;i++)m.box(t.point(0,(i-2)*.64,3.94),[.35,.18,.36],[.95,.12,.12],ang);
  // Original scenery. Avoid anything inside the actual road footprint.
  let seed=123,rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
@@ -118,14 +118,39 @@ function terrain(track){
   const [a,b]=zone.map(u=>u*t.length);
   for(let s=a;s<b;s+=.75){
    const e=Math.min(b,s+.75),rib=Math.floor((s-a)/.75)%9===0;
-   const face=(x,h,y,k,c)=>m.quad(t.point(s,x,h),t.point(e,x,h),t.point(e,y,k),t.point(s,y,k),c);
+   const q=t.widthAt(s)/WIDTH,r=t.widthAt(e)/WIDTH;const face=(x,h,y,k,c)=>m.quad(t.point(s,x*q,h),t.point(e,x*r,h),t.point(e,y*r,k),t.point(s,y*q,k),c);
    face(-4,5,4,5,rib?[.36,.41,.49]:[.18,.22,.29]);
    for(const j of [-1,1]){
     face(j*4,0,j*4,5,rib?[.5,.57,.64]:[.24,.29,.37]);
     face(j*3.95,1,j*3.95,1.18,[1,.58,.09]);
     face(j*2.7,4.94,j*2.98,4.94,[.8,.97,1]);
-    if(rib)m.box(t.point(s,j*3.89,2.5),[.24,5,.24],[.66,.73,.8]);
+    if(rib)m.box(t.point(s,j*3.89*q,2.5),[.24,5,.24],[.66,.73,.8]);
    }
+  }
+ }
+ // Instalações decorativas: fora da pista, em plataformas apoiadas no solo.
+ for(const f of t.config.features||[]){
+  if(!['stand','boxes','camera'].includes(f.type))continue;
+  const s=f.start*t.length,p=t.at(s),side=f.side||1,edge=t.widthAt(s)/2,a=Math.atan2(-p.nz,p.nx);
+  if(f.type==='camera'){
+   const q=t.point(s,side*(edge+.48),f.cameraStyle==='high'?3.8:1.1);
+   m.box(q,[.45,.35,.65],[.12,.16,.20],a);m.box(t.point(s,side*(edge+.48),.6),[.13,1.2,.13],[.42,.47,.50]);continue;
+  }
+  const height=p.y-.3,q=t.point(s,side*(edge+7),-.3);
+  m.box(q,[11,.65,22],[.25,.28,.31],a);
+  for(const d of [-7,7]){let c=t.point(s+d,side*(edge+7),-.3);m.box([c[0],height/2,c[2]],[1.2,height,1.2],[.37,.40,.43])}
+  if(f.type==='stand'){
+   for(let row=0;row<5;row++){const x=side*(edge+3+row*1.7),h=.65+row*.64;let q=t.point(s,x,h/2);
+    m.box(q,[1.8,h,21],[.39,.44,.48],a);
+    for(let j=-9;j<=9;j++)m.box(t.point(s+j,x,h+.17),[.66,.34,.62],j%5===0?[.95,.68,.21]:row%2?[.16,.53,.72]:[.88,.90,.92],a);
+   }
+   m.box(t.point(s,side*(edge+7),4.8),[9,.27,23],[.17,.27,.34],a);
+   for(const d of [-10,10])m.box(t.point(s+d,side*(edge+10),2.4),[.28,4.8,.28],[.46,.50,.54]);
+  }else{
+   for(let j=-2;j<=2;j++){const d=j*4.1,x=side*(edge+7);m.box(t.point(s+d,x,1.55),[8,3.1,3.9],[.34,.40,.45],a);
+    m.box(t.point(s+d,side*(edge+2.95),1.1),[.15,2.2,3.1],[.095,.13,.18],a);
+    m.box(t.point(s+d,side*(edge+2.86),2.85),[.17,.45,3.1],j%2?[.13,.58,.48]:[.22,.40,.75],a);}
+   m.box(t.point(s,side*(edge+7),3.25),[9,.3,21],[.13,.19,.24],a);
   }
  }
  // Ilhas zebradas e defletores usam os mesmos vértices do motor.
@@ -145,12 +170,12 @@ function terrain(track){
    continue;
   }
   if(o.type==='jump'){
-   const side=o.fast,rp=(s,x,h=0)=>t.point(s,x,.035+h+t.ramp(s,x));
+   const side=o.fast,rp=(s,x,h=0)=>{x=Math.sign(x)*Math.min(Math.abs(x),t.widthAt(s)/2-.1);return t.point(s,x,.035+h+t.ramp(s,x))};
    for(let j=-24;j<24;j++){
     const a=o.s+j*o.span/24,b=o.s+(j+1)*o.span/24;
     for(let i=0;i<12;i++){
      const l=(.48+i*.25)*side,r=(.48+(i+1)*.25)*side;
-     m.quad(rp(a,l),rp(a,r),rp(b,r),rp(b,l),[.16,.44,.71]);
+     m.quad(rp(a,l),rp(a,r),rp(b,r),rp(b,l),[.13,.32+.15*(o.power??1),.71]);
     }
    }
    for(let k=-2;k<3;k++){const s=o.s+k*.9;
@@ -162,9 +187,9 @@ function terrain(track){
   }
   if(o.type==='fork'){
    // Rampas com relevo compartilhado com a altura das esferas.
-   const rampPoint=(s,x,h=0)=>t.point(s,x,.04+h+t.ramp(s,x));
+   const rampPoint=(s,x,h=0)=>{x=Math.sign(x)*Math.min(Math.abs(x),t.widthAt(s)/2-.15);return t.point(s,x,.04+h+t.ramp(s,x))};
    for(const side of [-1,1]){
-    const fast=o.fast===side,paint=fast?[.02,.49,.39]:[.69,.19,.08];
+    const fast=o.fast===side,paint=fast?[.02,.36+.13*(o.power??1),.34]:[.52+.14*(o.power??1),.16,.08];
     for(let j=-16;j<16;j++){
      const a=o.s+j*o.span/16,b=a+o.span/16;
      for(const [l,r] of [[0,2.95],[2.95,3.45]]){
@@ -253,9 +278,20 @@ export function televisionView(t,race,plan,aspect=1,previousDirection=null,dt=0)
  const target=points.length?points.reduce((acc,p)=>add(acc,scaleVec(p,1/points.length)),[0,0,0]):ballCenter(t,front);
  const name=plan.kind==='replay'?'Replay · '+front.name+(rear.id!==front.id?' / '+rear.name:''):battle?'Disputa P'+plan.positions[0]+'–P'+plan.positions[1]+' · '+front.name+' / '+rear.name:
   (plan.kind==='qual'?'Classificação':plan.kind==='test'?'Teste de volta':plan.kind==='finish'?'Chegada':'TV · P'+plan.positions[0])+' · '+front.name;
+ if(front.fallPos||front.status==='falling'){
+  const center=ballCenter(t,front);return {eye:[center[0]+10,center[1]+5,center[2]+11],target:center,direction:null,fov:53,zone:'incident',name:'Incidente · '+front.name};
+ }
+ if(plan.kind==='finish'){
+  const s=front.laps*t.length,eye=t.point(s+3,t.widthAt(s)/2+6,4.5);
+  return {eye,target:t.point(s,front.x||0,.8),direction:null,fov:53,zone:'finish',name:'Bandeirada · '+front.name};
+ }
  if(balls.some(b=>t.tunnelAt(b.s,7))){
   const view=tunnelView(t,balls,points,target,aspect);
   return {...view,target,zone:'tunnel',name:'Túnel · '+name};
+ }
+ if(!battle&&plan.kind==='leader'&&plan.shot%4===2&&t.obstacleAt(front.s+4)){
+  const b=t.obstacleAt(front.s+4),s=b.s,eye=t.point(s+1,(b.fast===1?-1:1)*(t.widthAt(s)/2-.42),.66);
+  return {eye,target:ballCenter(t,front),direction:null,fov:72,zone:'obstacle',name:'Ao nível da zebra · '+front.name};
  }
  const p=t.at((front.s+rear.s)/2),shot=plan.shot||0;
  const final=race.mode==='race'&&front.laps===race.laps-1&&p.t>.965;
@@ -272,6 +308,26 @@ export function televisionView(t,race,plan,aspect=1,previousDirection=null,dt=0)
  const fov=shot%4===3?48:51,dist=Math.max(Math.hypot(...offset),fitDistance(points,target,smooth,fov,aspect));
  return {eye:add(target,scaleVec(smooth,dist)),target,direction:smooth,fov,zone:'outdoor',name};
 }
+export function fixedShot(track,b,previous,dt,manual=-1,serial=0){
+ const cams=track.cameraStations,L=track.length,u=((b.s%L)+L)%L;
+ const delta=s=>((u-s+L/2)%L+L)%L-L/2;
+ const distance=s=>Math.abs(delta(s)),speed=Math.max(1,b.v||1);
+ let idx=manual,elapsed=previous?.serial===serial&&previous?.id===b.id?previous.elapsed+dt:0;
+ if(manual<0){
+  const old=previous?.serial===serial&&previous.id===b.id?cams[previous.idx]:null;
+  // Conserva a mesma câmera até a esfera passar e sair da tomada, com margem proporcional à velocidade.
+  if(old&&delta(old.s)<Math.min(17,4+speed*.75)&&delta(old.s)>-36)idx=previous.idx;
+  else {
+   const near=cams.map((c,i)=>({i,d:delta(c.s),dist:distance(c.s)})).filter(c=>c.d<5&&c.dist<38);
+   idx=near.length?near.sort((a,b)=>a.dist-b.dist)[0].i:cams.reduce((best,c,i)=>distance(c.s)<distance(cams[best].s)?i:best,0);
+  }
+ }
+ idx=clamp(idx,0,cams.length-1);const c=cams[idx],s=c.s,low=['low','obstacle'].includes(c.kind);
+ const width=track.widthAt(s),inside=track.tunnelAt(s),eye=inside?track.point(s-4,-2.6,3.25):low?track.point(s+1,c.side*(width/2-.40),.55):track.point(s-5,c.side*(width/2+(c.kind==='high'?13:8)),c.kind==='high'?13:7);
+ const target=inside?track.point(s+6,0,.65):low?track.point(s-6,0,.85):track.point(s+1,0,1);
+ // Panning from the stationary eye follows the passage, then holds the trailing view.
+ return {idx,serial,id:b.id,elapsed:idx===previous?.idx?elapsed:0,eye,target:manual<0?ballCenter(track,b):target,fov:low?70:55,name:c.name,low};
+}
 export class Renderer{
  constructor(canvas,labels){this.canvas=canvas;this.labels=labels;let gl=this.gl=canvas.getContext('webgl',{antialias:true,alpha:false,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL indisponível neste navegador.');
  const compile=(type,src)=>{let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
@@ -286,42 +342,40 @@ export class Renderer{
  buffer(m){let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
  setTrack(t){this.track=t;for(const b of this.static||[])this.gl.deleteBuffer(b.b);
   const mesh=terrain(t);this.static=[this.buffer(mesh),...[...mesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z}))];
-  this.eye=null;this.target=null;this.director.reset();this.tvDirection=null}
+  this.eye=null;this.target=null;this.fixedState=null;this.director.reset();this.tvDirection=null}
+ dispose(){for(const b of [...(this.static||[]),this.sphere,this.post,this.beam,this.disc,this.ring])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
  draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0,quat=[0,0,0,1]){let gl=this.gl,u=this.u;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);
  Object.values(this.a).forEach((loc,i)=>{gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12)});
  gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
  camera(race,mode,selected,manual,dt,aspect=1){
   if(!['broadcast','replay'].includes(mode)&&this.tvPlan){this.tvPlan=null;this.director.reset();this.tvDirection=null}
   let t=this.track,b=race.balls.find(b=>b.id===selected)||race.standings()[0],p=t.at(b.s),center=ballCenter(t,b),d=[p.tx,0,p.tz],side=[p.nx,0,p.nz],eye,target,name;
-  if(mode==='overview'){
+  if(mode==='preview'){
+   const s=(this.previewFocus||0)*t.length,q=t.at(s),a=this.previewAngle||.8,dist=t.length>1800?42:Math.min(95,Math.max(32,t.length*.09));
+   target=t.point(s,0,.4);eye=[q.x+Math.cos(a)*dist,q.y+dist*.85,q.z+Math.sin(a)*dist];name='Prévia 3D';
+  }
+  else if(mode==='broadcast'||mode==='replay')return this.broadcastCamera(race,dt,aspect);
+  else if(b.status==='falling'||b.fallPos&&mode==='cinema'){
+   eye=[center[0]+9,center[1]+4,center[2]+9];target=center;name='Incidente · '+b.name;
+  }
+  else if(mode==='overview'){
    target=t.point(b.s+2,b.x*.5,.6);
    eye=[center[0]-5,center[1]+19,center[2]+7];name='Aérea móvel'
   }
-  else if(mode==='broadcast'||mode==='replay')return this.broadcastCamera(race,dt,aspect);
   else if(mode==='onboard'){eye=[center[0]+d[0]*.22,center[1]+.98,center[2]+d[2]*.22];target=t.point(b.s+16,b.x,1.1);name='Onboard · '+b.name}
+  else if(mode==='cinema'&&Math.floor(race.time/7)%3===1){const shot=fixedShot(t,b,this.fixedState,dt,-1,race.serial);this.fixedState=shot;this.eye=shot.eye;this.target=shot.target;this.camName='Cinema · '+shot.name;return shot.fov}
   else if(mode==='cinema'){let a=race.time*.25;eye=[center[0]+Math.cos(a)*12,center[1]+5.8,center[2]+Math.sin(a)*12];target=[center[0]+d[0]*2,center[1],center[2]+d[2]*2];name='Cinematográfica · '+b.name}
   else if(mode==='chase'){eye=[center[0]-d[0]*9+side[0]*3,center[1]+6,center[2]-d[2]*9+side[2]*3];target=t.point(b.s+7,b.x,1);name='Perseguição · '+b.name}
   else {
-   let cams=t.config.cameras,L=t.length,idx=manual;
-   if(mode==='fixed'&&manual<0){
-    const u=((b.s%L)+L)%L/L;
-    idx=cams.reduce((k,v,i)=>Math.abs(v-u)<Math.abs(cams[k]-u)?i:k,0);
-   }
-   idx=clamp(idx,0,cams.length-1);let s=cams[idx]*L,sign=idx%2?1:-1;
-   eye=t.point(s-5,sign*14,10);target=t.point(s+5,0,.8);
-   if(manual<0)target=t.center(b.s,b.x);
-   if(mode!=='broadcast')name='Câmera '+String(idx+1).padStart(2,'0')+(mode==='broadcast'?' · TV automática':' · Fixa');
+   const shot=fixedShot(t,b,this.fixedState,dt,manual,race.serial);
+   this.fixedState=shot;this.eye=shot.eye;this.target=shot.target;this.camName=shot.name;return shot.fov;
   }
   const inside=t.tunnelAt(b.s,10);
-  if(inside&&!(mode==='fixed'&&manual>=0)){
+  if(inside&&mode!=='preview'&&b.status!=='falling'&&!b.fallPos){
    const onboard=mode==='onboard';
    eye=t.point(b.s+(onboard?.4:-4),b.x*.62,onboard?1.7:2.65);
    target=onboard?t.point(b.s+7,b.x*.5,1):t.center(b.s,b.x);
    name='Túnel · '+b.id;
-  }
-  if(mode==='fixed'&&manual>=0&&t.tunnelAt(t.config.cameras[manual]*t.length)){
-   const s=t.config.cameras[manual]*t.length;
-   eye=t.point(s,-3,3.4);target=t.point(s+6,0,.6);
   }
   let key=String(!!inside)+mode+':'+(mode==='broadcast'?name:mode==='fixed'?name:selected);
   if(!this.eye||this.camKey!==key){this.eye=eye;this.target=target}else{let f=1-Math.exp(-dt*12);this.eye=this.eye.map((v,i)=>mix(v,eye[i],f));this.target=this.target.map((v,i)=>mix(v,target[i],f))}
@@ -351,7 +405,7 @@ export class Renderer{
   gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);for(const m of this.static)if(m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<530)this.draw(m);
   // Belt slats move uphill independently of camera and paused time.
   const t=this.track;let belts=t.belts;
-  for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*10.5)%2.5;s<end;s+=2.5){let p=t.at(s);if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>400)continue;this.draw(this.disc,t.point(s,0,.065),[.16,1,3.0],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
+  for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*10.5)%2.5;s<end;s+=2.5){let p=t.at(s);if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>400)continue;this.draw(this.disc,t.point(s,0,.065),[.16,1,Math.max(2.5,p.width/2-.6)],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
   for(const o of t.obstacles){
    const posts=obstaclePosts(o,race.time);
    const tint=o.type==='moving'?[1,.31,.93]:o.type==='rotor'?[.98,.45,.08]:o.type==='gate'?[.16,.68,1]:[1,.72,.12];
@@ -362,8 +416,8 @@ export class Renderer{
    for(const p of posts)this.draw(this.post,t.point(p.s,p.x,.018),[p.r,1,p.r],tint,0,0,0,.45,upQuat(t.frame(p.s,p.x).up));
   }
   const markers=[];
-  for(let b of race.balls){if(['waiting','retired','finished'].includes(b.status)&&!race.replayPlan?.ids.includes(b.id))continue;let p=t.at(b.s),pos=ballCenter(t,b),surface=t.frame(b.s,b.x),tilt=upQuat(surface.up);
-   this.draw(this.disc,t.point(b.s,b.x,.055+t.ramp(b.s,b.x)),[.75,1,.72],[.09,.10,.11],0,0,0,1,tilt);
+  for(let b of race.balls){if(b.status==='waiting'||b.status==='finished'&&!race.replayPlan?.ids.includes(b.id)&&!(mode==='broadcast'&&this.tvPlan?.kind==='finish'&&this.tvPlan.ids.includes(b.id)))continue;let p=t.at(b.s),pos=ballCenter(t,b),surface=t.frame(b.s,b.x),tilt=upQuat(surface.up);
+   if(!b.fallPos)this.draw(this.disc,t.point(b.s,b.x,.055+t.ramp(b.s,b.x)),[.75,1,.72],[.09,.10,.11],0,0,0,1,tilt);
    const stops=b.extra||[];
    gl.uniform1f(this.u.uStops,stops.length);
    gl.uniform3fv(this.u.uSecond,rgb(stops[0]||b.color));

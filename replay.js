@@ -3,7 +3,7 @@ const SAMPLE=1/24,HISTORY=10,CLIP=4.4;
 const lerp=(a,b,t)=>a+(b-a)*t;
 const snapshot=(race)=>({time:race.time,order:race.standings().map(b=>b.id),balls:race.balls.map(b=>({
  id:b.id,name:b.name,color:b.color,extra:b.extra,s:b.s,x:b.x,h:b.h||0,air:b.air,v:b.v,vx:b.vx,q:[...b.q],
- status:b.status,laps:b.laps,finish:b.finish,best:b.best,last:b.last
+ fallPos:b.fallPos?.slice(),retireReason:b.retireReason,status:b.status,laps:b.laps,finish:b.finish,best:b.best,last:b.last
 }))});
 function interpolate(a,b,t){
  if(!b||a===b)return a;
@@ -11,14 +11,14 @@ function interpolate(a,b,t){
  return {time:t,order:k<.5?a.order:b.order,balls:a.balls.map(x=>{
   const y=b.balls.find(p=>p.id===x.id);if(!y)return x;
   const q=x.q.map((v,i)=>lerp(v,y.q[i]*(x.q.reduce((sum,n,j)=>sum+n*y.q[j],0)<0?-1:1),k)),l=Math.hypot(...q)||1;
-  return {...(k<.5?x:y),s:lerp(x.s,y.s,k),x:lerp(x.x,y.x,k),h:lerp(x.h,y.h,k),v:lerp(x.v,y.v,k),q:q.map(v=>v/l)};
+  return {...(k<.5?x:y),s:lerp(x.s,y.s,k),x:lerp(x.x,y.x,k),h:lerp(x.h,y.h,k),...(x.fallPos&&y.fallPos?{fallPos:x.fallPos.map((v,i)=>lerp(v,y.fallPos[i],k))}:{}),v:lerp(x.v,y.v,k),q:q.map(v=>v/l)};
  })};
 }
 export class ReplayDirector{
  constructor(){this.reset()}
  reset(race=null){
   this.race=race;this.serial=race?.serial;this.frames=[];this.next=0;this.seen=0;this.pending=null;this.playing=null;
-  this.latest=null;this.photo=null;this.lastTrigger=-Infinity;this.prior=[];this.pass=null;this.confirmed=0;
+  this.latest=null;this.photo=null;this.incidentClips=[];this.incidentPending=new Map();this.lastTrigger=-Infinity;this.prior=[];this.pass=null;this.confirmed=0;
  }
  sync(race){if(this.race!==race||this.serial!==race.serial)this.reset(race)}
  capture(race){
@@ -27,6 +27,19 @@ export class ReplayDirector{
   this.next=race.time+SAMPLE-1e-7;
   const frame=snapshot(race);this.frames.push(frame);
   while(this.frames.length>1&&this.frames[0].time<race.time-HISTORY)this.frames.shift();
+  for(const inc of race.incidents||[]){
+   if(this.incidentClips.some(c=>c.incidentId===inc.id))continue;
+   if(!this.incidentPending.has(inc.id)){
+    this.incidentPending.set(inc.id,{frames:this.frames.filter(f=>f.time>=inc.time-2.8),last:frame.time});
+   }
+   const pending=this.incidentPending.get(inc.id);
+   if(frame.time>pending.last+1e-6){pending.frames.push(frame);pending.last=frame.time}
+   if(inc.end!==null&&(race.time>=inc.end+.65||race.state==='finished')){
+    const clip={type:'incident',incidentId:inc.id,label:inc.name+' · '+inc.reason,ids:[inc.id],time:inc.time,frames:pending.frames.slice(),end:pending.frames.at(-1).time,priority:4,kind:inc.kind};
+    this.incidentClips.push(clip);this.incidentPending.delete(inc.id);
+    if(race.time-this.lastTrigger>14){this.latest=clip;this.lastTrigger=race.time}
+   }
+  }
   const order=race.standings(),newEvents=race.events.filter(e=>e.seq>this.seen);
   if(newEvents.length)this.seen=Math.max(this.seen,...newEvents.map(e=>e.seq));
   if(race.time>2.5){
@@ -49,7 +62,7 @@ export class ReplayDirector{
    }
    for(const e of newEvents){
     if(e.kind==='impact'&&e.power>5.4&&e.id)this.offer({type:'impact',label:'Impacto · '+(order.find(b=>b.id===e.id)?.name||''),ids:[e.id],time:e.time,priority:2},race.time);
-    if(e.kind==='yellow'&&e.id&&e.message.includes('abandonou'))this.offer({type:'incident',label:'Saída de pista',ids:[e.id],time:e.time,priority:4},race.time);
+    
     if(e.kind==='finish'&&e.id&&race.finishOrder.length>=2){
      const a=order[0],b=order[1];
      if(e.id===b.id&&Number.isFinite(a.finish)&&Number.isFinite(b.finish)&&b.finish-a.finish<=.45){
@@ -85,6 +98,11 @@ export class ReplayDirector{
   if(auto&&clip.shown)return false;
   clip.shown=true;this.playing={clip,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
  }
+ startIncident(id){
+  const clip=this.incidentClips.find(c=>c.incidentId===id);
+  if(!clip||clip.frames.length<2)return false;
+  clip.shown=true;this.playing={clip,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
+ }
  photoView(live){
   if(!this.photo)return null;
   const {frame:f,ids}=this.photo;
@@ -96,7 +114,7 @@ export class ReplayDirector{
  tick(dt,live){
   const p=this.playing;if(!p)return null;
   p.elapsed+=Math.min(.25,Math.max(0,dt));p.cursor=Math.min(p.clip.end,p.cursor+dt*.76);
-  if(p.elapsed>7||p.cursor>=p.clip.end&&p.elapsed>1.1){this.stop();return null}
+  if(p.elapsed>(p.clip.type==='incident'?18:7)||p.cursor>=p.clip.end&&p.elapsed>1.1){this.stop();return null}
   const frames=p.clip.frames;
   while(p.index+1<frames.length&&frames[p.index+1].time<=p.cursor)p.index++;
   const f=interpolate(frames[p.index],frames[p.index+1],p.cursor),ids=p.clip.ids;
