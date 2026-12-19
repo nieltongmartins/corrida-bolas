@@ -95,7 +95,7 @@ export class BroadcastDirector{
    this.elapsed+=limit(dt,0,.5);
    // Planos longos durante a disputa; a troca de prioridade sempre vence o temporizador.
    if(this.elapsed>=(choice.kind==='battle'?6.5:5.5)&&choice.kind!=='qual'){
-    this.elapsed=0;this.shot=(this.shot+1)%3;
+    this.elapsed=0;this.shot=(this.shot+1)%4;
    }
   }
   this.current={...choice,shot:this.shot};return this.current;

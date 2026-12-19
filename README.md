@@ -1,6 +1,6 @@
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.6.0**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.0.0**.
 
 ## Executar
 
@@ -14,7 +14,7 @@ Acesse http://localhost:8080 em um navegador com WebGL. Abrir `index.html` via `
 
 ## Como utilizar
 
-1. Escolha Serra do Vento, Porto Aurora, Mônaco, Interlagos, Spa-Francorchamps ou Cânion Rubro e **1 a 22 esferas** (uma esfera permite treino solo).
+1. Escolha Serra do Vento, Porto Aurora, Mônaco, Interlagos, Spa-Francorchamps, Cânion Rubro ou Viaduto das Águias e **1 a 22 esferas** (uma esfera permite treino solo).
 2. Em **Configurações**, personalize nome, cor, massa (3–15 g), aderência, rebote das paredes, rebote entre esferas, atrito das paredes, semente, voltas de classificação e permissão de abandono. Use **Randomizar esferas** para sortear massa/aderência e, opcionalmente, cores dos participantes ativos, preservando nomes e as configurações dos demais.
 3. Clique em **Classificar + corrida**: as esferas são liberadas individualmente, sem colisões entre elas, e o melhor tempo de cada uma define a posição de largada. Por padrão há uma intermissão de 8 segundos, seguida da largada automática com esse grid. Desmarque a opção correspondente nas configurações para fazer o início manualmente.
 4. Também é possível iniciar uma corrida diretamente, selecionar número de voltas, pausar, retomar ou reiniciar.
@@ -32,7 +32,7 @@ Acesse http://localhost:8080 em um navegador com WebGL. Abrir `index.html` via `
 - Assistência automática de pista detecta falta de progresso e aplica força de recuperação sem clique ou teleporte. Recuperação/abandono fica registrado nas ocorrências. As esteiras transportam as esferas para cima.
 - Sensores virtuais espaçados aproximadamente 7,5 m e linha de chegada registram passagem pelo mesmo ponto com interpolação. Intervalo de cada posição é medido em segundos em relação à esfera imediatamente anterior; se ainda não houver sensor comum consistente, o valor é apresentado como indisponível. Atraso de voltas aparece como +N V.
 - Controle de sessão automático, gráficos de TV temporários no rodapé, aviso de volta mais rápida e troca de liderança confirmada. Minimapa com posição lateral real, destaque do líder/selecionado e cache da geometria. Resolução WebGL adaptativa, ritmo de reprodução independente do integrador e controles persistentes de mapa/números.
-- **Limitação:** a orientação e os contatos são tridimensionais, mas a translação continua restrita à superfície curvilínea do circuito. Não há voo livre, saltos balísticos nem colisões com estruturas de outras pistas em 3D arbitrário. A resistência de rolamento/arrasto e a assistência de pista são aproximações de jogo; o navegador pode suspender a simulação em segundo plano. O grid atual e a sessão permanecem apenas na memória.
+- **Limitação da física clássica:** a orientação e os contatos são tridimensionais, mas a translação permanece na superfície. A V1.0 acrescenta altura e velocidade vertical durante saltos, mantendo as coordenadas horizontais curvilíneas e as fronteiras da pista. A resistência de rolamento/arrasto e a assistência de pista são aproximações de jogo; o navegador pode suspender a simulação em segundo plano. O grid atual e a sessão permanecem apenas na memória.
 
 ## Testar
 
@@ -93,3 +93,27 @@ O seletor aceita de 0 a 25 peças, com 8 para novos perfis. A semente reproduz o
 A TV automática analisa os pares consecutivos da classificação em cada quadro. A distância de entrada varia de acordo com o ritmo das esferas (3,2 a 10 m, incluindo aproximação); uma margem adicional mantém o duelo durante pequenos afastamentos. A disputa pela posição mais alta tem prioridade imediata. Retardatários com uma volta de diferença não são tratados como rivais diretos. A ordem dos competidores pode inverter sem cortar a tomada, e os planos alternam depois de alguns segundos de exibição. Sem duelo, a câmera volta ao primeiro competidor ainda em prova; treino e classificação seguem uma esfera ativa. A pausa congela a decisão.
 
 O enquadramento calcula a distância da câmera para manter as duas esferas na imagem, com margens compatíveis com a proporção da tela. No túnel é usada uma tomada longitudinal sob a cobertura. A identificação da disputa e a distância longitudinal atual aparecem no rodapé durante os intervalos dos gráficos temporários. A opção Tela limpa mantém a imagem sem essa identificação. As câmeras manuais continuam independentes. A direção não altera o motor, os tempos ou a classificação.
+
+
+## V1.0 — corrida, transmissão e campeonatos
+
+A física avançada vem habilitada para novos e antigos perfis. Em Configurações, desmarque Física avançada para usar o comportamento clássico. O novo modelo usa curvas com inclinação maior, três tipos de superfície pavimentada (asfalto, alta aderência e polida), rampas com crista, trajetória balística com aceleração vertical de 9,81 m/s², perda de velocidade na aterrissagem, rebote vertical amortecido e contatos que consideram a altura. A posição horizontal permanece vinculada ao referencial curvilíneo (não é um motor de corpos rígidos de movimento arbitrário). A assistência mecânica ainda fica disponível quando uma esfera perde o embalo. Não há favorecimento por posição.
+
+Até 25 obstáculos podem ser sorteados: pinos fixos e móveis, ilhas, defletores, rampas, giradores e portões. As peças móveis são calculadas a partir do tempo de simulação e sua malha compartilha as posições com a colisão. Os portões preservam uma faixa livre. A combinação depende do espaço disponível; pistas densas podem receber mais peças compactas. As rampas azuis oferecem um salto opcional em uma das faixas. O circuito Viaduto das Águias tem cruzamento com separação vertical. Setores de alta aderência e piso polido têm cores diferentes.
+
+A direção de TV continua priorizando a disputa mais à frente. Alterna planos laterais, perseguição, câmera baixa e aérea; eleva o plano em curvas fechadas, e a aproximação final recebe enquadramento de chegada. O replay grava estados a 24 Hz em memória, identifica ultrapassagens confirmadas nas primeiras posições, impactos fortes, abandonos ou chegadas próximas e reproduz um clipe curto em câmera lenta. Para preservar toda a ação, a prova e seu cronômetro ficam suspensos durante o replay; o botão Voltar à prova encerra a reprodução. Replays automáticos podem ser desativados e ficam suspensos acima de 2×. O botão Replay permite rever a ocorrência mais recente ou os últimos segundos gravados. Não se alteram tempos de volta ou posições originais. O replay é temporário e não é salvo como vídeo.
+
+Os setores são cronometrados pelos sensores mais próximos de cada terço. A bandeira amarela por setor é opcional; recebe prazo de expiração simulado e reduz gradualmente a velocidade acima de 12 m/s no trecho afetado. O resultado indica a diferença exata entre P1 e P2 quando ambas terminam.
+
+### Campeonatos e histórico
+
+1. Configure as esferas que deseja inscrever. Abra Campeonatos, defina nome, calendário (até 18 etapas), voltas, classificação, quantidade de obstáculos, pontuação e bônus de volta rápida.
+2. Os participantes, as regras, as equipes de duas esferas e os circuitos ficam congelados durante a temporada. Uma contagem ímpar deixa a última equipe com uma esfera. O calendário permite repetir circuitos.
+3. Inicie cada etapa pelo campeonato. O simulador executa a classificação e a corrida automaticamente. Somente a etapa oficial concluída pontua, e a mesma etapa não é registrada duas vezes. Empates são resolvidos pela quantidade de melhores resultados.
+4. O histórico local registra até 100 sessões e 500 recordes por combinação de circuito, semente, obstáculos, versão e regras. As seis temporadas anteriores permanecem arquivadas; é possível exportar os dados em JSON. Os resultados ficam no navegador, sem backend. Recarregar durante uma etapa interrompe a sessão; a rodada não pontua e pode ser iniciada novamente.
+
+### Editor de circuitos
+
+Abra Editor de circuitos. Comece com um modelo, arraste pontos ou acrescente pontos tocando na planta (6 a 32). Defina o desnível, o ambiente e os obstáculos. Validar verifica o comprimento, a largura das curvas, a capacidade de colocar as peças e a separação vertical de trechos próximos. Salvar e pilotar adiciona um circuito local (até 16). Exportar circuito cria um JSON que pode ser importado em outro navegador. Traçados cruzados só passam na validação quando há altura livre. A elevação global segue o perfil gravitacional do jogo; o editor não permite desenhar elevações independentes ponto a ponto.
+
+Os testes incluem a física clássica e avançada, os sete circuitos com 22 esferas e 25 obstáculos sem abandonos, enquadramento, replays imutáveis, validação de traçado, pontuação, desempate, recordes e integração da temporada no navegador.

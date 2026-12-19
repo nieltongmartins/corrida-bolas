@@ -8,7 +8,7 @@ const root=process.cwd(), mime={'.html':'text/html','.js':'text/javascript','.cs
 const server=createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://localhost').pathname;if(pathname==='/favicon.ico'){res.writeHead(204);res.end();return}const file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!file.startsWith(root+'/')){res.writeHead(403);res.end();return}res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404);res.end()}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
 try{
- browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{}),args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({viewport:{width:1440,height:960}}),errors=[];
  const assets=new Map();
  page.on('request',req=>{const u=new URL(req.url());if(/\.(js|css)$/.test(u.pathname))assets.set(u.pathname,u.searchParams.get('v'))});
@@ -17,7 +17,7 @@ try{
  assert.equal(await page.locator('#renderError').isVisible(),false);
  const release=JSON.parse(await readFile('release.json','utf8'));
  assert.equal(await page.locator('.build').textContent(),'V'+release.version);
- for(const path of ['style.css','app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js'])assert.equal(assets.get('/'+path),release.revision,path);
+ for(const path of ['style.css','app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js','replay.js','championship.js','circuits.js'])assert.equal(assets.get('/'+path),release.revision,path);
  assert.equal(await page.locator('#leaderboard tr').count(),22);
  await mkdir('screenshots',{recursive:true});await page.screenshot({path:'screenshots/desktop.png'});
  await page.locator('#driverCount').selectOption('6');assert.equal(await page.locator('#leaderboard tr').count(),6);
@@ -57,7 +57,7 @@ try{
  const originalColor=await page.locator('#driverConfig tr').first().locator('input[type=color]').first().inputValue();
  await page.locator('#randomizeBtn').click();assert.notEqual(await page.locator('#driverConfig tr').first().locator('input[type=color]').first().inputValue(),originalColor);
  await page.locator('#driverConfig tr').first().locator('input[type=text]').fill('Piloto X');
- assert.equal(await page.locator('#basePace').inputValue(),'1.65');await page.locator('#qualLaps').fill('1');await page.locator('#settingsForm button[type=submit]').click();
+ assert.equal(await page.locator('#basePace').inputValue(),'1.65');await page.locator('#qualLaps').fill('1');await page.locator('#autoReplayToggle').uncheck();await page.locator('#settingsForm button[type=submit]').click();
  await page.locator('#startRace').click();await page.locator('#speed').selectOption('1');
  await page.waitForFunction(()=>document.querySelector('#statusText').textContent==='EM PROVA',{},{timeout:20000});
  // No pelotão inicial, as duas primeiras esferas devem disputar a liderança.
@@ -70,6 +70,13 @@ try{
  assert.equal(await page.locator('#miniMap').isVisible(),true);
  assert.equal(await page.locator('#stage #cameraCaption').count(),0);
  assert((await page.locator('#liveBadge').boundingBox()).height<22);
+ await page.locator('#tvGraphic').waitFor({state:'visible',timeout:20000});
+ await page.locator('#lastReplay').click();
+ await page.locator('#replayBadge').waitFor({state:'visible'});
+ let frozen=await page.locator('#clock').textContent();await page.waitForTimeout(700);assert.equal(await page.locator('#clock').textContent(),frozen);
+ assert.equal(await page.locator('#cameraCaption').getAttribute('data-kind'),'replay');
+ await page.locator('#stage').screenshot({path:'screenshots/replay.png'});
+ await page.locator('#skipReplay').click();await page.locator('#replayBadge').waitFor({state:'hidden'});
  await page.locator('#tvGraphic').waitFor({state:'visible',timeout:20000});
  const stage=await page.locator('#stage').boundingBox(),graphic=await page.locator('#tvGraphic').boundingBox(),map=await page.locator('#miniMap').boundingBox();
  assert(graphic.y>=stage.y+stage.height-1);assert(map.y>=stage.y+stage.height-1);
@@ -101,13 +108,43 @@ try{
  await page.waitForFunction(()=>document.querySelector('#statusText').textContent==='GRID DEFINIDO',{},{timeout:120000});
  assert.equal(await page.locator('#tvGraphic').isVisible(),true);
  await page.waitForFunction(()=>document.querySelector('#sessionText').textContent==='CORRIDA',{},{timeout:30000});
+ // Novo circuito, editor e campeonato de ponta a ponta.
+ const eventPage=await browser.newPage({viewport:{width:390,height:844}});
+ eventPage.on('pageerror',e=>errors.push(e.message));
+ await eventPage.goto('http://127.0.0.1:'+server.address().port);
+ await eventPage.locator('#driverCount').selectOption('2');
+ await eventPage.locator('#editorBtn').click();
+ await eventPage.locator('#editorPreset').selectOption('viaduto');await eventPage.locator('#loadTemplate').click();
+ await eventPage.locator('#editorName').fill('Circuito de Teste');await eventPage.locator('#editorObstacles').fill('8');
+ await eventPage.locator('#validateTrack').click();assert.match(await eventPage.locator('#editorNote').textContent(),/Traçado válido/);
+ await eventPage.locator('#trackEditor').screenshot({path:'screenshots/editor-mobile.png'});
+ await eventPage.locator('#saveTrack').click();assert.equal(await eventPage.locator('#trackName').textContent(),'Circuito de Teste');
+ await eventPage.reload();await eventPage.waitForFunction(()=>document.querySelector('#trackName').textContent==='Circuito de Teste');
+ await eventPage.locator('#champBtn').click();
+ while(await eventPage.locator('#draftRounds li').count())await eventPage.locator('#draftRounds li button').first().click();
+ await eventPage.locator('#roundTrack').selectOption('canyon');await eventPage.locator('#addRound').click();
+ await eventPage.locator('#seasonLaps').fill('1');await eventPage.locator('#seasonQual').fill('1');await eventPage.locator('#seasonObstacles').fill('0');
+ await eventPage.locator('#seasonForm button[type=submit]').click();await eventPage.locator('#nextRound').waitFor({state:'visible'});
+ await eventPage.locator('#championship').screenshot({path:'screenshots/championship-mobile.png'});
+ await eventPage.locator('#nextRound').click();await eventPage.locator('#speed').selectOption('8');
+ await eventPage.locator('#results').waitFor({state:'visible',timeout:180000});
+ assert.match(await eventPage.locator('#resultTitle').textContent(),/Bandeirada/);
+ await eventPage.locator('#resultAction').click();await eventPage.locator('#champOverview').waitFor({state:'visible'});
+ assert.match(await eventPage.locator('#champSummary').textContent(),/1 \/ 1/);
+ assert.equal(await eventPage.locator('#seasonDrivers tr').count(),2);assert.equal(await eventPage.locator('#seasonTeams tr').count(),1);
+ assert.equal(await eventPage.locator('#nextRound').isDisabled(),true);
+ await eventPage.locator('#championship').screenshot({path:'screenshots/championship-result.png'});
+ await eventPage.locator('#closeChamp').click();await eventPage.reload();
+ await eventPage.locator('#champBtn').click();assert.match(await eventPage.locator('#champSummary').textContent(),/1 \/ 1/);await eventPage.locator('#closeChamp').click();
+ await eventPage.locator('#historyBtn').click();assert.equal(await eventPage.locator('#historyRows tr').count(),1);assert.equal(await eventPage.locator('#recordRows tr').count(),1);await eventPage.locator('#history').screenshot({path:'screenshots/history-mobile.png'});
+ assert(await eventPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await eventPage.close();
  // In a separate page, simulate a publication and confirm that open settings prevent auto reload.
  const updatePage=await browser.newPage({viewport:{width:1100,height:800}});
  const origin='http://127.0.0.1:'+server.address().port;
  await updatePage.goto(origin);await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===22);
  await updatePage.locator('#driverCount').selectOption('5');
  await updatePage.locator('#settingsBtn').click();
- const fake={version:'0.6.1',revision:'0.6.1-test-new-release'};
+ const fake={version:'1.0.1',revision:'1.0.1-test-new-release'};
  await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
  await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});
