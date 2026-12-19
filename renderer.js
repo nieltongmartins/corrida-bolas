@@ -8,8 +8,11 @@ function look(eye,target){let z=norm(sub(eye,target)),x=norm(cross([0,1,0],z)),y
 function mul(a,b){let m=[];for(let j=0;j<4;j++)for(let i=0;i<4;i++)m[j*4+i]=a[i]*b[j*4]+a[i+4]*b[j*4+1]+a[i+8]*b[j*4+2]+a[i+12]*b[j*4+3];return m}
 function transform(m,p){return [0,1,2,3].map(i=>m[i]*p[0]+m[i+4]*p[1]+m[i+8]*p[2]+m[i+12])}
 class Mesh{
- constructor(){this.a=[]}
- tri(a,b,c,color,normals){let n=norm(cross(sub(b,a),sub(c,a)));for(let i=0;i<3;i++)this.a.push(...[a,b,c][i],...(normals?.[i]||n),...color)}
+ constructor(chunkSize=0){this.a=[];this.chunkSize=chunkSize;this.chunks=new Map()}
+ tri(a,b,c,color,normals){let n=norm(cross(sub(b,a),sub(c,a))),arr=this.a;
+  if(this.chunkSize){const x=Math.floor((a[0]+b[0]+c[0])/3/this.chunkSize),z=Math.floor((a[2]+b[2]+c[2])/3/this.chunkSize),key=x+':'+z;
+   if(!this.chunks.has(key))this.chunks.set(key,{a:[],x:(x+.5)*this.chunkSize,z:(z+.5)*this.chunkSize});arr=this.chunks.get(key).a}
+  for(let i=0;i<3;i++)arr.push(...[a,b,c][i],...(normals?.[i]||n),...color)}
  quad(a,b,c,d,color){this.tri(a,b,c,color);this.tri(a,c,d,color)}
  box(center,size,color,angle=0){let [x,y,z]=center,[w,h,l]=size.map(v=>v/2),co=Math.cos(angle),si=Math.sin(angle);let p=(a,b,c)=>[x+a*co+c*si,y+b,z-a*si+c*co];
  let v=[p(-w,-h,-l),p(w,-h,-l),p(w,h,-l),p(-w,h,-l),p(-w,-h,l),p(w,-h,l),p(w,h,l),p(-w,h,l)];
@@ -23,7 +26,12 @@ p=vec3(p.x,p.y*q-p.z*r,p.y*r+p.z*q);n=vec3(n.x,n.y*q-n.z*r,n.y*r+n.z*q);
 p=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);n=vec3(n.x*c+n.z*s,n.y,-n.x*s+n.z*c);
 p=p+2.*cross(uQuat.xyz,cross(uQuat.xyz,p)+uQuat.w*p);n=n+2.*cross(uQuat.xyz,cross(uQuat.xyz,n)+uQuat.w*n);
 vWorld=p+uOffset;vN=n;vCol=aCol;vLocal=aPos;gl_Position=uVP*vec4(vWorld,1.);}`;
-const FRAG=`precision mediump float;varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;uniform vec3 uEye;uniform vec3 uTint,uSecond,uThird,uFourth;uniform float uStops;uniform vec3 uFog;uniform float uBall;uniform float uUnlit;
+const FRAG=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;uniform vec3 uEye;uniform vec3 uTint,uSecond,uThird,uFourth;uniform float uStops;uniform vec3 uFog;uniform float uBall;uniform float uUnlit;
 void main(){vec3 n=normalize(vN);vec3 l=normalize(vec3(-.45,.85,.34));vec3 view=normalize(uEye-vWorld);float diff=max(dot(n,l),0.);vec3 base=vCol*uTint;
 if(uBall>.5){
  float g=clamp(.5+.49*vLocal.y+.18*sin(3.*vLocal.x+vLocal.z*2.),0.,1.)*uStops;
@@ -40,12 +48,19 @@ function upQuat(up){const v=cross([0,1,0],up),q=[...v,1+up[1]],d=Math.hypot(...q
 function terrain(track){
  let m=new Mesh(),theme=track.config.theme,grass=theme==='desert'?[.52,.38,.23]:theme==='city'?[.21,.30,.29]:[.17,.33,.20],asphalt=[.22,.245,.265],wall=[.24,.27,.29],white=[.92,.94,.93],red=[.83,.10,.12];
  // miniature board, landscaped flat base and support pillars
- m.box([0,-.7,0],track.length>700?[365,1.4,230]:[180,1.4,140],grass);
- let t=track,step=t.ds,n=t.samples.length;
+ const custom=track.config.id?.startsWith('custom-'),bounds=track.samples.reduce((b,p)=>[Math.min(b[0],p.x),Math.min(b[1],p.z),Math.max(b[2],p.x),Math.max(b[3],p.z)],[Infinity,Infinity,-Infinity,-Infinity]);
+ const cx=(bounds[0]+bounds[2])/2,cz=(bounds[1]+bounds[3])/2,bw=bounds[2]-bounds[0]+42,bh=bounds[3]-bounds[1]+42;
+ m.box(custom?[cx,-.7,cz]:[0,-.7,0],custom?[bw,1.4,bh]:track.length>700?[365,1.4,230]:[180,1.4,140],grass);
+ if(track.length>1800)m.chunkSize=120;
+ let t=track,n=Math.min(t.samples.length,10000),step=t.length/n;
+ // Consulta local para apoios, inclusive com traçados extensos e várias passagens em níveis diferentes.
+ const cells=new Map(),key=(x,z)=>Math.floor(x/10)+':'+Math.floor(z/10);
+ for(let i=0;i<t.samples.length;i+=5){const p=t.samples[i],k=key(p.x,p.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p)}
+ const local=(x,z)=>{const a=[];for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)a.push(...(cells.get(key(x+i*10,z+j*10))||[]));return a};
  let point=(i,x,y=0)=>t.point(i*step,x,y);
  let strip=(i,x1,x2,y,c)=>{let lo=Math.min(x1,x2),hi=Math.max(x1,x2);m.quad(point(i,lo,y),point(i,hi,y),point(i+1,hi,y),point(i+1,lo,y),c)};
  for(let i=0;i<n;i++){
-  let p=t.samples[i],material=t.surface(p.s,0),deck=p.lift?[.13,.15,.16]:material==='grip'?[.29,.30,.32]:material==='polished'?[.17,.22,.27]:asphalt;
+  let p=t.at(i*step),material=t.surface(i*step,0),deck=p.lift?[.13,.15,.16]:material==='grip'?[.29,.30,.32]:material==='polished'?[.17,.22,.27]:asphalt;
   strip(i,-WIDTH/2,WIDTH/2,0,deck);
   let alt=(Math.floor(i*step/1.15)%2===0)?red:white;
   for(let side of [-1,1]){
@@ -77,7 +92,7 @@ function terrain(track){
    if(i%3===0)strip(i,-WIDTH/2+.4,WIDTH/2-.4,.032,[.31,.34,.35]);
    if(i%9===0){strip(i,-.15,.15,.045,[.87,.63,.12]);}
   }else if(i%11<5)strip(i,-.055,.055,.024,[.70,.73,.75]);
-  if(i%30===0){let q=point(i,0,-.45);let h=q[1];if(h>.4&&(!t.config.overpass||!t.samples.some((p,j)=>j%5===0&&p.y<h-4&&Math.hypot(p.x-q[0],p.z-q[2])<5.2))){m.box([q[0],h/2,q[2]],[.95,h,.95],[.34,.37,.39]);m.box([q[0],h-.13,q[2]],[5.8,.26,.8],[.29,.32,.35],Math.atan2(p.tx,p.tz));}}
+  if(i%30===0){let q=point(i,0,-.45);let h=q[1];if(h>.4&&(!t.config.overpass||!local(q[0],q[2]).some(p=>p.y<h-4&&Math.hypot(p.x-q[0],p.z-q[2])<5.2))){m.box([q[0],h/2,q[2]],[.95,h,.95],[.34,.37,.39]);m.box([q[0],h-.13,q[2]],[5.8,.26,.8],[.29,.32,.35],Math.atan2(p.tx,p.tz));}}
  }
  // Checkerboard timing line and start grid markings
  for(let row=0;row<2;row++)for(let col=0;col<12;col++){
@@ -93,14 +108,14 @@ function terrain(track){
  for(let i=0;i<5;i++)m.box(t.point(0,(i-2)*.64,3.94),[.35,.18,.36],[.95,.12,.12],ang);
  // Original scenery. Avoid anything inside the actual road footprint.
  let seed=123,rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
- const safe=(x,z,min)=>!t.samples.some((p,i)=>i%5===0&&Math.hypot(p.x-x,p.z-z)<min);
- for(let i=0;i<(t.length>700?380:100);i++){let x=(rand()-.5)*(t.length>700?315:132),z=(rand()-.5)*(t.length>700?185:100);if(!safe(x,z,7.8))continue;
+ const safe=(x,z,min)=>!local(x,z).some(p=>Math.hypot(p.x-x,p.z-z)<min);
+ for(let i=0;i<(t.length>700?380:100);i++){let x=(custom?cx:0)+(rand()-.5)*(custom?bw-20:t.length>700?315:132),z=(custom?cz:0)+(rand()-.5)*(custom?bh-20:t.length>700?185:100);if(!safe(x,z,7.8))continue;
   if(theme==='city'){let h=2.3+rand()*5.5,w=2+rand()*3;m.box([x,h/2,z],[w,h,w*.8],[.25+rand()*.2,.32,.36]);for(let f=1;f<h;f+=.95)m.box([x,f,z+w*.4+.015],[w*.73,.20,.04],[.70,.80,.82]);}
   else if(theme==='desert'){let h=1.2+rand()*4;m.cylinder([x,0,z],1.2+rand()*1.1,h,[.58,.33,.20],6,.65);}
   else {let h=2.5+rand()*3.5;m.cylinder([x,0,z],.18,h*.5,[.35,.23,.12],7);m.cylinder([x,h*.25,z],.95,h*.75,[.105,.29+rand()*.13,.16],8,.05);}}
  // Galeria curva com iluminação longitudinal e pórticos.
- if(t.config.tunnel){
-  const [a,b]=t.config.tunnel.map(u=>u*t.length);
+ for(const zone of t.tunnels){
+  const [a,b]=zone.map(u=>u*t.length);
   for(let s=a;s<b;s+=.75){
    const e=Math.min(b,s+.75),rib=Math.floor((s-a)/.75)%9===0;
    const face=(x,h,y,k,c)=>m.quad(t.point(s,x,h),t.point(e,x,h),t.point(e,y,k),t.point(s,y,k),c);
@@ -238,8 +253,7 @@ export function televisionView(t,race,plan,aspect=1,previousDirection=null,dt=0)
  const target=points.length?points.reduce((acc,p)=>add(acc,scaleVec(p,1/points.length)),[0,0,0]):ballCenter(t,front);
  const name=plan.kind==='replay'?'Replay · '+front.name+(rear.id!==front.id?' / '+rear.name:''):battle?'Disputa P'+plan.positions[0]+'–P'+plan.positions[1]+' · '+front.name+' / '+rear.name:
   (plan.kind==='qual'?'Classificação':plan.kind==='test'?'Teste de volta':plan.kind==='finish'?'Chegada':'TV · P'+plan.positions[0])+' · '+front.name;
- const tunnel=t.config.tunnel;
- if(tunnel&&balls.some(b=>{const u=t.at(b.s).t;return u>tunnel[0]-7/t.length&&u<tunnel[1]+7/t.length})){
+ if(balls.some(b=>t.tunnelAt(b.s,7))){
   const view=tunnelView(t,balls,points,target,aspect);
   return {...view,target,zone:'tunnel',name:'Túnel · '+name};
  }
@@ -270,7 +284,9 @@ export class Renderer{
  this.post=this.buffer(post);const beam=new Mesh();beam.box([0,0,0],[1,1,1],[1,1,1]);this.beam=this.buffer(beam);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;this.director=new BroadcastDirector();this.tvDirection=null;
  }
  buffer(m){let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
- setTrack(t){this.track=t;if(this.static)this.gl.deleteBuffer(this.static.b);this.static=this.buffer(terrain(t));this.eye=null;this.target=null;this.director.reset();this.tvDirection=null}
+ setTrack(t){this.track=t;for(const b of this.static||[])this.gl.deleteBuffer(b.b);
+  const mesh=terrain(t);this.static=[this.buffer(mesh),...[...mesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z}))];
+  this.eye=null;this.target=null;this.director.reset();this.tvDirection=null}
  draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0,quat=[0,0,0,1]){let gl=this.gl,u=this.u;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);
  Object.values(this.a).forEach((loc,i)=>{gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12)});
  gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
@@ -296,15 +312,14 @@ export class Renderer{
    if(manual<0)target=t.center(b.s,b.x);
    if(mode!=='broadcast')name='Câmera '+String(idx+1).padStart(2,'0')+(mode==='broadcast'?' · TV automática':' · Fixa');
   }
-  const tunnel=t.config.tunnel,progress=t.at(b.s).t;
-  const inside=tunnel&&progress>tunnel[0]-10/t.length&&progress<tunnel[1]+10/t.length;
+  const inside=t.tunnelAt(b.s,10);
   if(inside&&!(mode==='fixed'&&manual>=0)){
    const onboard=mode==='onboard';
    eye=t.point(b.s+(onboard?.4:-4),b.x*.62,onboard?1.7:2.65);
    target=onboard?t.point(b.s+7,b.x*.5,1):t.center(b.s,b.x);
    name='Túnel · '+b.id;
   }
-  if(mode==='fixed'&&manual>=0&&tunnel&&t.config.cameras[manual]>=tunnel[0]&&t.config.cameras[manual]<=tunnel[1]){
+  if(mode==='fixed'&&manual>=0&&t.tunnelAt(t.config.cameras[manual]*t.length)){
    const s=t.config.cameras[manual]*t.length;
    eye=t.point(s,-3,3.4);target=t.point(s+6,0,.6);
   }
@@ -333,10 +348,10 @@ export class Renderer{
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}if(this.labels.width!==w||this.labels.height!==h){this.labels.width=w;this.labels.height=h}let ctx=this.labels.getContext('2d');ctx.clearRect(0,0,w,h);
   gl.viewport(0,0,w,h);let sky=this.track.config.theme==='desert'?[.53,.65,.72]:[.38,.52,.60];gl.clearColor(...sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   let fov=this.camera(race,mode,selected,manual,dt,w/h),vp=mul(perspective(fov/180*PI,w/h,.2,650),look(this.eye,this.target));
-  gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);this.draw(this.static);
+  gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);for(const m of this.static)if(m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<530)this.draw(m);
   // Belt slats move uphill independently of camera and paused time.
-  const t=this.track;let belts=[[t.config.liftStart,.94],...(t.config.midLift?[t.config.midLift]:[])];
-  for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*10.5)%2.5;s<end;s+=2.5){let p=t.at(s);this.draw(this.disc,t.point(s,0,.065),[.16,1,3.0],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
+  const t=this.track;let belts=t.belts;
+  for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*10.5)%2.5;s<end;s+=2.5){let p=t.at(s);if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>400)continue;this.draw(this.disc,t.point(s,0,.065),[.16,1,3.0],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
   for(const o of t.obstacles){
    const posts=obstaclePosts(o,race.time);
    const tint=o.type==='moving'?[1,.31,.93]:o.type==='rotor'?[.98,.45,.08]:o.type==='gate'?[.16,.68,1]:[1,.72,.12];

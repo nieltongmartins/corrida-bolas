@@ -1,6 +1,6 @@
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.0.0**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.0.1**.
 
 ## Executar
 
@@ -117,3 +117,11 @@ Os setores são cronometrados pelos sensores mais próximos de cada terço. A ba
 Abra Editor de circuitos. Comece com um modelo, arraste pontos ou acrescente pontos tocando na planta (6 a 32). Defina o desnível, o ambiente e os obstáculos. Validar verifica o comprimento, a largura das curvas, a capacidade de colocar as peças e a separação vertical de trechos próximos. Salvar e pilotar adiciona um circuito local (até 16). Exportar circuito cria um JSON que pode ser importado em outro navegador. Traçados cruzados só passam na validação quando há altura livre. A elevação global segue o perfil gravitacional do jogo; o editor não permite desenhar elevações independentes ponto a ponto.
 
 Os testes incluem a física clássica e avançada, os sete circuitos com 22 esferas e 25 obstáculos sem abandonos, enquadramento, replays imutáveis, validação de traçado, pontuação, desempate, recordes e integração da temporada no navegador.
+
+## V1.0.1 — Estúdio de circuitos
+
+O editor usa coordenadas em metros, com zoom (+/−, roda do mouse ou pinça), deslocamento da planta, enquadramento automático e multiplicador de dimensões. Adicione, arraste, insira ou remova pontos de controle; o fechamento e as curvas são gerados pelo motor. Limites de segurança: 3–384 pontos, comprimento de 120 m a 12 km, até 160 elementos manuais e 25 peças sorteadas adicionais. A largura padrão da pista permanece 7,2 m; os limites visam evitar sobrecarga em dispositivos móveis.
+
+No painel de elementos, escolha um tipo, defina a posição percentual na volta (ou toque no eixo da planta) e, para um trecho, marque também seu fim. É possível selecionar, alterar, remover ou desfazer elementos. Túneis iluminados, esteiras (com elevação adicional opcional), áreas de escape e pisos com aderências distintas atuam na malha e/ou na física; pinos, portões, peças giratórias, defletores, saltos e bifurcações são peças fixadas pelo autor. A esteira final continua automática e seu início é ajustável. A seleção de lado determina a passagem/posição das peças compatíveis. A porcentagem da volta permanece relativa quando o traçado é redimensionado ou redesenhado.
+
+A validação reserva espaço para a largada e para cada obstáculo, verifica curvatura, inclinação e cruzamentos em desnível; rejeita sobreposições incompatíveis. O sorteio muda somente peças aleatórias, preservando os elementos manuais. Exportação/importação JSON v2 inclui coordenadas, elementos e quantidade aleatória; arquivos anteriores podem ser importados. Salvar cria uma cópia local para proteger o circuito usado em históricos e campeonatos. O projeto pode ser copiado a partir dos sete modelos originais ou desenhado em branco. O armazenamento continua local ao navegador. Circuitos extensos são renderizados por regiões próximas da câmera.

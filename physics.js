@@ -30,7 +30,7 @@ function level(t,c){
 }
 export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  // Arcos tangentes cabem entre as duas retas vizinhas, sem inverter a borda interna.
- const scale=config.points.length<=12?1.22:1.09;
+ const scale=config.coordinateScale===1?1:config.points.length<=12?1.22:1.09;
  const pts=config.points.map(([x,z])=>[x*scale,z*scale]),count=pts.length,raw=[];
  let length=0;
  const legs=pts.map(([x,z],i)=>{
@@ -56,10 +56,28 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
   }
  });
  push(raw[0].x,raw[0].z);
- const n=Math.ceil(length/.32), ds=length/n, samples=[];let j=0;
+ if(!Number.isFinite(length)||length<1||length>12000)throw Error('Comprimento fora do limite de segurança (12 km).');
+ const features=config.features||[],zones=type=>features.filter(f=>f.type===type).map(f=>[f.start,f.end]);
+ const tunnels=config.features?zones('tunnel'):config.tunnel?[config.tunnel]:[];
+ const belts=[[config.liftStart,.94],...(config.features?zones('lift'):config.midLift?[config.midLift]:[])];
+ const escapes=config.features?zones('escape'):config.escape;
+ const inZone=(ranges,u,pad=0)=>ranges.find(([a,b])=>u>=a-pad&&u<b+pad);
+ const tunnelAt=(s,pad=0)=>inZone(tunnels,mod(s,length)/length,pad/length);
+ const n=Math.min(30000,Math.ceil(length/.32)), ds=length/n, samples=[];let j=0;
+ const extraLift=config.features?features.filter(f=>f.type==='lift'&&f.rise>0):[];
+ const elevation=t=>{
+  let h=level(t,config);
+  for(const f of extraLift){
+   // Elevação contínua: subida na esteira e retorno suave ao perfil básico antes da próxima subida principal.
+   const end=Math.min(config.liftStart,f.end+Math.max(.06,(f.end-f.start)*2));
+   if(t>=f.start&&t<f.end)h+=f.rise*smooth((t-f.start)/(f.end-f.start));
+   else if(t>=f.end&&t<end)h+=f.rise*(1-smooth((t-f.end)/(end-f.end)));
+  }
+  return h;
+ };
  for(let i=0;i<n;i++){
   let s=i*ds;while(raw[j+1].s<s)j++;let a=raw[j],b=raw[j+1],f=(s-a.s)/(b.s-a.s||1);
-  let t=s/length;samples.push({x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f,y:level(t,config),s,t});
+  let t=s/length;samples.push({x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f,y:elevation(t),s,t});
  }
  for(let i=0;i<n;i++){
   let a=samples[mod(i-2,n)],b=samples[mod(i+2,n)],p=samples[i],d=Math.hypot(b.x-a.x,b.z-a.z);
@@ -68,8 +86,8 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  for(let i=0;i<n;i++){
   let a=samples[mod(i-3,n)],b=samples[mod(i+3,n)],p=samples[i];
   p.curve=((b.tx-a.tx)*p.nx+(b.tz-a.tz)*p.nz)/(6*ds);
-  p.bank=advanced?clamp(p.curve*2.35,-.28,.28):clamp(p.curve*1.55,-.19,.19);p.lift=(p.t>=config.liftStart&&p.t<.94)||(config.midLift&&p.t>=config.midLift[0]&&p.t<config.midLift[1]);
-  p.escape=config.escape.some(([a,b])=>p.t>=a&&p.t<b);
+  p.bank=advanced?clamp(p.curve*2.35,-.28,.28):clamp(p.curve*1.55,-.19,.19);p.lift=!!inZone(belts,p.t);
+  p.escape=!!inZone(escapes,p.t);
  }
  // Limitar a extensão da brita pelo raio local, suavizando os dois ombros.
  for(let i=0;i<n;i++){
@@ -89,8 +107,8 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  // Uma abertura de escape possui ombros afunilados. A mesma borda é usada no render e na física.
  function boundary(s){
   const u=mod(s,length)/length;
-  if((u>=config.liftStart&&u<.94)||(config.midLift&&u>=config.midLift[0]&&u<config.midLift[1]))return {escape:false,width:WIDTH/2,open:0};
-  let zone=config.escape.find(([a,b])=>u>=a&&u<b);
+  if(inZone(belts,u)||inZone(tunnels,u))return {escape:false,width:WIDTH/2,open:0};
+  let zone=inZone(escapes,u);
   if(!zone)return {escape:false,width:WIDTH/2,open:0};
   const dist=Math.min((u-zone[0])*length,(zone[1]-u)*length);
   const idx=u*n,i=Math.floor(idx),f=idx-i;
@@ -102,24 +120,36 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  function center(s,x=0,h=0){let p=at(s),up=frame(s,x,p).up;return [p.x+p.nx*x+up[0]*RADIUS,p.y-p.bank*x+ramp(s,x)+up[1]*RADIUS+h,p.z+p.nz*x+up[2]*RADIUS]}
  // Ilhas com duas passagens e defletores laterais. Um mesmo sorteio vale para todas as voltas.
  const obstacles=[],random=rng(layoutSeed);
- const total=quantity==null?(layoutSeed?Math.round(length/120):0):clamp(Math.round(quantity)||0,0,25);
+ const total=quantity==null?(layoutSeed?Math.min(25,Math.round(length/120)):0):clamp(Math.round(quantity)||0,0,25);
  // Espaçar as peças pelo comprimento real e reservar as passagens livres.
  const slots=[];
  for(let i=0;i<n;i++){
   const p=samples[i],s=p.s;
   if(s<14||s>length-24||p.lift||p.escape||Math.abs(p.curve)>.137||
-   (config.tunnel&&p.t>=config.tunnel[0]&&p.t<=config.tunnel[1]))continue;
+   inZone(tunnels,p.t))continue;
   slots.push(i);
  }
  const free=new Set(slots);
- const candidates=slots.map(i=>{
+ const candidates=slots.filter(i=>n<10000||i%Math.ceil(n/10000)===0).map(i=>{
   let reach=0;
   
   while(reach<20&&free.has(i+reach)&&free.has(i-reach))reach++;
   return {s:i*ds,space:(reach-1)*ds,key:random(),bend:samples[(i+Math.round(6/ds))%n].curve};
  }).filter(c=>c.space>=1.55);
  // As ilhas precisam de mais espaço. Em alta densidade, reservar também posições para pinos.
- const planned=[],fits=(s,span)=>planned.every(o=>Math.abs(o.s-s)>=span+o.span+1.45);
+ const spans={fork:5.1,deflector:3.9,jump:4.5,rotor:2.15,gate:1.45,pin:1.15,moving:1.15};
+ const fixed=features.filter(f=>Object.hasOwn(spans,f.type)).map((f,i)=>{
+  const s=f.start*length,span=spans[f.type],fast=f.side===-1?-1:1;
+  for(let d=-span-.35;d<=span+.35;d+=.30){
+   let pos=s+d,p=at(pos);
+   if(pos<14||pos>length-24||p.lift||p.escape||tunnelAt(pos)||Math.abs(p.curve)>.137)
+    throw Error('Obstáculo '+(i+1)+' fora de um trecho seguro: afaste da largada, curvas fechadas, túneis, esteiras e áreas de escape.');
+  }
+  return {type:f.type,s,span,fast,x:f.type==='pin'?fast*1.55:f.type==='deflector'?fast*WIDTH/2:f.type==='fork'?fast*.28:0,
+   radius:f.type==='fork'?.54:f.type==='deflector'?1.65:f.type==='rotor'?.33:.36,phase:(i*2.399)%6.283,rate:1.65,manual:true};
+ });
+ for(let i=0;i<fixed.length;i++)for(let j=0;j<i;j++)if(Math.abs(fixed[i].s-fixed[j].s)<fixed[i].span+fixed[j].span+1.45)throw Error('Obstáculos manuais muito próximos.');
+ const planned=[],fits=(s,span)=>fixed.every(o=>Math.abs(o.s-s)>=span+o.span+1.45)&&planned.every(o=>Math.abs(o.s-s)>=span+o.span+1.45);
  function place(type,span){
   let best,score=-Infinity;
   for(const c of candidates){
@@ -148,6 +178,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
    planned.pop();
   }
  }
+ obstacles.push(...fixed);
  for(const {s,span,type,bend} of planned){
   const sign=random()<.5?-1:1,fast=random()<.5?-1:1;
   const x=type==='deflector'?sign*WIDTH/2:type==='fork'?(advanced?fast*.28:0):['moving','jump','rotor','gate'].includes(type)?0:
@@ -172,15 +203,17 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
   const h=advanced?(x*o.fast>0?.33:.48):.19;
   return Math.abs(d)<1?h*Math.cos(d*Math.PI/2)**2*clamp((3.45-Math.abs(x))*2,0,1):0;
  }
+ const zonesGrip=zones('grip'),zonesPolished=zones('polished');
  function surface(s,x){
   if(!advanced)return 'asphalt';
   if(Math.abs(x)>WIDTH/2-RADIUS&&boundary(s).escape)return 'gravel';
   const u=mod(s,length)/length;
+  if(config.features){if(inZone(zonesGrip,u))return 'grip';if(inZone(zonesPolished,u))return 'polished';return 'asphalt'}
   if(u>.32&&u<.38)return 'grip';
   if(u>.66&&u<.71)return 'polished';
   return 'asphalt';
  }
- return {layoutSeed,advanced,obstacles,obstacleAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
+ return {layoutSeed,advanced,obstacles,randomCount:total,tunnels,tunnelAt,belts,obstacleAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
