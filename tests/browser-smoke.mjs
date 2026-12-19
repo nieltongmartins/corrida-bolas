@@ -46,7 +46,8 @@ try{
  await page.locator('#picks button').nth(1).click();
  assert.equal(await page.locator('#selectedDriver').inputValue(),'2');
  await page.locator('[data-mode=fixed]').click();
- assert.equal(await page.locator('#fixedCam option').count(),25);
+ assert.equal(await page.locator('#fixedCam option').count(),50); // 24 câmeras de setor, 25 de obstáculos e modo automático
+ assert.equal(await page.locator('#fixedCam option').filter({hasText:'Obstáculo'}).count(),25);
  await page.locator('#fixedCam').selectOption('5');
  await page.locator('#fixedCam').selectOption('-1');
  await page.locator('#byRank').uncheck();
@@ -135,6 +136,15 @@ try{
  await eventPage.locator('#elementType').selectOption('gate');await eventPage.locator('#elementStart').fill('38');await eventPage.locator('#addElement').click();await eventPage.locator('#undoPoint').click();
  assert.equal(await eventPage.locator('#elementList button').count(),7);
  await eventPage.locator('#elementList button').last().click();await eventPage.locator('#elementSide').selectOption('1');await eventPage.locator('#updateElement').click();
+ // Invalid obstacles remain editable, reveal a reason and can be repaired automatically.
+ await eventPage.locator('#elementType').selectOption('pin');await eventPage.locator('#elementStart').fill('43');await eventPage.locator('#addElement').click();
+ assert.match(await eventPage.locator('#elementList .invalid-element').last().textContent(),/túnel/i);
+ await eventPage.locator('#suggestElement').click();assert.equal(await eventPage.locator('#elementList .invalid-element').count(),0);
+ await eventPage.locator('#removeElement').click();assert.equal(await eventPage.locator('#elementList button').count(),7);
+ await eventPage.locator('#autoCount').fill('2');await eventPage.locator('#autoPieces').click();assert.equal(await eventPage.locator('#elementList button').count(),9);
+ await eventPage.locator('#undoPoint').click();assert.equal(await eventPage.locator('#elementList button').count(),7);
+ await eventPage.locator('#togglePreview').click();await eventPage.waitForFunction(()=>document.querySelector('#previewNote').textContent.includes('Arraste o seletor'));
+ await eventPage.locator('#previewPanel').screenshot({path:'screenshots/studio-preview.png'});await eventPage.locator('#togglePreview').click();
  await eventPage.locator('#validateTrack').click();assert.match(await eventPage.locator('#editorNote').textContent(),/Traçado válido/);
  await eventPage.locator('#trackEditor').evaluate(el=>el.scrollTop=0);await eventPage.locator('#trackEditor').screenshot({path:'screenshots/editor-mobile.png'});
  await eventPage.locator('#elementList').scrollIntoViewIfNeeded();await eventPage.locator('.editor-panel').screenshot({path:'screenshots/editor-elements-mobile.png'});
@@ -154,7 +164,7 @@ try{
  await eventPage.locator('#championship').screenshot({path:'screenshots/championship-mobile.png'});
  await eventPage.locator('#nextRound').click();await eventPage.locator('#speed').selectOption('8');
  await eventPage.locator('#results').waitFor({state:'visible',timeout:180000});
- assert.match(await eventPage.locator('#resultTitle').textContent(),/Bandeirada/);
+ assert.match(await eventPage.locator('#resultTitle').textContent(),/Bandeirada/);assert.equal(await eventPage.locator('#resultLapDriver option').count(),2);assert.equal(await eventPage.locator('#resultLapTimes b').count(),1);
  await eventPage.locator('#resultAction').click();await eventPage.locator('#champOverview').waitFor({state:'visible'});
  assert.match(await eventPage.locator('#champSummary').textContent(),/1 \/ 1/);
  assert.equal(await eventPage.locator('#seasonDrivers tr').count(),2);assert.equal(await eventPage.locator('#seasonTeams tr').count(),1);
@@ -170,7 +180,7 @@ try{
  await updatePage.goto(origin);await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===22);
  await updatePage.locator('#driverCount').selectOption('5');
  await updatePage.locator('#settingsBtn').click();
- const fake={version:'1.0.2',revision:'1.0.2-test-new-release'};
+ const fake={version:'1.0.3',revision:'1.0.3-test-new-release'};
  await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
  await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});

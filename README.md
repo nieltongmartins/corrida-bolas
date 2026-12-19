@@ -1,6 +1,13 @@
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.0.1**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.0.2**.
+
+## Novidades da V1.0.2
+
+- Estúdio assistido: elementos inválidos permanecem no mapa e na lista em vermelho, com a causa. **Posição segura** procura uma alternativa próxima; **Corrigir todos** tenta recuperar todas as peças; **Distribuir obstáculos** cria até 25 peças variadas respeitando as zonas protegidas. Arraste os marcadores ou use **Mover no mapa** e desfaça alterações quando necessário.
+- Selecione um ponto do traçado para editar coordenadas, altura, largura e raio de curva; **Suavizar curva** aproxima suavemente o ponto dos vizinhos. A prévia 3D usa o motor do jogo, com navegação por trecho e giro de câmera; peças inválidas são omitidas até a correção. Arquibancadas, boxes decorativos e câmeras configuráveis também podem ser adicionados.
+- Obstáculos manuais e aleatórios têm intensidade variável, inclusive rampas e bifurcações. A câmera fixa automática conserva o ponto de tomada durante a passagem; cinema alterna planos móveis e estáticos; a TV seleciona disputas, incidentes e chegada.
+- Saídas de pista ficam visíveis durante a queda, com motivo e replay individual. Os clipes são gravações de estados 3D mantidas na memória da sessão, não arquivos de vídeo. A classificação e o resultado usam diferença ao primeiro colocado, com tempos individuais de cada volta; a chegada destaca vencedor e próximos classificados no rodapé.
 
 ## Executar
 
