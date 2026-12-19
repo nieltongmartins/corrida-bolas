@@ -81,3 +81,9 @@
 }
 @media(max-width:365px){#tvBody{grid-template-columns:repeat(2,minmax(0,1fr))}.transmission-footer{min-height:142px;grid-template-columns:minmax(0,1fr) 75px}}
 @media(max-height:500px) and (orientation:landscape){.tv-clean .stage{height:71dvh;max-height:none;min-height:220px}.transmission-footer{min-height:83px}.tv-information{min-height:70px}.transmission-footer .mini-map canvas{height:52px}}
+.picks{display:flex;gap:5px;overflow-x:auto;padding:7px 0;max-width:100%;min-width:0}
+.picks button{flex:none;display:grid;justify-items:center;gap:3px;background:#0e1928;padding:4px 7px;color:#b5c5d9}
+.picks button[aria-pressed=true]{border-color:var(--accent);background:#16403d;color:white}
+.picks .driver-ball{width:26px;height:26px;display:grid;place-items:center;font-size:12px;color:white;font-weight:900;text-shadow:0 1px 3px #000,0 0 3px #000}
+.picks small{font-size:10px;font-weight:700}
+.broadcast,.camera-deck{min-width:0}
