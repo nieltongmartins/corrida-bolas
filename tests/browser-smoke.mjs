@@ -46,7 +46,8 @@ try{
  await page.locator('#picks button').nth(1).click();
  assert.equal(await page.locator('#selectedDriver').inputValue(),'2');
  await page.locator('[data-mode=fixed]').click();
- assert.equal(await page.locator('#fixedCam option').count(),25);
+ assert.equal(await page.locator('#fixedCam option').count(),50); // 24 câmeras de setor, 25 de obstáculos e modo automático
+ assert.equal(await page.locator('#fixedCam option').filter({hasText:'Obstáculo'}).count(),25);
  await page.locator('#fixedCam').selectOption('5');
  await page.locator('#fixedCam').selectOption('-1');
  await page.locator('#byRank').uncheck();
