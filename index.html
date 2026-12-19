@@ -5,16 +5,16 @@
 <title>Arena Marble Racing · Corrida de Esferas</title>
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
-<meta name="app-version" content="1.0.0">
-<meta name="app-revision" content="1.0.0-b6e2ba767b03">
-<link rel="stylesheet" href="style.css?v=1.0.0-b6e2ba767b03">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.0-b6e2ba767b03","./physics.js":"./physics.js?v=1.0.0-b6e2ba767b03","./renderer.js":"./renderer.js?v=1.0.0-b6e2ba767b03","./broadcast.js":"./broadcast.js?v=1.0.0-b6e2ba767b03","./playback.js":"./playback.js?v=1.0.0-b6e2ba767b03","./updates.js":"./updates.js?v=1.0.0-b6e2ba767b03","./replay.js":"./replay.js?v=1.0.0-b6e2ba767b03","./championship.js":"./championship.js?v=1.0.0-b6e2ba767b03","./circuits.js":"./circuits.js?v=1.0.0-b6e2ba767b03"}}</script>
+<meta name="app-version" content="1.0.1">
+<meta name="app-revision" content="1.0.1-aaed5405e276">
+<link rel="stylesheet" href="style.css?v=1.0.1-aaed5405e276">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.1-aaed5405e276","./physics.js":"./physics.js?v=1.0.1-aaed5405e276","./renderer.js":"./renderer.js?v=1.0.1-aaed5405e276","./broadcast.js":"./broadcast.js?v=1.0.1-aaed5405e276","./playback.js":"./playback.js?v=1.0.1-aaed5405e276","./updates.js":"./updates.js?v=1.0.1-aaed5405e276","./replay.js":"./replay.js?v=1.0.1-aaed5405e276","./championship.js":"./championship.js?v=1.0.1-aaed5405e276","./circuits.js":"./circuits.js?v=1.0.1-aaed5405e276"}}</script>
 <!-- release:end -->
 </head>
 <body>
 <header class="topbar">
  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ARENA <b>MARBLE</b><small>RACING SIMULATOR</small></span></a>
- <div class="header-right"><span class="build">V1.0.0</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
+ <div class="header-right"><span class="build">V1.0.1</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
 </header>
 <main id="main">
  <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 id="trackName">Serra do Vento</h1><p id="trackMeta"></p><p id="courseInfo"></p><p id="routeKey"><span>» Acelera</span> · <span>═ Reduz</span> · <span>↔ Pino móvel</span></p></div><label class="track-picker">Circuito<select id="trackSelect" aria-label="Selecionar circuito"></select></label></div>
@@ -56,7 +56,7 @@
    <div class="timing-footer"><span id="gridStatus">Grid inicial por numeração</span><span id="entryCount">22 inscrições</span></div>
   </aside>
  </div>
- <section class="controls"><div class="control-group"><label class="count">Obstáculos (0–25) <input id="obstacles" type="number" min="0" max="25" step="1" value="8"></label><button id="shuffle" class="button secondary">Sortear obstáculos</button><button id="solo" class="button secondary">Teste de volta</button><button id="startQual" class="button secondary">Classificar + corrida</button><button id="startRace" class="button primary">▶ Iniciar corrida</button><button id="pauseBtn" class="button secondary" disabled>Ⅱ Pausar</button><button id="resetBtn" class="button secondary">↻ Reiniciar</button></div><div class="control-group options"><label>Esferas <select id="driverCount" aria-label="Quantidade de esferas"></select></label><label>Voltas <input id="laps" type="number" min="1" max="30" value="5"></label><label>Velocidade <select id="speed"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label></div></section>
+ <section class="controls"><div class="control-group"><label class="count">Obstáculos aleatórios (0–25) <input id="obstacles" type="number" min="0" max="25" step="1" value="8"></label><button id="shuffle" class="button secondary">Sortear obstáculos</button><button id="solo" class="button secondary">Teste de volta</button><button id="startQual" class="button secondary">Classificar + corrida</button><button id="startRace" class="button primary">▶ Iniciar corrida</button><button id="pauseBtn" class="button secondary" disabled>Ⅱ Pausar</button><button id="resetBtn" class="button secondary">↻ Reiniciar</button></div><div class="control-group options"><label>Esferas <select id="driverCount" aria-label="Quantidade de esferas"></select></label><label>Voltas <input id="laps" type="number" min="1" max="30" value="5"></label><label>Velocidade <select id="speed"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label></div></section>
  <div class="event-tools"><button id="champBtn" class="button secondary">🏆 Campeonatos</button><button id="historyBtn" class="button secondary">Histórico e recordes</button><button id="editorBtn" class="button secondary">Editor de circuitos</button><span id="seasonStatus" class="muted"></span></div>
  <section class="bottom-grid" id="bottomGrid">
   <div class="panel"><div class="panel-title"><div><small>TELEMETRIA</small><h2 id="telemetryName">Esfera 01</h2></div><span id="driverStatus" class="subtle">GRID</span></div><div class="telemetry"><div><small>Última volta</small><strong id="lastLap">—</strong></div><div><small>Melhor volta</small><strong id="driverBest">—</strong></div><div><small>Massa</small><strong id="driverMass">5.0 g</strong></div><div><small>Setor</small><strong id="driverSector">S1</strong></div><div><small>Aderência</small><strong id="driverGrip">50%</strong></div><div><small>Distância</small><strong id="driverDistance">0 m</strong></div><div><small>Saltos / pousos</small><strong id="driverJumps">0 / 0</strong></div><div><small>Superfície</small><strong id="driverSurface">—</strong></div><div><small>Parciais S1 / S2 / S3</small><strong id="driverSplits">—</strong></div></div></div>
@@ -88,14 +88,37 @@
  <div id="historyStats" class="season-summary"></div><h3>Recordes por traçado e configuração</h3><div class="setting-line"><select id="recordFilter" aria-label="Filtrar circuito"></select></div><div class="results-scroll"><table><thead><tr><th>PISTA</th><th>ESFERA</th><th>VOLTA</th><th>LAYOUT</th></tr></thead><tbody id="recordRows"></tbody></table></div>
  <h3>Últimas sessões</h3><div class="results-scroll"><table><thead><tr><th>PISTA / EVENTO</th><th>VENCEDOR</th><th>MELHOR VOLTA</th><th>RESULTADO</th></tr></thead><tbody id="historyRows"></tbody></table></div><h3>Temporadas anteriores</h3><div id="seasonArchive"></div><div class="dialog-actions"><button id="backupArchive" class="button secondary">Exportar resultados JSON</button></div></dialog>
  <dialog id="trackEditor" class="wide-dialog"><div class="dialog-title"><div><small>PROJETAR TRAÇADO</small><h2>Editor de circuitos</h2></div><button id="closeEditor" class="button icon-button" aria-label="Fechar">✕</button></div>
- <div class="setting-line"><label>Usar modelo <select id="editorPreset"></select></label><button id="loadTemplate" type="button">Carregar modelo</button></div>
- <div class="setting-line"><label>Nome <input id="editorName" value="Meu circuito" maxlength="36"></label><label>Desnível (m) <input id="editorHeight" type="number" min="16" max="58" value="30"></label><label>Ambiente <select id="editorTheme"><option value="mountain">Montanha</option><option value="city">Urbano</option><option value="desert">Deserto</option></select></label><label>Obstáculos <input id="editorObstacles" type="number" min="0" max="25" value="12"></label></div>
- <p class="muted">Toque na planta para acrescentar pontos. Arraste um ponto existente para ajustar a curva. O circuito se fecha automaticamente. A linha verde mostra a largada.</p>
- <canvas id="editorCanvas" width="640" height="420" aria-label="Planta do circuito personalizada"></canvas>
- <div class="setting-line"><button id="undoPoint" type="button">Desfazer ponto</button><button id="clearPoints" type="button">Limpar</button><button id="validateTrack" type="button">Validar traçado</button></div><p id="editorNote" role="status" class="settings-note"></p>
+ <div class="editor-setup">
+  <label>Modelo <select id="editorPreset"></select></label><button id="loadTemplate" type="button">Carregar modelo</button>
+  <label>Nome <input id="editorName" value="Meu circuito" maxlength="36"></label><label>Ambiente <select id="editorTheme"><option value="mountain">Montanha</option><option value="city">Urbano</option><option value="desert">Deserto</option></select></label>
+  <label>Desnível (m) <input id="editorHeight" type="number" min="16" max="120" value="30"></label>
+  <label>Esteira final a partir de (%) <input id="editorLiftStart" type="number" min="65" max="89" step=".1" value="83"></label>
+  <label>Obstáculos aleatórios <input id="editorObstacles" type="number" min="0" max="25" value="12"></label>
+  <label>Redimensionar <div class="editor-inline"><input id="editorScale" type="number" min="0.1" max="20" step=".1" value="1" aria-label="Multiplicador de tamanho"><button id="scaleTrack" type="button">× Aplicar</button></div></label>
+ </div>
+ <div class="editor-workspace">
+  <div class="editor-main">
+   <div class="editor-tools" role="group" aria-label="Ferramentas da planta">
+    <button type="button" data-editor-tool="draw" class="active">＋ Pontos</button><button type="button" data-editor-tool="insert">↔ Inserir</button><button type="button" data-editor-tool="delete">− Remover</button><button type="button" data-editor-tool="pan">✥ Mover</button><button type="button" data-editor-tool="elements">◆ Elementos</button>
+    <div class="editor-zoom"><button id="zoomOut" type="button" title="Afastar" aria-label="Afastar">−</button><button id="zoomIn" type="button" title="Aproximar" aria-label="Aproximar">+</button><button id="fitTrack" type="button">Enquadrar</button></div>
+   </div>
+   <canvas id="editorCanvas" width="900" height="560" aria-label="Planta do circuito personalizada"></canvas>
+   <div id="editorStats" class="editor-stats"></div><p id="editorHelp" class="muted"></p>
+   <div class="setting-line editor-actions"><button id="undoPoint" type="button">↶ Desfazer</button><button id="clearPoints" type="button">Limpar planta</button><button id="validateTrack" type="button">Validar traçado</button></div>
+  </div>
+  <aside class="editor-panel">
+   <h3>Elementos da pista</h3>
+   <label>Tipo <select id="elementType"></select></label>
+   <div class="editor-fields"><label>Posição inicial (%) <input id="elementStart" type="number" min=".01" max="99.99" step=".01" value="20"></label><label id="elementEndLabel">Fim (%) <input id="elementEnd" type="number" min=".01" max="99.99" step=".01" value="30"></label><label id="elementSideLabel">Lado <select id="elementSide"><option value="-1">Esquerda</option><option value="1">Direita</option></select></label><label id="elementRiseLabel">Elevação adicional (m) <input id="elementRise" type="number" min="0" max="30" step="1" value="8"></label></div>
+   <div class="editor-inline"><button id="addElement" type="button" class="button primary">Adicionar</button><button id="pickElement" type="button">Marcar na planta</button></div><div class="editor-inline"><button id="updateElement" type="button" disabled>Atualizar selecionado</button><button id="removeElement" type="button" disabled>Remover</button></div>
+   <div id="elementList" class="editor-elements" role="list" aria-label="Elementos cadastrados"></div>
+   <p class="muted editor-tip">As peças manuais permanecem no lugar a cada sorteio. A esteira final de retorno é automática.</p>
+  </aside>
+ </div>
+ <p id="editorNote" role="status" class="settings-note"></p>
  <div class="dialog-actions"><button id="exportTrack" type="button">Exportar circuito</button><label class="button secondary file-label">Importar circuito<input id="importTrack" type="file" accept=".json,application/json"></label><button id="saveTrack" class="button primary" type="button">Salvar e pilotar</button></div>
  </dialog>
  <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=1.0.0-b6e2ba767b03"></script>
+<script type="module" src="app.js?v=1.0.1-aaed5405e276"></script>
 </body>
 </html>

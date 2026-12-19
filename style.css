@@ -152,3 +152,29 @@
 #historyRows td,#recordRows td,#seasonDrivers td,#seasonTeams td{font-size:12px}
 @media(max-width:760px){.champ-grid{grid-template-columns:1fr}.season-summary{gap:4px}.season-summary>div{padding:7px}.season-summary strong{font-size:13px}.season-summary small{font-size:9px}.wide-dialog h3{font-size:13px}.team-fields{gap:5px}.team-fields label{font-size:10px}.event-tools .button{padding:6px 8px;font-size:11px}.replay-badge{font-size:8px}.replay-badge button{font-size:10px}.replay-detail{font-size:11px}#sectorFlag{font-size:8px}}
 .finish-photo{display:block;width:min(100%,480px);max-height:180px;object-fit:contain;margin:8px auto;border-radius:7px;border:1px solid #324b5c}
+
+/* Estúdio de circuitos: espaço de trabalho dimensionável e painel de elementos. */
+#trackEditor{width:min(1260px,calc(100vw - 16px));max-width:1260px}
+.editor-setup{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:8px;margin:12px 0}
+.editor-setup label,.editor-panel label{display:grid;gap:4px;font-size:11px;color:#adc1d3;min-width:0}
+.editor-setup input,.editor-setup select,.editor-panel input,.editor-panel select{min-width:0;width:100%;max-width:none}
+.editor-inline{display:flex;gap:5px;align-items:center}.editor-inline>*{min-width:0;flex:1}
+.editor-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,290px);gap:12px}
+.editor-main,.editor-panel{min-width:0}
+.editor-tools{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.editor-tools button,.editor-panel button{padding:7px 8px;font-size:12px}
+.editor-tools button.active{background:#143e3c;border-color:#35dfb2;color:#a7f9e5}
+.editor-zoom{display:flex;gap:4px;margin-left:auto}
+#editorCanvas{width:100%;aspect-ratio:900/560;max-height:61dvh;background:#0b1724;cursor:crosshair;object-fit:contain}
+.editor-stats{display:flex;gap:7px;flex-wrap:wrap;font-size:11px;color:#aac5d5;padding:6px 0}
+#editorHelp{font-size:12px;margin:2px 0 8px;min-height:30px}
+.editor-panel{background:#111e2c;border:1px solid #2d4053;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.editor-panel h3{margin:0 0 3px;font-size:14px}
+.editor-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.editor-elements{display:flex;flex-direction:column;gap:4px;max-height:240px;min-height:42px;overflow:auto}
+.editor-elements button{width:100%;text-align:left;display:flex;gap:6px;align-items:center;justify-content:space-between;background:#162536;border:1px solid #2d4053;border-radius:5px}
+.editor-elements button[aria-pressed=true]{border-color:#35dfb2;background:#163936}
+.editor-elements span:first-child{flex:1;min-width:0}.editor-elements span:last-child{white-space:nowrap;color:#a9bccc;font-size:10px}
+.editor-tip{font-size:11px;margin:0}.editor-actions{margin:4px 0}
+@media(max-width:760px){.editor-setup{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.editor-workspace{grid-template-columns:minmax(0,1fr);gap:8px}.editor-zoom{margin-left:0}.editor-tools button{font-size:11px;padding:7px}.editor-panel{padding:9px}.editor-elements{max-height:165px}#editorCanvas{max-height:52dvh;aspect-ratio:900/560}.editor-setup label,.editor-panel label{font-size:11px}.editor-setup button{font-size:11px}}
+.editor-panel [hidden]{display:none!important}
