@@ -1,6 +1,6 @@
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.5.0****.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.6.0**.
 
 ## Executar
 
@@ -50,7 +50,7 @@ Testes unitários cobrem as seis pistas, conclusão das sessões, grid e transi�
 
 - Física de voo livre, saltos, contato com malhas arbitrárias e impactos verticais.
 - Editor visual de circuito: setor, material, inclinação e barreiras por trecho.
-- Mais cenas de TV: drone, grua, zoom, replay e câmera automática por ultrapassagem.
+- Replay de ultrapassagens e acidentes, câmera de drone e zoom óptico adaptativo.
 - Setores, acidentes, bandeiras e safety car mecânico.
 - Campeonatos, equipes, histórico, locução e ambiente de circuitos.
 
@@ -86,3 +86,10 @@ O seletor aceita de 0 a 25 peças, com 8 para novos perfis. A semente reproduz o
 - Os defletores amarelos e pretos desviam pela lateral. Cada bifurcação conta como uma peça e tem duas rampas que voltam à mesma pista. Setas verdes aceleram e faixas laranja reduzem a velocidade. O ponto verde no mapa indica a bifurcação.
 - Para reduzir bloqueios depois de impactos, pistas com obstáculos aplicam retomada gradual abaixo de 5 m/s fora das áreas de escape. A aceleração depende da velocidade e independe da classificação.
 - A geometria usa arcos tangentes e adapta a largura da área de escape ao raio disponível. Os comprimentos mudaram. Evite comparar recordes com versões anteriores.
+
+
+## V0.6.0 — direção inteligente de TV
+
+A TV automática analisa os pares consecutivos da classificação em cada quadro. A distância de entrada varia de acordo com o ritmo das esferas (3,2 a 10 m, incluindo aproximação); uma margem adicional mantém o duelo durante pequenos afastamentos. A disputa pela posição mais alta tem prioridade imediata. Retardatários com uma volta de diferença não são tratados como rivais diretos. A ordem dos competidores pode inverter sem cortar a tomada, e os planos alternam depois de alguns segundos de exibição. Sem duelo, a câmera volta ao primeiro competidor ainda em prova; treino e classificação seguem uma esfera ativa. A pausa congela a decisão.
+
+O enquadramento calcula a distância da câmera para manter as duas esferas na imagem, com margens compatíveis com a proporção da tela. No túnel é usada uma tomada longitudinal sob a cobertura. A identificação da disputa e a distância longitudinal atual aparecem no rodapé durante os intervalos dos gráficos temporários. A opção Tela limpa mantém a imagem sem essa identificação. As câmeras manuais continuam independentes. A direção não altera o motor, os tempos ou a classificação.

@@ -44,3 +44,60 @@ export class BroadcastGraphics {
   return this.current;
  }
 }
+
+// Direção editorial independente do renderizador e das forças da corrida.
+// O progresso é acumulado: um retardatário à mesma altura na pista não é rival pela posição.
+const limit=(v,min,max)=>Math.max(min,Math.min(max,v));
+const pairKey=ids=>[...ids].sort((a,b)=>a-b).join(':');
+export function detectBattles(order,previous=[]){
+ const old=pairKey(previous),battles=[];
+ for(let i=0;i<order.length-1;i++){
+  const a=order[i],b=order[i+1];
+  if(a.status!=='active'||b.status!=='active')continue;
+  const gap=a.s-b.s,pace=(Math.max(0,a.v)+Math.max(0,b.v))/2;
+  const entry=limit(2.8+pace*.38,3.2,9);
+  const key=pairKey([a.id,b.id]),closing=limit((b.v-a.v)*.30,0,1.5);
+  // A margem de saída mantém a tomada durante a ultrapassagem e evita alternâncias no limite.
+  const threshold=key===old?entry+2:Math.min(10,entry+closing);
+  if(gap>=0&&gap<=threshold)battles.push({kind:'battle',ids:[a.id,b.id],positions:[i+1,i+2],gap,key:'battle:'+key});
+ }
+ return battles; // ordem de classificação, da disputa mais à frente para trás
+}
+
+export class BroadcastDirector{
+ reset(){this.race=null;this.serial=-1;this.current=null;this.elapsed=0;this.shot=0}
+ constructor(){this.reset()}
+ update(race,dt){
+  if(this.race!==race||this.serial!==race.serial){
+   this.reset();this.race=race;this.serial=race.serial;
+  }
+  if(race.state==='paused'&&this.current)return this.current;
+  const order=race.standings(),active=order.filter(b=>b.status==='active');
+  const phase=race.state==='paused'?race.previousState:race.state;
+  let choice;
+  if(race.mode==='race'&&phase==='running'){
+   choice=detectBattles(order,this.current?.kind==='battle'?this.current.ids:[])[0];
+  }
+  if(!choice){
+   let b=active[0]||order[0],kind='leader';
+   if(race.mode==='qual'){
+    kind='qual';
+    const old=active.find(b=>b.id===this.current?.ids[0]);
+    if(old&&this.current.kind==='qual'&&this.elapsed<5.5)b=old;
+    else if(old&&active.length>1)b=active[(active.indexOf(old)+1)%active.length];
+   }else if(race.mode==='test')kind='test';
+   else if(phase==='ready'||phase==='countdown'||phase==='intermission')kind='grid';
+   else if(!active.length)kind='finish';
+   choice={kind,ids:b?[b.id]:[],positions:b?[order.indexOf(b)+1]:[],key:kind+':'+(b?.id??0)};
+  }
+  if(this.current?.key!==choice.key){this.elapsed=0;this.shot=0}
+  else if(phase==='running'){
+   this.elapsed+=limit(dt,0,.5);
+   // Planos longos durante a disputa; a troca de prioridade sempre vence o temporizador.
+   if(this.elapsed>=(choice.kind==='battle'?6.5:5.5)&&choice.kind!=='qual'){
+    this.elapsed=0;this.shot=(this.shot+1)%3;
+   }
+  }
+  this.current={...choice,shot:this.shot};return this.current;
+ }
+}

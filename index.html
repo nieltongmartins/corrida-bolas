@@ -5,16 +5,16 @@
 <title>Arena Marble Racing · Corrida de Esferas</title>
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
-<meta name="app-version" content="0.5.0">
-<meta name="app-revision" content="0.5.0-161f8f553b69">
-<link rel="stylesheet" href="style.css?v=0.5.0-161f8f553b69">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=0.5.0-161f8f553b69","./physics.js":"./physics.js?v=0.5.0-161f8f553b69","./renderer.js":"./renderer.js?v=0.5.0-161f8f553b69","./broadcast.js":"./broadcast.js?v=0.5.0-161f8f553b69","./playback.js":"./playback.js?v=0.5.0-161f8f553b69","./updates.js":"./updates.js?v=0.5.0-161f8f553b69"}}</script>
+<meta name="app-version" content="0.6.0">
+<meta name="app-revision" content="0.6.0-9c53fdfc8481">
+<link rel="stylesheet" href="style.css?v=0.6.0-9c53fdfc8481">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=0.6.0-9c53fdfc8481","./physics.js":"./physics.js?v=0.6.0-9c53fdfc8481","./renderer.js":"./renderer.js?v=0.6.0-9c53fdfc8481","./broadcast.js":"./broadcast.js?v=0.6.0-9c53fdfc8481","./playback.js":"./playback.js?v=0.6.0-9c53fdfc8481","./updates.js":"./updates.js?v=0.6.0-9c53fdfc8481"}}</script>
 <!-- release:end -->
 </head>
 <body>
 <header class="topbar">
  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ARENA <b>MARBLE</b><small>RACING SIMULATOR</small></span></a>
- <div class="header-right"><span class="build">V0.5.0</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
+ <div class="header-right"><span class="build">V0.6.0</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
 </header>
 <main id="main">
  <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 id="trackName">Serra do Vento</h1><p id="trackMeta"></p><p id="courseInfo"></p><p id="routeKey"><span>» Acelera</span> · <span>═ Reduz</span> · <span>↔ Pino móvel</span></p></div><label class="track-picker">Circuito<select id="trackSelect" aria-label="Selecionar circuito"></select></label></div>
@@ -38,7 +38,7 @@
    <div class="transmission-footer" id="transmissionFooter" aria-label="Rodapé da transmissão">
     <div class="tv-information">
      <div class="tv-status"><span id="tvLap">PRÉ-LARGADA</span><span id="tvClock">0:00.000</span></div>
-     <div class="tv-idle" id="tvIdle"><div class="on-screen-card" id="onScreen"><span class="driver-ball" id="selectedBall"></span><div><small>ESFERA SELECIONADA</small><strong id="selectedName">01 · Rubro</strong></div><div class="speed"><b id="selectedSpeed">0.0</b><small>km/h</small></div></div><div class="tv-leader" id="tvLeader" hidden><span class="ball-dot" id="tvLeaderBall"></span><span id="tvLeaderName"></span></div></div>
+     <div class="tv-idle" id="tvIdle"><div class="on-screen-card" id="onScreen"><span class="driver-ball" id="selectedBall"></span><div><small>ESFERA SELECIONADA</small><strong id="selectedName">01 · Rubro</strong></div><div class="speed"><b id="selectedSpeed">0.0</b><small>km/h</small></div></div><div class="tv-leader" id="tvLeader" hidden><span class="ball-dot" id="tvLeaderBall"></span><span id="tvLeaderName"></span></div><div id="tvBattle" class="tv-battle" hidden><span id="tvBattleTitle"></span><div id="tvBattleDrivers"></div></div></div>
      <div class="tv-graphic" id="tvGraphic" hidden><div class="tv-graphic-head"><h2 id="tvTitle"></h2><span id="tvRound" class="sr-only"></span><span id="tvKicker" class="sr-only"></span></div><div id="tvBody"></div><div class="tv-meter" id="tvMeter"></div></div>
     </div>
     <div class="mini-map" id="miniMap"><div>MAPA</div><canvas id="map" aria-label="Mapa do circuito e posição das esferas"></canvas></div>
@@ -72,6 +72,6 @@
  <p class="settings-note" id="settingsNote"></p></form></dialog>
 <dialog id="results"><div class="dialog-title"><div><small id="resultSub">RESULTADO OFICIAL</small><h2 id="resultTitle">Bandeirada final</h2></div><button id="closeResults" class="button icon-button" aria-label="Fechar">✕</button></div><div id="podium" class="podium"></div><div class="results-scroll"><table><thead><tr><th>POS.</th><th>ESFERA</th><th>VOLTA RÁPIDA</th><th>RESULTADO</th></tr></thead><tbody id="resultRows"></tbody></table></div><div class="dialog-actions"><button id="resultAction" class="button primary">Fechar</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=0.5.0-161f8f553b69"></script>
+<script type="module" src="app.js?v=0.6.0-9c53fdfc8481"></script>
 </body>
 </html>

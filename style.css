@@ -118,3 +118,13 @@
 @media(max-width:365px){.tv-information{min-height:128px}}
 #routeKey{font-size:11px;font-weight:650}#routeKey span:first-child{color:#52dbb5}#routeKey span:nth-child(2){color:#ff966d}#routeKey span:last-child{color:#ee8bf6}
 .count input{width:66px}
+
+.tv-battle{display:flex;flex-direction:column;gap:5px;min-width:0;max-width:100%;font-variant-numeric:tabular-nums}
+.tv-battle[hidden]{display:none}
+#tvBattleTitle{color:#8fe2cf;font-size:11px;font-weight:650}
+#tvBattleDrivers{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;font-weight:650;color:#dce7f1;min-width:0}
+#tvBattleDrivers>span{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}
+#tvBattleDrivers .ball-dot{flex:none;width:10px;height:10px}
+#tvBattleDrivers .battle-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:760px){#tvBattleTitle{font-size:10px}#tvBattleDrivers{font-size:11px;gap:4px 6px}}
+.tv-idle:has(.tv-battle:not([hidden])) .on-screen-card{display:none}

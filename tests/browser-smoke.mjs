@@ -60,6 +60,12 @@ try{
  assert.equal(await page.locator('#basePace').inputValue(),'1.65');await page.locator('#qualLaps').fill('1');await page.locator('#settingsForm button[type=submit]').click();
  await page.locator('#startRace').click();await page.locator('#speed').selectOption('1');
  await page.waitForFunction(()=>document.querySelector('#statusText').textContent==='EM PROVA',{},{timeout:20000});
+ // No pelotão inicial, as duas primeiras esferas devem disputar a liderança.
+ await page.waitForFunction(()=>document.querySelector('#cameraCaption').dataset.kind==='battle'&&document.querySelector('#cameraCaption').dataset.positions==='1,2',null,{timeout:10000});
+ assert.equal((await page.locator('#cameraCaption').getAttribute('data-focus')).split(',').length,2);
+ await page.locator('#tvBattle').waitFor({state:'visible',timeout:10000});
+ await page.locator('.broadcast').screenshot({path:'screenshots/battle-tv.png'});
+
  assert.equal(await page.locator('.timing-panel').isVisible(),false);
  assert.equal(await page.locator('#miniMap').isVisible(),true);
  assert.equal(await page.locator('#stage #cameraCaption').count(),0);
@@ -101,7 +107,7 @@ try{
  await updatePage.goto(origin);await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===22);
  await updatePage.locator('#driverCount').selectOption('5');
  await updatePage.locator('#settingsBtn').click();
- const fake={version:'0.5.1',revision:'0.5.1-test-new-release'};
+ const fake={version:'0.6.1',revision:'0.6.1-test-new-release'};
  await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
  await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});
