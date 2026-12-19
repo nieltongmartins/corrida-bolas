@@ -14,7 +14,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm test
-      - run: node --check app.js && node --check renderer.js && node --check broadcast.js && node --check playback.js
+      - run: node --check app.js && node --check renderer.js && node --check broadcast.js && node --check playback.js && node --check updates.js
   browser:
     runs-on: ubuntu-24.04
     steps:

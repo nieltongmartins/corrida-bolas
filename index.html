@@ -3,12 +3,18 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Arena Marble Racing · Corrida de Esferas</title>
-<meta name="theme-color" content="#0a111d"><link rel="stylesheet" href="style.css">
+<meta name="theme-color" content="#0a111d">
+<!-- release:begin -->
+<meta name="app-version" content="0.3.1">
+<meta name="app-revision" content="0.3.1-d80bd48a9c73">
+<link rel="stylesheet" href="style.css?v=0.3.1-d80bd48a9c73">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=0.3.1-d80bd48a9c73","./physics.js":"./physics.js?v=0.3.1-d80bd48a9c73","./renderer.js":"./renderer.js?v=0.3.1-d80bd48a9c73","./broadcast.js":"./broadcast.js?v=0.3.1-d80bd48a9c73","./playback.js":"./playback.js?v=0.3.1-d80bd48a9c73","./updates.js":"./updates.js?v=0.3.1-d80bd48a9c73"}}</script>
+<!-- release:end -->
 </head>
 <body>
 <header class="topbar">
  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ARENA <b>MARBLE</b><small>RACING SIMULATOR</small></span></a>
- <div class="header-right"><span class="build">V0.3.0</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
+ <div class="header-right"><span class="build">V0.3.1</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
 </header>
 <main id="main">
  <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 id="trackName">Serra do Vento</h1><p id="trackMeta"></p></div><label class="track-picker">Circuito<select id="trackSelect" aria-label="Selecionar circuito"></select></label></div>
@@ -65,6 +71,6 @@
  <p class="settings-note" id="settingsNote"></p></form></dialog>
 <dialog id="results"><div class="dialog-title"><div><small id="resultSub">RESULTADO OFICIAL</small><h2 id="resultTitle">Bandeirada final</h2></div><button id="closeResults" class="button icon-button" aria-label="Fechar">✕</button></div><div id="podium" class="podium"></div><div class="results-scroll"><table><thead><tr><th>POS.</th><th>ESFERA</th><th>VOLTA RÁPIDA</th><th>RESULTADO</th></tr></thead><tbody id="resultRows"></tbody></table></div><div class="dialog-actions"><button id="resultAction" class="button primary">Fechar</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=0.3.1-d80bd48a9c73"></script>
 </body>
 </html>

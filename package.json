@@ -1,1 +1,12 @@
-{"name":"corrida-bolas","version":"0.3.0","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.js","start":"python3 -m http.server 8080"}}
+{
+  "name": "corrida-bolas",
+  "version": "0.3.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "npm run check:assets && node --test tests/*.test.js",
+    "start": "python3 -m http.server 8080",
+    "release:assets": "node scripts/stamp-assets.mjs",
+    "check:assets": "node scripts/stamp-assets.mjs --check"
+  }
+}
