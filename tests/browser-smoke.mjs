@@ -22,7 +22,22 @@ try{
  await mkdir('screenshots',{recursive:true});await page.screenshot({path:'screenshots/desktop.png'});
  await page.locator('#driverCount').selectOption('6');assert.equal(await page.locator('#leaderboard tr').count(),6);
  assert.equal(await page.locator('#selectedDriver option').count(),6);
- await page.locator('#trackSelect').selectOption('monaco');
+ for(const circuit of ['interlagos','spa','monaco']){
+  await page.locator('#trackSelect').selectOption(circuit);
+  await page.locator('#obstacles').fill('6');await page.locator('#obstacles').dispatchEvent('change');
+  assert.match(await page.locator('#trackMeta').textContent(),/6 obstáculos/);
+ }
+ await page.locator('#fullscreenBtn').click();
+ await page.locator('#screenExit').waitFor({state:'visible'});
+ await page.locator('#screenExit').click();
+ await page.locator('#screenExit').waitFor({state:'hidden'});
+ await page.locator('#solo').click();
+ assert.equal(await page.locator('#picks button').count(),1);
+ await page.locator('#speed').selectOption('8');
+ await page.waitForFunction(()=>document.querySelector('#cameraCaption').textContent.includes('Túnel'),null,{timeout:90000});
+ await page.locator('#stage').screenshot({path:'screenshots/tunnel.png'});
+ await page.locator('#resetBtn').click();assert.equal(await page.locator('#picks button').count(),6);
+ await page.locator('#speed').selectOption('1');
  await page.locator('#shuffle').click();
  assert.equal(await page.locator('#picks button').count(),6);
  await page.locator('#byRank').check();
@@ -37,8 +52,10 @@ try{
  await page.locator('[data-mode=broadcast]').click();
  await page.locator('#trackSelect').selectOption('serra');
  await page.locator('#settingsBtn').click();assert.equal(await page.locator('#driverConfig tr:visible').count(),6);
- const originalColor=await page.locator('#driverConfig tr').first().locator('input[type=color]').inputValue();
- await page.locator('#randomizeBtn').click();assert.notEqual(await page.locator('#driverConfig tr').first().locator('input[type=color]').inputValue(),originalColor);
+ await page.locator('#driverConfig tr').first().locator('select').selectOption('4');
+ assert.equal(await page.locator('#driverConfig tr').first().locator('input[type=color]:visible').count(),4);
+ const originalColor=await page.locator('#driverConfig tr').first().locator('input[type=color]').first().inputValue();
+ await page.locator('#randomizeBtn').click();assert.notEqual(await page.locator('#driverConfig tr').first().locator('input[type=color]').first().inputValue(),originalColor);
  await page.locator('#driverConfig tr').first().locator('input[type=text]').fill('Piloto X');
  assert.equal(await page.locator('#basePace').inputValue(),'1.65');await page.locator('#qualLaps').fill('1');await page.locator('#settingsForm button[type=submit]').click();
  await page.locator('#startRace').click();await page.locator('#speed').selectOption('1');
@@ -84,7 +101,7 @@ try{
  await updatePage.goto(origin);await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===22);
  await updatePage.locator('#driverCount').selectOption('5');
  await updatePage.locator('#settingsBtn').click();
- const fake={version:'0.3.2',revision:'0.3.2-test-new-release'};
+ const fake={version:'0.4.1',revision:'0.4.1-test-new-release'};
  await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
  await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});

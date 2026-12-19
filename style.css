@@ -87,3 +87,32 @@
 .picks .driver-ball{width:26px;height:26px;display:grid;place-items:center;font-size:12px;color:white;font-weight:900;text-shadow:0 1px 3px #000,0 0 3px #000}
 .picks small{font-size:10px;font-weight:700}
 .broadcast,.camera-deck{min-width:0}
+.driver-ball,.ball-dot{background:radial-gradient(circle at 30% 23%,#fffd,transparent 31%,#0000 48%,#0008),linear-gradient(135deg,var(--paint,var(--ball),var(--ball)))}
+.count{font-size:12px;color:#adc1d3}.count input{width:60px}
+.driver-config th:nth-child(3){width:116px}
+.driver-config td:nth-child(3) select{font-size:12px;padding:3px 5px}
+.paint{display:inline-grid;grid-template-columns:repeat(2,auto);vertical-align:middle;gap:2px}
+.driver-config .paint input[type=color]{width:30px;height:30px}
+.driver-config{min-width:400px}
+.transmission-footer{background:#0d1722;min-height:79px;padding:4px 9px;grid-template-columns:minmax(0,1fr) 104px}
+.tv-information{min-height:68px}
+.transmission-footer .tv-row,.transmission-footer .tv-primary{background:transparent;border-radius:0;border-left:1px solid #334356;padding:2px 6px}
+.transmission-footer .tv-row b{font-weight:600;font-variant-numeric:tabular-nums}
+.transmission-footer .tv-graphic h2{font-size:10px;color:#8da8bb;font-weight:600}
+.transmission-footer .mini-map canvas{height:55px}
+.transmission-footer .tv-meter{height:1px;margin-top:3px}
+.screen-tools{display:none}
+.immersive body{overflow:hidden}
+.immersive .broadcast{position:fixed;inset:0;z-index:100;background:#09101b;display:flex;flex-direction:column;border:0;border-radius:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.immersive body .broadcast .stage{flex:1;min-height:0;height:auto;max-height:none}
+.immersive .camera-deck{display:none}
+.immersive.show-cams .camera-deck{display:block;max-height:40dvh;overflow:auto}
+.immersive .screen-tools{display:flex;position:absolute;z-index:6;right:8px;top:7px;gap:5px}
+.screen-tools button{background:#091626c9;padding:8px;font-size:12px}
+@media(max-width:760px){
+ .transmission-footer{min-height:103px;grid-template-columns:minmax(0,1fr) 76px;padding:4px;gap:3px}
+ .transmission-footer .tv-row{padding:2px 3px}
+ .tv-information{min-height:93px}
+ .camera-options{flex-wrap:wrap}
+}
+@media(max-width:365px){.tv-information{min-height:128px}}

@@ -1,6 +1,6 @@
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.3.1**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.4.0**.
 
 ## Executar
 
@@ -14,7 +14,7 @@ Acesse http://localhost:8080 em um navegador com WebGL. Abrir `index.html` via `
 
 ## Como utilizar
 
-1. Escolha Serra do Vento, Porto Aurora, Mônaco ou Cânion Rubro e **1 a 22 esferas** (uma esfera permite treino solo).
+1. Escolha Serra do Vento, Porto Aurora, Mônaco, Interlagos, Spa-Francorchamps ou Cânion Rubro e **1 a 22 esferas** (uma esfera permite treino solo).
 2. Em **Configurações**, personalize nome, cor, massa (3–15 g), aderência, rebote das paredes, rebote entre esferas, atrito das paredes, semente, voltas de classificação e permissão de abandono. Use **Randomizar esferas** para sortear massa/aderência e, opcionalmente, cores dos participantes ativos, preservando nomes e as configurações dos demais.
 3. Clique em **Classificar + corrida**: as esferas são liberadas individualmente, sem colisões entre elas, e o melhor tempo de cada uma define a posição de largada. Por padrão há uma intermissão de 8 segundos, seguida da largada automática com esse grid. Desmarque a opção correspondente nas configurações para fazer o início manualmente.
 4. Também é possível iniciar uma corrida diretamente, selecionar número de voltas, pausar, retomar ou reiniciar.
@@ -25,9 +25,9 @@ Acesse http://localhost:8080 em um navegador com WebGL. Abrir `index.html` via `
 
 ## Tecnologia e regras da v0.3.0
 
-- WebGL e geometria 3D procedural: quatro circuitos, declives, zebras, áreas de escape, muros baixos, pneus, arquibancadas, esteiras e cenários temáticos.
+- WebGL e geometria 3D procedural: seis circuitos, declives, zebras, áreas de escape, muros baixos, pneus, arquibancadas, esteiras e cenários temáticos.
 - Orientação tridimensional de cada esfera por quatérnion normalizado, com velocidade angular de rolagem calculada em coordenadas do mundo a partir da superfície e da velocidade longitudinal/lateral. Atrito de contato gera torque adicional durante impactos. O corpo não é deformável.
-- Motor de movimento sobre superfície com passo fixo de 120 Hz, gravidade, resistência, colisões iterativas entre esferas (massa, impulso, restituição, atrito e separação física), impactos nas paredes com rebote e perda tangencial. As cores dos anéis de impacto distinguem parede e outra esfera.
+- Motor de movimento sobre superfície com passo fixo de 120 Hz, gravidade, resistência, colisões iterativas entre esferas (massa, impulso, restituição, atrito e separação física), impactos nas paredes com rebote e perda tangencial.
 - Paredes e limites de escape compartilham a mesma descrição geométrica; os ombros afunilam nas transições. O centro da esfera é limitado pela sua dimensão física, evitando atravessar a barreira. Área aberta pode resultar em abandono, ou retorno controlado se DNF estiver desabilitado.
 - Assistência automática de pista detecta falta de progresso e aplica força de recuperação sem clique ou teleporte. Recuperação/abandono fica registrado nas ocorrências. As esteiras transportam as esferas para cima.
 - Sensores virtuais espaçados aproximadamente 7,5 m e linha de chegada registram passagem pelo mesmo ponto com interpolação. Intervalo de cada posição é medido em segundos em relação à esfera imediatamente anterior; se ainda não houver sensor comum consistente, o valor é apresentado como indisponível. Atraso de voltas aparece como +N V.
@@ -44,7 +44,7 @@ node --check broadcast.js
 node --check playback.js
 ```
 
-Testes unitários cobrem as três pistas, conclusão das sessões, grid e transição automática, 1–22 esferas, randomização, orientação 3D, impulsos e atrito, paredes, esteiras, saídas, recuperação, sensores sem duplicação, gráficos temporários e persistência (teste Chromium). O GitHub Actions executa o motor e a integração no Chromium com WebGL e captura screenshots.
+Testes unitários cobrem as seis pistas, conclusão das sessões, grid e transição automática, 1–22 esferas, randomização, orientação 3D, impulsos e atrito, paredes, esteiras, saídas, recuperação, sensores sem duplicação, gráficos temporários e persistência (teste Chromium). O GitHub Actions executa o motor e a integração no Chromium com WebGL e captura screenshots.
 
 ## Próximas evoluções
 
@@ -56,7 +56,7 @@ Testes unitários cobrem as três pistas, conclusão das sessões, grid e transi
 
 ## V0.3.0
 
-Mônaco adapta a silhueta da referência a uma pista de gravidade de 839 m com duas esteiras e propulsão auxiliar abaixo de 8 m/s fora das esteiras. A elevação é original. Não reproduz a infraestrutura real ou um túnel fechado.
+Mônaco adapta a silhueta da referência a uma pista de gravidade de 839 m com duas esteiras e propulsão auxiliar abaixo de 8 m/s fora das esteiras. A elevação é original. Na V0.4.0 o trecho do porto recebeu um túnel coberto.
 
 Antes da classificação, use **Sortear obstáculos**. A semente também controla a largada e é salva nas configurações. Randomizar esferas também troca a semente. As ilhas deixam duas passagens e os defletores obrigam a mudar a linha. O traçado permanece estável entre classificação e corrida.
 
@@ -68,3 +68,12 @@ Os botões numerados são ordenados por posição. Toque para acompanhar uma esf
 Todos os módulos JS e o CSS recebem a mesma revisão de conteúdo via import map. O navegador verifica `release.json` ao abrir, retornar à aba e periodicamente. Uma revisão nova é carregada automaticamente quando a tela está em pré-largada, sem grid definido ou diálogo aberto. A atualização é adiada durante classificação, corrida, pausa e consulta do resultado. Preferências locais são preservadas.
 
 Para publicar alterações, atualize a versão no `package.json` quando apropriado, execute `npm run release:assets` e rode `npm test`. A verificação de revisão impede que o CI aprove um pacote que reutilize os endereços dos arquivos anteriores. Nenhuma mudança na configuração atual do GitHub Pages é necessária.
+
+## V0.4.0
+
+- Interlagos (referência de 1990) e Spa-Francorchamps usam escala e elevações adaptadas às esferas. Mônaco tem galeria coberta e tomada interna automática.
+- Escolha a quantidade de obstáculos (0–6) antes da largada. Sortear muda a disposição. As alterações da pista invalidam o grid anterior.
+- Em Configurações escolha de 1 a 4 cores para cada esfera. A primeira identifica o piloto no mapa. As demais formam o degradê que gira com a esfera.
+- Na classificação as liberações ocorrem a cada 4 segundos simulados, sem colisões. A corrida larga simultaneamente em duas colunas escalonadas.
+- Selecione a esfera e use Teste de volta. Ela sai 12 m antes da linha, abre a volta ao cruzá-la e encerra na passagem seguinte. Fechar o resultado devolve o grid.
+- Tela cheia nativa quando disponível. Nos demais navegadores, a transmissão ocupa a área visível, com controles de câmera e saída.

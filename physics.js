@@ -6,7 +6,13 @@ export const TRACKS=[
  {id:'canyon',name:'Cânion Rubro',tag:'Deserto · 9 curvas',theme:'desert',points:[[-40,-29],[2,-39],[42,-26],[53,-3],[32,16],[3,7],[-15,25],[8,37],[-40,40],[-56,14],[-53,-9]],height:25,liftStart:.82,midLift:[.46,.53],escape:[[.16,.27],[.52,.62],[.72,.79]],cameras:[.025,.20,.36,.52,.69,.86]},
  {id:'monaco',name:'Mônaco',tag:'Porto · 19 curvas',theme:'city',
  points:[[193,136],[235,103],[270,127],[363,185],[410,209],[462,235],[487,216],[500,172],[575,155],[610,155],[585,204],[582,222],[600,219],[620,195],[641,209],[569,260],[497,272],[430,255],[370,217],[341,225],[320,196],[244,143],[196,178],[192,201],[169,231],[147,234],[135,294],[140,337],[98,300],[112,238],[155,174]].map(([x,z])=>[(x-364)*.51,(z-218)*.51]),
- height:34,liftStart:.84,midLift:[.19,.25],escape:[[.11,.16],[.51,.56],[.74,.78]],cameras:Array.from({length:24},(_,i)=>(i+.3)/24)}
+ tunnel:[.43,.535],height:34,liftStart:.84,midLift:[.19,.25],escape:[[.11,.16],[.51,.56],[.74,.78]],cameras:Array.from({length:24},(_,i)=>(i+.3)/24)},
+ {id:'interlagos',name:'Interlagos',tag:'Brasil · 1990',theme:'mountain',
+ points:[[414,380],[510,330],[541,302],[534,285],[509,269],[514,213],[485,168],[429,155],[159,155],[132,166],[137,231],[169,263],[318,324],[337,353],[321,392],[254,422],[251,375],[227,359],[188,409],[139,431],[166,359],[148,315],[55,283],[38,338],[80,423],[133,452],[267,449],[314,433]].map(([x,z])=>[(x-288)*.44,(z-303)*.44]),
+ height:39,liftStart:.83,midLift:[.39,.45],escape:[[.12,.16],[.32,.37],[.68,.73]],cameras:Array.from({length:20},(_,i)=>(i+.5)/20)},
+ {id:'spa',name:'Spa-Francorchamps',tag:'Bélgica · Ardenas',theme:'mountain',
+ points:[[104,256],[10,316],[15,280],[43,235],[97,181],[124,150],[159,138],[230,87],[433,10],[459,24],[495,15],[552,77],[557,96],[538,101],[505,67],[444,86],[369,111],[369,168],[479,211],[485,258],[547,300],[517,346],[429,307],[365,233],[285,205],[218,235],[145,250],[136,230]].map(([x,z])=>[(x-280)*.46,(z-178)*.46]),
+ height:46,liftStart:.85,midLift:[.13,.19],escape:[[.24,.3],[.44,.50],[.69,.74]],cameras:Array.from({length:24},(_,i)=>(i+.5)/24)}
 ];
 const mod=(x,n)=>((x%n)+n)%n, clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=x=>x*x*(3-2*x);
@@ -23,7 +29,7 @@ function level(t,c){
  }
  return H-(H-low)*(.80*t/c.liftStart+.20*smooth(t/c.liftStart));
 }
-export function makeTrack(config,layoutSeed=0){
+export function makeTrack(config,layoutSeed=0,quantity=null){
  const N=config.points.length*80, raw=[]; let length=0;
  for(let i=0;i<=N;i++){
   let u=i/N*config.points.length,j=Math.floor(u),t=u-j,p=k=>config.points[mod(k,config.points.length)];
@@ -66,29 +72,42 @@ export function makeTrack(config,layoutSeed=0){
  function center(s,x=0){let p=at(s),up=frame(s,x,p).up;return [p.x+p.nx*x+up[0]*RADIUS,p.y-p.bank*x+up[1]*RADIUS,p.z+p.nz*x+up[2]*RADIUS]}
  // Ilhas com duas passagens e defletores laterais. Um mesmo sorteio vale para todas as voltas.
  const obstacles=[],random=rng(layoutSeed);
- if(layoutSeed)for(let s=30+random()*15;s<length*.82;s+=29+random()*21){
-  if([-9,0,9].some(d=>{let p=at(s+d);return p.lift||boundary(s+d).escape||Math.abs(p.curve)>.078}))continue;
-  const split=obstacles.length%3===0;
-  obstacles.push({s,x:split?(random()-.5)*1.1:(random()<.5?-1:1)*WIDTH/2,
-   radius:split?.68:1.65+random()*.95,span:5+random()*3});
+ const total=quantity==null?(layoutSeed?Math.round(length/120):0):clamp(Math.round(quantity)||0,0,6);
+ // Escolher trechos inteiros, incluindo as extremidades dos defletores.
+ const slots=[];
+ for(let s=19;s<length*.82;s+=2){
+  if([-6,-4,-2,0,2,4,6].some(d=>{
+   const p=at(s+d);
+   return p.lift||boundary(s+d).escape||Math.abs(p.curve)>.125||
+    (config.tunnel&&p.t>=config.tunnel[0]&&p.t<=config.tunnel[1]);
+  }))continue;
+  slots.push({s,key:random()});
  }
- // Completa sorteios esparsos apenas em trechos livres.
- if(layoutSeed&&obstacles.length<2){
-  for(let s=18+random()*5;s<length*.81&&obstacles.length<2;s+=4){
-   if(obstacles.some(o=>Math.abs(o.s-s)<21))continue;
-   if([-6,0,6].some(d=>at(s+d).lift||boundary(s+d).escape||Math.abs(at(s+d).curve)>.095))continue;
-   obstacles.push({s,x:obstacles.length?(random()<.5?-1:1)*WIDTH/2:random()-.5,radius:obstacles.length?2:.7,span:5});
+ const chosen=[];
+ for(const slot of slots.sort((a,b)=>a.key-b.key)){
+  if(chosen.every(o=>Math.abs(o.s-slot.s)>=15))chosen.push(slot);
+ }
+ if(chosen.length<total){
+  chosen.length=0;
+  for(const slot of slots.sort((a,b)=>a.s-b.s)){
+   if(!chosen.length||slot.s-chosen.at(-1).s>=14)chosen.push(slot);
   }
+ }
+ for(const {s} of chosen){
+  if(obstacles.length>=total)break;
+
+  const split=obstacles.length%2===0;
+  obstacles.push({s,x:split?random()-.5:(random()<.5?-1:1)*WIDTH/2,radius:split?.68:1.5+random()*.8,span:4.8+random()});
  }
  return {layoutSeed,obstacles,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
-export function defaultDrivers(){return COLORS.map((color,i)=>({id:i+1,name:NAMES[i],color,mass:5,grip:.50}))}
+export function defaultDrivers(){return COLORS.map((color,i)=>({id:i+1,name:NAMES[i],color,extra:[],mass:5,grip:.50}))}
 export function sanitizeDrivers(data){
  const defaults=defaultDrivers();
  if(!Array.isArray(data))return defaults;
- return defaults.map((d,i)=>{let x=data[i]||{};return {...d,name:typeof x.name==='string'&&x.name.trim()?x.name.trim().slice(0,24):d.name,color:/^#[0-9a-f]{6}$/i.test(x.color)?x.color:d.color,mass:Number.isFinite(+x.mass)?clamp(+x.mass,3,15):d.mass,grip:Number.isFinite(+x.grip)?clamp(+x.grip,.15,.95):d.grip}});
+ return defaults.map((d,i)=>{let x=data[i]||{};return {...d,extra:Array.isArray(x.extra)?x.extra.filter(c=>typeof c==="string"&&/^#[0-9a-f]{6}$/i.test(c)).slice(0,3):[],name:typeof x.name==='string'&&x.name.trim()?x.name.trim().slice(0,24):d.name,color:/^#[0-9a-f]{6}$/i.test(x.color)?x.color:d.color,mass:Number.isFinite(+x.mass)?clamp(+x.mass,3,15):d.mass,grip:Number.isFinite(+x.grip)?clamp(+x.grip,.15,.95):d.grip}});
 }
 // Vetores e quatérnions em coordenadas do mundo (X, Y, Z).
 const add3=(a,b)=>a.map((v,i)=>v+b[i]),sub3=(a,b)=>a.map((v,i)=>v-b[i]),scale3=(a,k)=>a.map(v=>v*k);
@@ -112,6 +131,7 @@ function impulseBody(b,f,impulse,contact){
  b.v=clamp(dot3(vel,f.forward),-7,25);b.vx=clamp(dot3(vel,f.side),-13,13);
  b.omega=add3(b.omega,scale3(cross3(contact,impulse),inertiaInv(b)));
 }
+export function gridSlot(i){return {s:-1-i*.88,x:i%2?1.48:-1.48}}
 export class Race{
  constructor(track,drivers,{laps=5,qualLaps=2,seed=2026,retire=true,driverCount=MAX_DRIVERS,autoRace=false,wallRestitution=.64,ballRestitution=.72,wallFriction=.18}={}){
   this.track=track;this.driverCount=countDrivers(driverCount);this.drivers=sanitizeDrivers(drivers).slice(0,this.driverCount);this.laps=clamp(Math.floor(+laps)||5,1,30);this.qualLaps=clamp(Math.floor(+qualLaps)||2,1,5);this.seed=seed;this.retire=retire;this.autoRace=autoRace===true;this.wallRestitution=clamp(+wallRestitution||.64,.15,.95);this.ballRestitution=clamp(+ballRestitution||.72,.15,.95);this.wallFriction=clamp(+wallFriction||.18,.03,.6);this.grid=[];this.serial=0;this.reset('race');
@@ -121,9 +141,16 @@ export class Race{
   if(mode==='qual')this.grid=[];
   const order=this.grid.length===this.driverCount&&mode==='race'&&this.grid.every(id=>this.drivers.some(d=>d.id===id))?this.grid:this.drivers.map(d=>d.id);
   this.balls=order.map((id,i)=>{
-   let d=this.drivers.find(d=>d.id===id),s=mode==='qual'?0:-1.0-Math.floor(i/4)*1.55;
-   return {...d,s,x:mode==='qual'?0:(i%4-1.5)*1.52,v:0,vx:0,q:[0,0,0,1],omega:[0,0,0],laps:0,lapStart:null,best:Infinity,last:null,finish:null,status:mode==='qual'?'waiting':'grid',release:mode==='qual'?i*.8:0,escapeTime:0,lastEscape:-999,stuck:0,progressMark:s,assist:0,assists:0,impact:0,impactKind:'',lastImpact:-999,wallHits:0,ballHits:0,nextSensor:0,sensorTimes:[],lapTimes:[]};
+   let d=this.drivers.find(d=>d.id===id),s=mode==='qual'?0:gridSlot(i).s;
+   return {...d,s,x:mode==='qual'?0:gridSlot(i).x,v:0,vx:0,q:[0,0,0,1],omega:[0,0,0],laps:0,lapStart:null,best:Infinity,last:null,finish:null,status:mode==='qual'?'waiting':'grid',release:mode==='qual'?i*4:0,escapeTime:0,lastEscape:-999,stuck:0,progressMark:s,assist:0,assists:0,impact:0,impactKind:'',lastImpact:-999,wallHits:0,ballHits:0,nextSensor:0,sensorTimes:[],lapTimes:[]};
   });
+ }
+ openLap(id){
+  if(!this.drivers.some(d=>d.id===id))throw Error('Esfera inválida');
+  this.reset('test');
+  this.balls=this.balls.filter(b=>b.id===id);
+  Object.assign(this.balls[0],{x:0,s:-12,progressMark:-12});
+  this.start();
  }
  start(){if(this.state==='ready'){this.state='countdown';this.countdown=3;}else if(this.state==='paused')this.state=this.previousState||'running'}
  pause(){if(['running','countdown','intermission'].includes(this.state)){this.previousState=this.state;this.state='paused'}}
@@ -188,7 +215,7 @@ export class Race{
    const lap=idx/N,elapsed=crossing-(b.lapStart??crossing);
    b.laps=lap;b.last=elapsed;b.best=Math.min(b.best,elapsed);b.lapTimes.push(elapsed);b.lapStart=crossing;
    this.emit('lap',b.name+' completou a volta '+lap,b,{lap,lapTime:elapsed,best:b.best});
-   if(lap>=(this.mode==='qual'?this.qualLaps:this.laps)){b.status='finished';b.finish=crossing;this.finishOrder.push(b.id);this.emit('finish',b.name+' concluiu a '+(this.mode==='qual'?'classificação':'corrida'),b);break}
+   if(lap>=(this.mode==='test'?1:this.mode==='qual'?this.qualLaps:this.laps)){b.status='finished';b.finish=crossing;this.finishOrder.push(b.id);this.emit('finish',b.name+' concluiu a '+(this.mode==='qual'?'classificação':'corrida'),b);break}
   }
  }
  gap(ahead,behind){
