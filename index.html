@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
 <meta name="app-version" content="1.0.2">
-<meta name="app-revision" content="1.0.2-662e90e5d4da">
-<link rel="stylesheet" href="style.css?v=1.0.2-662e90e5d4da">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.2-662e90e5d4da","./physics.js":"./physics.js?v=1.0.2-662e90e5d4da","./renderer.js":"./renderer.js?v=1.0.2-662e90e5d4da","./broadcast.js":"./broadcast.js?v=1.0.2-662e90e5d4da","./playback.js":"./playback.js?v=1.0.2-662e90e5d4da","./updates.js":"./updates.js?v=1.0.2-662e90e5d4da","./replay.js":"./replay.js?v=1.0.2-662e90e5d4da","./championship.js":"./championship.js?v=1.0.2-662e90e5d4da","./circuits.js":"./circuits.js?v=1.0.2-662e90e5d4da"}}</script>
+<meta name="app-revision" content="1.0.2-1663b40fc7ed">
+<link rel="stylesheet" href="style.css?v=1.0.2-1663b40fc7ed">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.2-1663b40fc7ed","./physics.js":"./physics.js?v=1.0.2-1663b40fc7ed","./renderer.js":"./renderer.js?v=1.0.2-1663b40fc7ed","./broadcast.js":"./broadcast.js?v=1.0.2-1663b40fc7ed","./playback.js":"./playback.js?v=1.0.2-1663b40fc7ed","./updates.js":"./updates.js?v=1.0.2-1663b40fc7ed","./replay.js":"./replay.js?v=1.0.2-1663b40fc7ed","./championship.js":"./championship.js?v=1.0.2-1663b40fc7ed","./circuits.js":"./circuits.js?v=1.0.2-1663b40fc7ed"}}</script>
 <!-- release:end -->
 </head>
 <body>
@@ -40,6 +40,7 @@
     <div class="tv-information">
      <div class="tv-status"><span id="tvLap">PRÉ-LARGADA</span><span id="sectorFlag" hidden></span><span id="tvClock">0:00.000</span></div>
      <div class="tv-idle" id="tvIdle"><div class="on-screen-card" id="onScreen"><span class="driver-ball" id="selectedBall"></span><div><small>ESFERA SELECIONADA</small><strong id="selectedName">01 · Rubro</strong></div><div class="speed"><b id="selectedSpeed">0.0</b><small>km/h</small></div></div><div class="tv-leader" id="tvLeader" hidden><span class="ball-dot" id="tvLeaderBall"></span><span id="tvLeaderName"></span></div><div id="tvBattle" class="tv-battle" hidden><span id="tvBattleTitle"></span><div id="tvBattleDrivers"></div></div></div>
+     <div id="finishTicker" class="finish-ticker" aria-label="Tempos de chegada" hidden></div>
      <div class="replay-detail" id="replayDetail" hidden></div><div class="tv-graphic" id="tvGraphic" hidden><div class="tv-graphic-head"><h2 id="tvTitle"></h2><span id="tvRound" class="sr-only"></span><span id="tvKicker" class="sr-only"></span></div><div id="tvBody"></div><div class="tv-meter" id="tvMeter"></div></div>
     </div>
     <div class="mini-map" id="miniMap"><div>MAPA</div><canvas id="map" aria-label="Mapa do circuito e posição das esferas"></canvas></div>
@@ -122,6 +123,6 @@
  <div class="dialog-actions"><button id="exportTrack" type="button">Exportar circuito</button><label class="button secondary file-label">Importar circuito<input id="importTrack" type="file" accept=".json,application/json"></label><button id="saveTrack" class="button primary" type="button">Salvar e pilotar</button></div>
  </dialog>
  <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=1.0.2-662e90e5d4da"></script>
+<script type="module" src="app.js?v=1.0.2-1663b40fc7ed"></script>
 </body>
 </html>

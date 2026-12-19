@@ -41,3 +41,9 @@ test('queda 3D mantém esfera visível e arquiva replay com motivo; abandono imo
  assert(replay.startIncident(a.id));const view=replay.tick(.5,race);assert(view);assert(replay.startIncident(b.id));
  const plan={kind:'replay',ids:[a.id],positions:[1],shot:2};assert(televisionView(t,race,plan,1.7).eye.every(Number.isFinite));
 });
+test('todos os controles DOM usados pelo aplicativo existem no HTML',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const html=await readFile(new URL('../index.html',import.meta.url),'utf8'),app=await readFile(new URL('../app.js',import.meta.url),'utf8');
+ const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
+ for(const m of app.matchAll(/\$\('([^']+)'\)/g))assert(ids.has(m[1]),'Controle ausente: '+m[1]);
+});
