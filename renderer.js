@@ -1,4 +1,4 @@
-import {gridSlot,WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
+import {movingPin,gridSlot,WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
 const PI=Math.PI,TAU=PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{let l=Math.hypot(...a)||1;return a.map(v=>v/l)};
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
@@ -39,7 +39,7 @@ function upQuat(up){const v=cross([0,1,0],up),q=[...v,1+up[1]],d=Math.hypot(...q
 function terrain(track){
  let m=new Mesh(),theme=track.config.theme,grass=theme==='desert'?[.52,.38,.23]:theme==='city'?[.21,.30,.29]:[.17,.33,.20],asphalt=[.22,.245,.265],wall=[.24,.27,.29],white=[.92,.94,.93],red=[.83,.10,.12];
  // miniature board, landscaped flat base and support pillars
- m.box([0,-.7,0],track.length>700?[330,1.4,205]:[146,1.4,112],grass);
+ m.box([0,-.7,0],track.length>700?[365,1.4,230]:[180,1.4,140],grass);
  let t=track,step=t.ds,n=t.samples.length;
  let point=(i,x,y=0)=>t.point(i*step,x,y);
  let strip=(i,x1,x2,y,c)=>{let lo=Math.min(x1,x2),hi=Math.max(x1,x2);m.quad(point(i,lo,y),point(i,hi,y),point(i+1,hi,y),point(i+1,lo,y),c)};
@@ -114,10 +114,37 @@ function terrain(track){
  }
  // Ilhas zebradas e defletores usam os mesmos vértices do motor.
  for(const o of t.obstacles){
+  if(o.type==='moving'||o.type==='pin'){
+   if(o.type==='moving')for(let i=-6;i<=6;i++){
+    const x=i*.24;
+    m.quad(t.point(o.s-.08,x,.047),t.point(o.s+.08,x,.047),t.point(o.s+.08,x+.15,.047),t.point(o.s-.08,x+.15,.047),[.91,.56,.98]);
+   }
+   continue;
+  }
+  if(o.type==='fork'){
+   // Rampas com relevo compartilhado com a altura das esferas.
+   const rampPoint=(s,x,h=0)=>t.point(s,x,.04+h+t.ramp(s,x));
+   for(const side of [-1,1]){
+    const fast=o.fast===side,paint=fast?[.02,.49,.39]:[.69,.19,.08];
+    for(let j=-16;j<16;j++){
+     const a=o.s+j*o.span/16,b=a+o.span/16;
+     for(const [l,r] of [[0,2.95],[2.95,3.45]]){
+      m.quad(rampPoint(a,l*side),rampPoint(a,r*side),rampPoint(b,r*side),rampPoint(b,l*side),paint);
+     }
+    }
+    for(let j=-2;j<=2;j++){
+     const s=o.s+j*1.47,mid=1.8*side;
+     for(const k of [-1,1]){
+      const a=mid+k*.77,b=s+(fast?.51:0);
+      m.quad(rampPoint(s,a,.035),rampPoint(b,mid,.035),rampPoint(b+.2,mid,.035),rampPoint(s+.2,a,.035),white);
+     }
+    }
+   }
+  }
   const mid=Math.abs(o.x)<3,sign=Math.sign(o.x);
   const edge=(j,side,h)=>t.point(o.s+j*o.span/12,o.x+(mid?side:side===sign?0:-sign)*o.radius*(1-Math.abs(j)/12),h);
   for(let j=-12;j<12;j++){
-   const color=j%4<2&&j%4>=0||j%4<-2?[1,.62,.03]:[.10,.13,.16];
+   const color=Math.floor(j/2)%2===0?[1,.62,.03]:[.10,.13,.16];
    m.quad(edge(j,-1,.84),edge(j,1,.84),edge(j+1,1,.84),edge(j+1,-1,.84),color);
    for(let side of [-1,1])m.quad(edge(j,side,0),edge(j,side,.84),edge(j+1,side,.84),edge(j+1,side,0),color);
   }
@@ -140,7 +167,11 @@ export class Renderer{
  const compile=(type,src)=>{let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
  let p=this.program=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,VERT));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,FRAG));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
  this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uVP','uOffset','uScale','uAngle','uSpin','uQuat','uEye','uTint','uSecond','uThird','uFourth','uStops','uFog','uBall','uUnlit'])this.u[x]=gl.getUniformLocation(p,x);
- gl.enable(gl.DEPTH_TEST);this.sphere=this.buffer(sphereMesh());this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;
+ gl.enable(gl.DEPTH_TEST);this.sphere=this.buffer(sphereMesh());
+ const post=new Mesh();
+ for(const [y,h,r,v] of [[0,.15,1,.28],[.15,.52,.94,1],[.67,.17,.94,.32],[.84,.28,.94,1],[1.12,.06,.78,.72]])
+  post.cylinder([0,y,0],r,h,[v,v,v],20);
+ this.post=this.buffer(post);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;
  }
  buffer(m){let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
  setTrack(t){this.track=t;if(this.static)this.gl.deleteBuffer(this.static.b);this.static=this.buffer(terrain(t));this.eye=null;this.target=null}
@@ -215,9 +246,14 @@ export class Renderer{
   // Belt slats move uphill independently of camera and paused time.
   const t=this.track;let belts=[[t.config.liftStart,.94],...(t.config.midLift?[t.config.midLift]:[])];
   for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*10.5)%2.5;s<end;s+=2.5){let p=t.at(s);this.draw(this.disc,t.point(s,0,.065),[.16,1,3.0],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
+  for(const o of t.obstacles){
+   if(o.type!=='pin'&&o.type!=='moving')continue;
+   const moving=o.type==='moving',x=moving?movingPin(o,race.time).x:o.x;
+   this.draw(this.post,t.point(o.s,x,.018),[o.radius,1,o.radius],moving?[1,.31,.93]:[1,.72,.12],0,0,0,.45,upQuat(t.frame(o.s,x).up));
+  }
   const markers=[];
   for(let b of race.balls){if(['waiting','retired','finished'].includes(b.status))continue;let p=t.at(b.s),pos=t.center(b.s,b.x),surface=t.frame(b.s,b.x),tilt=upQuat(surface.up);
-   this.draw(this.disc,t.point(b.s,b.x,.055),[.75,1,.72],[.09,.10,.11],0,0,0,1,tilt);
+   this.draw(this.disc,t.point(b.s,b.x,.055+t.ramp(b.s,b.x)),[.75,1,.72],[.09,.10,.11],0,0,0,1,tilt);
    const stops=b.extra||[];
    gl.uniform1f(this.u.uStops,stops.length);
    gl.uniform3fv(this.u.uSecond,rgb(stops[0]||b.color));

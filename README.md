@@ -1,6 +1,6 @@
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.4.0**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.5.0****.
 
 ## Executar
 
@@ -56,7 +56,7 @@ Testes unitários cobrem as seis pistas, conclusão das sessões, grid e transi�
 
 ## V0.3.0
 
-Mônaco adapta a silhueta da referência a uma pista de gravidade de 839 m com duas esteiras e propulsão auxiliar abaixo de 8 m/s fora das esteiras. A elevação é original. Na V0.4.0 o trecho do porto recebeu um túnel coberto.
+Mônaco adapta a silhueta da referência a uma pista de gravidade de 829 m com duas esteiras e propulsão auxiliar abaixo de 8 m/s fora das esteiras. A elevação é original. Na V0.4.0 o trecho do porto recebeu um túnel coberto.
 
 Antes da classificação, use **Sortear obstáculos**. A semente também controla a largada e é salva nas configurações. Randomizar esferas também troca a semente. As ilhas deixam duas passagens e os defletores obrigam a mudar a linha. O traçado permanece estável entre classificação e corrida.
 
@@ -72,8 +72,17 @@ Para publicar alterações, atualize a versão no `package.json` quando apropria
 ## V0.4.0
 
 - Interlagos (referência de 1990) e Spa-Francorchamps usam escala e elevações adaptadas às esferas. Mônaco tem galeria coberta e tomada interna automática.
-- Escolha a quantidade de obstáculos (0–6) antes da largada. Sortear muda a disposição. As alterações da pista invalidam o grid anterior.
+- Escolha a quantidade de obstáculos (0–25) antes da largada. Sortear muda a disposição. As alterações da pista invalidam o grid anterior.
 - Em Configurações escolha de 1 a 4 cores para cada esfera. A primeira identifica o piloto no mapa. As demais formam o degradê que gira com a esfera.
 - Na classificação as liberações ocorrem a cada 4 segundos simulados, sem colisões. A corrida larga simultaneamente em duas colunas escalonadas.
 - Selecione a esfera e use Teste de volta. Ela sai 12 m antes da linha, abre a volta ao cruzá-la e encerra na passagem seguinte. Fechar o resultado devolve o grid.
 - Tela cheia nativa quando disponível. Nos demais navegadores, a transmissão ocupa a área visível, com controles de câmera e saída.
+
+## V0.5.0 — obstáculos e curvas
+
+O seletor aceita de 0 a 25 peças, com 8 para novos perfis. A semente reproduz o percurso. A composição varia com o espaço disponível e a quantidade selecionada. Em pistas curtas com muita ocupação, peças compactas têm prioridade sobre divisores longos.
+
+- Pinos dourados fixos desviam o pelotão. Os roxos oscilam lateralmente com a simulação. Pausar congela seu movimento.
+- Os defletores amarelos e pretos desviam pela lateral. Cada bifurcação conta como uma peça e tem duas rampas que voltam à mesma pista. Setas verdes aceleram e faixas laranja reduzem a velocidade. O ponto verde no mapa indica a bifurcação.
+- Para reduzir bloqueios depois de impactos, pistas com obstáculos aplicam retomada gradual abaixo de 5 m/s fora das áreas de escape. A aceleração depende da velocidade e independe da classificação.
+- A geometria usa arcos tangentes e adapta a largura da área de escape ao raio disponível. Os comprimentos mudaram. Evite comparar recordes com versões anteriores.

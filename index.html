@@ -5,19 +5,19 @@
 <title>Arena Marble Racing · Corrida de Esferas</title>
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
-<meta name="app-version" content="0.4.0">
-<meta name="app-revision" content="0.4.0-1ef641d26c68">
-<link rel="stylesheet" href="style.css?v=0.4.0-1ef641d26c68">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=0.4.0-1ef641d26c68","./physics.js":"./physics.js?v=0.4.0-1ef641d26c68","./renderer.js":"./renderer.js?v=0.4.0-1ef641d26c68","./broadcast.js":"./broadcast.js?v=0.4.0-1ef641d26c68","./playback.js":"./playback.js?v=0.4.0-1ef641d26c68","./updates.js":"./updates.js?v=0.4.0-1ef641d26c68"}}</script>
+<meta name="app-version" content="0.5.0">
+<meta name="app-revision" content="0.5.0-161f8f553b69">
+<link rel="stylesheet" href="style.css?v=0.5.0-161f8f553b69">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=0.5.0-161f8f553b69","./physics.js":"./physics.js?v=0.5.0-161f8f553b69","./renderer.js":"./renderer.js?v=0.5.0-161f8f553b69","./broadcast.js":"./broadcast.js?v=0.5.0-161f8f553b69","./playback.js":"./playback.js?v=0.5.0-161f8f553b69","./updates.js":"./updates.js?v=0.5.0-161f8f553b69"}}</script>
 <!-- release:end -->
 </head>
 <body>
 <header class="topbar">
  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ARENA <b>MARBLE</b><small>RACING SIMULATOR</small></span></a>
- <div class="header-right"><span class="build">V0.4.0</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
+ <div class="header-right"><span class="build">V0.5.0</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
 </header>
 <main id="main">
- <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 id="trackName">Serra do Vento</h1><p id="trackMeta"></p></div><label class="track-picker">Circuito<select id="trackSelect" aria-label="Selecionar circuito"></select></label></div>
+ <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 id="trackName">Serra do Vento</h1><p id="trackMeta"></p><p id="courseInfo"></p><p id="routeKey"><span>» Acelera</span> · <span>═ Reduz</span> · <span>↔ Pino móvel</span></p></div><label class="track-picker">Circuito<select id="trackSelect" aria-label="Selecionar circuito"></select></label></div>
  <div class="statusbar">
   <div class="session-pill"><span class="status-dot" id="statusDot"></span><span id="statusText">PRÉ-LARGADA</span></div>
   <div class="stat"><small>SESSÃO</small><strong id="sessionText">CORRIDA</strong></div>
@@ -55,7 +55,7 @@
    <div class="timing-footer"><span id="gridStatus">Grid inicial por numeração</span><span id="entryCount">22 inscrições</span></div>
   </aside>
  </div>
- <section class="controls"><div class="control-group"><label class="count">Obstáculos <input id="obstacles" type="number" min="0" max="6" step="1" value="3"></label><button id="shuffle" class="button secondary">Sortear obstáculos</button><button id="solo" class="button secondary">Teste de volta</button><button id="startQual" class="button secondary">Classificar + corrida</button><button id="startRace" class="button primary">▶ Iniciar corrida</button><button id="pauseBtn" class="button secondary" disabled>Ⅱ Pausar</button><button id="resetBtn" class="button secondary">↻ Reiniciar</button></div><div class="control-group options"><label>Esferas <select id="driverCount" aria-label="Quantidade de esferas"></select></label><label>Voltas <input id="laps" type="number" min="1" max="30" value="5"></label><label>Velocidade <select id="speed"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label></div></section>
+ <section class="controls"><div class="control-group"><label class="count">Obstáculos (0–25) <input id="obstacles" type="number" min="0" max="25" step="1" value="8"></label><button id="shuffle" class="button secondary">Sortear obstáculos</button><button id="solo" class="button secondary">Teste de volta</button><button id="startQual" class="button secondary">Classificar + corrida</button><button id="startRace" class="button primary">▶ Iniciar corrida</button><button id="pauseBtn" class="button secondary" disabled>Ⅱ Pausar</button><button id="resetBtn" class="button secondary">↻ Reiniciar</button></div><div class="control-group options"><label>Esferas <select id="driverCount" aria-label="Quantidade de esferas"></select></label><label>Voltas <input id="laps" type="number" min="1" max="30" value="5"></label><label>Velocidade <select id="speed"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label></div></section>
  <section class="bottom-grid" id="bottomGrid">
   <div class="panel"><div class="panel-title"><div><small>TELEMETRIA</small><h2 id="telemetryName">Esfera 01</h2></div><span id="driverStatus" class="subtle">GRID</span></div><div class="telemetry"><div><small>Última volta</small><strong id="lastLap">—</strong></div><div><small>Melhor volta</small><strong id="driverBest">—</strong></div><div><small>Massa</small><strong id="driverMass">5.0 g</strong></div><div><small>Setor</small><strong id="driverSector">S1</strong></div><div><small>Aderência</small><strong id="driverGrip">50%</strong></div><div><small>Distância</small><strong id="driverDistance">0 m</strong></div></div></div>
   <div class="panel"><div class="panel-title"><div><small>CONTROLE DE PROVA</small><h2>Ocorrências</h2></div></div><ul id="eventLog" class="event-log"><li class="muted">Aguardando a largada.</li></ul></div>
@@ -72,6 +72,6 @@
  <p class="settings-note" id="settingsNote"></p></form></dialog>
 <dialog id="results"><div class="dialog-title"><div><small id="resultSub">RESULTADO OFICIAL</small><h2 id="resultTitle">Bandeirada final</h2></div><button id="closeResults" class="button icon-button" aria-label="Fechar">✕</button></div><div id="podium" class="podium"></div><div class="results-scroll"><table><thead><tr><th>POS.</th><th>ESFERA</th><th>VOLTA RÁPIDA</th><th>RESULTADO</th></tr></thead><tbody id="resultRows"></tbody></table></div><div class="dialog-actions"><button id="resultAction" class="button primary">Fechar</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=0.4.0-1ef641d26c68"></script>
+<script type="module" src="app.js?v=0.5.0-161f8f553b69"></script>
 </body>
 </html>
