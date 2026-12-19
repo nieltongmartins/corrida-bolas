@@ -3,7 +3,10 @@ export const RADIUS=.60, WIDTH=7.2, STEP=1/120, WALL_HEIGHT=.82, MAX_DRIVERS=22;
 export const TRACKS=[
  {id:'serra',name:'Serra do Vento',tag:'Montanha · 8 curvas',theme:'mountain',points:[[0,-34],[39,-35],[53,-14],[39,7],[7,0],[-10,13],[23,30],[-32,35],[-51,15],[-47,-21]],height:21,liftStart:.83,escape:[[.18,.29],[.58,.70]],cameras:[.025,.17,.30,.49,.66,.84]},
  {id:'porto',name:'Porto Aurora',tag:'Urbano · 10 curvas',theme:'city',points:[[-36,-30],[12,-30],[46,-28],[51,-3],[25,5],[34,25],[3,36],[-4,12],[-29,16],[-52,30],[-59,-4]],height:18,liftStart:.80,escape:[[.14,.22],[.40,.49],[.65,.73]],cameras:[.025,.16,.33,.47,.68,.84]},
- {id:'canyon',name:'Cânion Rubro',tag:'Deserto · 9 curvas',theme:'desert',points:[[-40,-29],[2,-39],[42,-26],[53,-3],[32,16],[3,7],[-15,25],[8,37],[-40,40],[-56,14],[-53,-9]],height:25,liftStart:.82,midLift:[.46,.53],escape:[[.16,.27],[.52,.62],[.72,.79]],cameras:[.025,.20,.36,.52,.69,.86]}
+ {id:'canyon',name:'Cânion Rubro',tag:'Deserto · 9 curvas',theme:'desert',points:[[-40,-29],[2,-39],[42,-26],[53,-3],[32,16],[3,7],[-15,25],[8,37],[-40,40],[-56,14],[-53,-9]],height:25,liftStart:.82,midLift:[.46,.53],escape:[[.16,.27],[.52,.62],[.72,.79]],cameras:[.025,.20,.36,.52,.69,.86]},
+ {id:'monaco',name:'Mônaco',tag:'Porto · 19 curvas',theme:'city',
+ points:[[193,136],[235,103],[270,127],[363,185],[410,209],[462,235],[487,216],[500,172],[575,155],[610,155],[585,204],[582,222],[600,219],[620,195],[641,209],[569,260],[497,272],[430,255],[370,217],[341,225],[320,196],[244,143],[196,178],[192,201],[169,231],[147,234],[135,294],[140,337],[98,300],[112,238],[155,174]].map(([x,z])=>[(x-364)*.51,(z-218)*.51]),
+ height:34,liftStart:.84,midLift:[.19,.25],escape:[[.11,.16],[.51,.56],[.74,.78]],cameras:Array.from({length:24},(_,i)=>(i+.3)/24)}
 ];
 const mod=(x,n)=>((x%n)+n)%n, clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=x=>x*x*(3-2*x);
@@ -20,7 +23,7 @@ function level(t,c){
  }
  return H-(H-low)*(.80*t/c.liftStart+.20*smooth(t/c.liftStart));
 }
-export function makeTrack(config){
+export function makeTrack(config,layoutSeed=0){
  const N=config.points.length*80, raw=[]; let length=0;
  for(let i=0;i<=N;i++){
   let u=i/N*config.points.length,j=Math.floor(u),t=u-j,p=k=>config.points[mod(k,config.points.length)];
@@ -61,7 +64,23 @@ export function makeTrack(config){
  }
  function frame(s,x=0,p=at(s)){const k=Math.max(.45,1-p.curve*x),forward=unit([p.tx*k,p.slope,p.tz*k]),side0=unit([p.nx,-p.bank,p.nz]),up=unit(cross3(side0,forward)),side=unit(cross3(forward,up));return {forward,side,up}}
  function center(s,x=0){let p=at(s),up=frame(s,x,p).up;return [p.x+p.nx*x+up[0]*RADIUS,p.y-p.bank*x+up[1]*RADIUS,p.z+p.nz*x+up[2]*RADIUS]}
- return {config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
+ // Ilhas com duas passagens e defletores laterais. Um mesmo sorteio vale para todas as voltas.
+ const obstacles=[],random=rng(layoutSeed);
+ if(layoutSeed)for(let s=30+random()*15;s<length*.82;s+=29+random()*21){
+  if([-9,0,9].some(d=>{let p=at(s+d);return p.lift||boundary(s+d).escape||Math.abs(p.curve)>.078}))continue;
+  const split=obstacles.length%3===0;
+  obstacles.push({s,x:split?(random()-.5)*1.1:(random()<.5?-1:1)*WIDTH/2,
+   radius:split?.68:1.65+random()*.95,span:5+random()*3});
+ }
+ // Completa sorteios esparsos apenas em trechos livres.
+ if(layoutSeed&&obstacles.length<2){
+  for(let s=18+random()*5;s<length*.81&&obstacles.length<2;s+=4){
+   if(obstacles.some(o=>Math.abs(o.s-s)<21))continue;
+   if([-6,0,6].some(d=>at(s+d).lift||boundary(s+d).escape||Math.abs(at(s+d).curve)>.095))continue;
+   obstacles.push({s,x:obstacles.length?(random()<.5?-1:1)*WIDTH/2:random()-.5,radius:obstacles.length?2:.7,span:5});
+  }
+ }
+ return {layoutSeed,obstacles,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
@@ -116,7 +135,26 @@ export class Race{
   if(power>2.8&&this.time-b.lastImpact>2.8){b.lastImpact=this.time;this.emit('impact',b.name+(kind==='wall'?' tocou a barreira':' sofreu uma colisão'),b,{power,contact:kind})}
  }
  // Barreira de largura compartilhada com a malha 3D; restituição normal e atrito tangencial.
+ obstacleContact(b){
+  const u=mod(b.s,this.track.length);
+  for(const o of this.track.obstacles){
+   const d=(u-o.s)/o.span;
+   if(Math.abs(d)>=1)continue;
+   const side=Math.abs(o.x)>3?-Math.sign(o.x):Math.sign(b.x-o.x)||(b.id%2?1:-1);
+   const width=(o.radius+RADIUS)*(1-Math.abs(d));
+   if((b.x-o.x)*side>=width)continue;
+   b.x=o.x+side*width;
+   const slope=-Math.sign(d)*(o.radius+RADIUS)/o.span;
+   const incoming=b.v*slope-side*b.vx;
+   if(incoming>0){
+    const impulse=(1+this.wallRestitution)*incoming/(1+slope*slope);
+    b.v-=impulse*slope;b.vx+=side*impulse;
+    b.obstacleHits=(b.obstacleHits||0)+1;
+   }
+  }
+ }
  wallContact(b,oldS=b.s){
+  this.obstacleContact(b);
   const t=this.track,edge=WIDTH/2-RADIUS;if(Math.abs(b.x)<=edge+1e-6)return;const bound=t.boundary(b.s),sign=Math.sign(b.x)||1;
   let limit=bound.width-RADIUS;
   if(Math.abs(b.x)<=limit+1e-6)return;
@@ -174,16 +212,18 @@ export class Race{
   for(let b of this.balls){
    if(b.status==='waiting'||b.status==='grid'){
     if(this.time<b.release)continue;
-    b.status='active';b.v=3.3+this.random()*.15;b.vx=(this.random()-.5)*.3;
+    b.status='active';b.v=7.4+this.random()*1.8;b.vx=(this.random()-.5)*.3;
     if(this.mode==='qual'){b.lapStart=this.time;b.sensorTimes[0]=this.time;b.nextSensor=1}
    }
    if(b.status!=='active')continue;
    previous.set(b.id,b.s);b.impact=Math.max(0,b.impact-dt*3.5);
    const p=t.at(b.s),edge=WIDTH/2-RADIUS,runoff=Math.abs(b.x)>edge&&t.boundary(b.s).escape;
    const grav=-9.81*p.slope/1.4,drag=(.045+.0045*b.v*b.v)*(5/b.mass),roll=.045+.09*b.grip;
-   if(p.lift){b.v+=(5.8-b.v)*dt*5;b.vx*=Math.exp(-dt*4);b.vx+=-b.x*dt*.45}
+   if(p.lift){b.v+=(10.5-b.v)*dt*5;b.vx*=Math.exp(-dt*4);b.vx+=-b.x*dt*.45}
    else {
-    let resistance=drag+roll+(runoff?1.5:0);let next=b.v+(grav-Math.sign(b.v)*resistance)*dt;
+    // Vácuo de uma esfera próxima à frente.
+    const draft=this.mode==='race'&&this.balls.some(a=>a.status==='active'&&a.s>b.s&&a.s-b.s<5&&Math.abs(a.x-b.x)<1.15);
+    let resistance=drag*(draft?.32:1)+roll+(runoff?1.5:0);let next=b.v+(grav+(t.config.id==="monaco"&&b.v<8?1.1:0)+(draft?.55:0)-Math.sign(b.v)*resistance)*dt;
     if(Math.sign(next)!==Math.sign(b.v)&&Math.abs(grav)<resistance)next=0;b.v=next;
     const effective=Math.max(.45,1-p.curve*b.x),outward=-p.curve*(b.v/effective)**2;
     b.vx+=(outward+9.81*p.bank-b.vx*(1.1+b.grip*2.6)+(this.random()-.5)*.65)*dt;

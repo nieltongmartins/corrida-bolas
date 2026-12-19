@@ -34,7 +34,7 @@ function upQuat(up){const v=cross([0,1,0],up),q=[...v,1+up[1]],d=Math.hypot(...q
 function terrain(track){
  let m=new Mesh(),theme=track.config.theme,grass=theme==='desert'?[.52,.38,.23]:theme==='city'?[.21,.30,.29]:[.17,.33,.20],asphalt=[.22,.245,.265],wall=[.24,.27,.29],white=[.92,.94,.93],red=[.83,.10,.12];
  // miniature board, landscaped flat base and support pillars
- m.box([0,-.7,0],[146,1.4,112],grass);
+ m.box([0,-.7,0],track.config.id==='monaco'?[330,1.4,185]:[146,1.4,112],grass);
  let t=track,step=t.ds,n=t.samples.length;
  let point=(i,x,y=0)=>t.point(i*step,x,y);
  let strip=(i,x1,x2,y,c)=>{let lo=Math.min(x1,x2),hi=Math.max(x1,x2);m.quad(point(i,lo,y),point(i,hi,y),point(i+1,hi,y),point(i+1,lo,y),c)};
@@ -92,6 +92,24 @@ function terrain(track){
   if(theme==='city'){let h=2.3+rand()*5.5,w=2+rand()*3;m.box([x,h/2,z],[w,h,w*.8],[.25+rand()*.2,.32,.36]);for(let f=1;f<h;f+=.95)m.box([x,f,z+w*.4+.015],[w*.73,.20,.04],[.70,.80,.82]);}
   else if(theme==='desert'){let h=1.2+rand()*4;m.cylinder([x,0,z],1.2+rand()*1.1,h,[.58,.33,.20],6,.65);}
   else {let h=2.5+rand()*3.5;m.cylinder([x,0,z],.18,h*.5,[.35,.23,.12],7);m.cylinder([x,h*.25,z],.95,h*.75,[.105,.29+rand()*.13,.16],8,.05);}}
+ // Ilhas zebradas e defletores usam os mesmos vértices do motor.
+ for(const o of t.obstacles){
+  const mid=Math.abs(o.x)<3,sign=Math.sign(o.x);
+  const edge=(j,side,h)=>t.point(o.s+j*o.span/12,o.x+(mid?side:side===sign?0:-sign)*o.radius*(1-Math.abs(j)/12),h);
+  for(let j=-12;j<12;j++){
+   const color=j%4<2&&j%4>=0||j%4<-2?[1,.62,.03]:[.10,.13,.16];
+   m.quad(edge(j,-1,.84),edge(j,1,.84),edge(j+1,1,.84),edge(j+1,-1,.84),color);
+   for(let side of [-1,1])m.quad(edge(j,side,0),edge(j,side,.84),edge(j+1,side,.84),edge(j+1,side,0),color);
+  }
+ }
+ if(t.config.id==='monaco'){
+  m.box([25,.02,57],[149,.08,48],[.04,.35,.51]);
+  for(let i=0;i<9;i++){
+   const x=-30+i*14,z=51+(i%2)*9;
+   m.box([x,.4,z],[3,.7,10],white);m.box([x,1,z],[2.6,.65,5],[.6,.78,.85]);
+   m.box([x,3,z],[.13,6,.13],white);
+  }
+ }
  // Grandstands adjacent to the miniature circuit.
  for(let k=0;k<5;k++){let x=-20+k*10,z=-49;
   if(safe(x,z,6)){for(let r=0;r<5;r++){m.box([x,.45+r*.40,z-r*.65],[9,.9+r*.8,.73],[.35,.39,.42]);for(let j=0;j<12;j++)m.box([x-4.1+j*.73,.98+r*.8,z-r*.65],[.47,.18,.49],(j+r)%3?[.65,.69,.71]:[.17,.48,.62])}}}
@@ -111,12 +129,20 @@ export class Renderer{
  gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
  camera(race,mode,selected,manual,dt){
   let t=this.track,b=race.balls.find(b=>b.id===selected)||race.standings()[0],p=t.at(b.s),center=t.center(b.s,b.x),d=[p.tx,0,p.tz],side=[p.nx,0,p.nz],eye,target,name;
-  if(mode==='overview'||(mode==='broadcast'&&race.state==='ready')){eye=[100,113,101];target=[0,7,0];name='Vista aérea'}
+  if(mode==='overview'){
+   target=t.point(b.s+2,b.x*.5,.6);
+   eye=[center[0]-5,center[1]+19,center[2]+7];name='Aérea móvel'
+  }
+  else if(mode==='broadcast'&&race.state==='ready'){eye=t.point(-12,7,9);target=t.point(-2,0,1);name='Grid'}
   else if(mode==='onboard'){eye=[center[0]+d[0]*.22,center[1]+.98,center[2]+d[2]*.22];target=t.point(b.s+16,b.x,1.1);name='Onboard · '+b.name}
   else if(mode==='cinema'){let a=race.time*.25;eye=[center[0]+Math.cos(a)*12,center[1]+5.8,center[2]+Math.sin(a)*12];target=[center[0]+d[0]*2,center[1],center[2]+d[2]*2];name='Cinematográfica · '+b.name}
   else if(mode==='chase'){eye=[center[0]-d[0]*9+side[0]*3,center[1]+6,center[2]-d[2]*9+side[2]*3];target=t.point(b.s+7,b.x,1);name='Perseguição · '+b.name}
   else {
    let cams=t.config.cameras,L=t.length,idx=manual;
+   if(mode==='fixed'&&manual<0){
+    const u=((b.s%L)+L)%L/L;
+    idx=cams.reduce((k,v,i)=>Math.abs(v-u)<Math.abs(cams[k]-u)?i:k,0);
+   }
    if(mode==='broadcast'){
     const order=race.standings().filter(b=>b.status==='active'),slot=Math.floor(race.time/8);
     if(this.directorSerial!==race.serial||this.directorSlot!==slot||!order.some(b=>b.id===this.directorId)){
@@ -127,11 +153,17 @@ export class Renderer{
     b=order.find(b=>b.id===this.directorId)||race.standings()[0];let u=((b.s%L)+L)%L/L;idx=cams.reduce((best,v,i)=>Math.min(Math.abs(v-u),1-Math.abs(v-u))<Math.min(Math.abs(cams[best]-u),1-Math.abs(cams[best]-u))?i:best,0)}
    idx=clamp(idx,0,cams.length-1);let s=cams[idx]*L,q=t.at(s),sign=idx%2?1:-1;
    eye=t.point(s-5,sign*14,10);target=t.point(s+5,0,.8);
-   if(mode==='broadcast'){let bp=t.center(b.s,b.x);target=target.map((v,i)=>mix(v,bp[i],.78))}
-   name='Câmera '+String(idx+1).padStart(2,'0')+(mode==='broadcast'?' · TV automática':' · Fixa');
+   if(mode==='broadcast'){
+    const shot=Math.floor(race.time/6)%3;
+    const anchor=Math.floor(b.s/19)*19+10;
+    eye=shot===0?t.point(anchor,sign*8,5):shot===1?t.point(b.s-7,2,3.8):t.point(b.s+5,-6,5);
+    target=t.center(b.s,b.x);idx=Math.floor(b.s/19);
+    name='TV '+shot+' · '+idx;
+   }else if(manual<0)target=t.center(b.s,b.x);
+   if(mode!=='broadcast')name='Câmera '+String(idx+1).padStart(2,'0')+(mode==='broadcast'?' · TV automática':' · Fixa');
   }
-  let key=mode+':'+(mode==='broadcast'?name:mode==='fixed'?manual:selected);
-  if(!this.eye||this.camKey!==key){this.eye=eye;this.target=target}else{let f=1-Math.exp(-dt*5.4);this.eye=this.eye.map((v,i)=>mix(v,eye[i],f));this.target=this.target.map((v,i)=>mix(v,target[i],f))}
+  let key=mode+':'+(mode==='broadcast'?name:mode==='fixed'?name:selected);
+  if(!this.eye||this.camKey!==key){this.eye=eye;this.target=target}else{let f=1-Math.exp(-dt*14);this.eye=this.eye.map((v,i)=>mix(v,eye[i],f));this.target=this.target.map((v,i)=>mix(v,target[i],f))}
   this.camKey=key;this.camName=name;return mode==='overview'||(mode==='broadcast'&&race.state==='ready')?43:mode==='onboard'?70:51;
  }
  render(race,mode,selected,manual,dt,showLabels=true){
@@ -147,11 +179,10 @@ export class Renderer{
   gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);this.draw(this.static);
   // Belt slats move uphill independently of camera and paused time.
   const t=this.track;let belts=[[t.config.liftStart,.94],...(t.config.midLift?[t.config.midLift]:[])];
-  for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*5.8)%2.5;s<end;s+=2.5){let p=t.at(s);this.draw(this.disc,t.point(s,0,.065),[.16,1,3.0],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
+  for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*10.5)%2.5;s<end;s+=2.5){let p=t.at(s);this.draw(this.disc,t.point(s,0,.065),[.16,1,3.0],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
   const markers=[];
   for(let b of race.balls){if(['waiting','retired','finished'].includes(b.status))continue;let p=t.at(b.s),pos=t.center(b.s,b.x),surface=t.frame(b.s,b.x),tilt=upQuat(surface.up);
    this.draw(this.disc,t.point(b.s,b.x,.055),[.75,1,.72],[.09,.10,.11],0,0,0,1,tilt);
-   if(b.impact>.08){const size=.85+(1-b.impact)*.8;this.draw(this.ring,t.point(b.s,b.x,.075),[size,1,size],b.impactKind==='wall'?[1,.59,.18]:[.75,.94,1],0,0,0,1,tilt)}
    this.draw(this.sphere,pos,[RADIUS,RADIUS,RADIUS],rgb(b.color),0,0,1,0,b.q);
    if(showLabels&&mode!=='onboard'&&(b.id===selected||mode==='overview'||mode==='broadcast')){
     let v=transform(vp,[pos[0],pos[1]+1.1,pos[2]]);if(v[3]<=0)continue;let x=(v[0]/v[3]+1)*w/2,y=(1-v[1]/v[3])*h/2;if(x<0||x>w||y<0||y>h)continue;

@@ -1,8 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,STEP,WIDTH,RADIUS} from '../physics.js';
 const advance=(r,seconds)=>{for(let i=0;i<seconds/STEP&&r.state!=='finished';i++)r.step()};
-test('três circuitos fechados, esteiras e áreas de escape',()=>{for(let c of TRACKS){let t=makeTrack(c);assert(t.length>250);assert.deepEqual(t.point(0),t.point(t.length));assert(t.samples.some(p=>p.lift));assert(t.samples.some(p=>p.escape));assert(t.samples.every(p=>Number.isFinite(p.curve)));}});
+test('quatro circuitos fechados, esteiras e áreas de escape',()=>{for(let c of TRACKS){let t=makeTrack(c);assert(t.length>250);assert.deepEqual(t.point(0),t.point(t.length));assert(t.samples.some(p=>p.lift));assert(t.samples.some(p=>p.escape));assert(t.samples.every(p=>Number.isFinite(p.curve)));}});
 test('22 esferas, IDs estáveis e valores seguros',()=>{let ds=sanitizeDrivers([{name:'TESTE',color:'#112233',mass:99,grip:-1}]);assert.equal(ds.length,22);assert.equal(ds[0].mass,15);assert.equal(ds[0].grip,.15);assert.equal(ds[0].color,'#112233');assert.equal(ds[21].id,22)});
-for(let config of TRACKS)test(config.name+': classificação e corrida terminam e preservam o grid',()=>{let r=new Race(makeTrack(config),defaultDrivers(),{laps:2,qualLaps:1,retire:false});r.reset('qual');r.start();advance(r,240);assert.equal(r.state,'finished');assert.equal(r.grid.length,22);let best=r.standings().map(b=>b.best);assert(best.every(Number.isFinite));assert.deepEqual(best,[...best].sort((a,b)=>a-b));let grid=[...r.grid];r.reset('race');assert.deepEqual(r.balls.map(b=>b.id),grid);r.start();advance(r,350);assert.equal(r.state,'finished');assert.equal(r.finishOrder.length,22);assert(r.balls.every(b=>b.laps===2));});
+for(let config of TRACKS)test(config.name+': classificação e corrida terminam e preservam o grid',()=>{let r=new Race(makeTrack(config,2026),defaultDrivers(),{laps:2,qualLaps:1,retire:false});r.reset('qual');r.start();advance(r,240);assert.equal(r.state,'finished');assert.equal(r.grid.length,22);let best=r.standings().map(b=>b.best);assert(best.every(Number.isFinite));assert.deepEqual(best,[...best].sort((a,b)=>a-b));let grid=[...r.grid];r.reset('race');assert.deepEqual(r.balls.map(b=>b.id),grid);r.start();advance(r,350);assert.equal(r.state,'finished');assert.equal(r.finishOrder.length,22);assert(r.balls.every(b=>b.laps===2));});
 test('pausa congela tempo e posição; retomada continua',()=>{let r=new Race(makeTrack(TRACKS[0]),defaultDrivers());r.start();advance(r,5);r.pause();let t=r.time,p=r.balls[0].s;advance(r,2);assert.equal(r.time,t);assert.equal(r.balls[0].s,p);r.start();advance(r,1);assert(r.time>t)});
 test('massa afeta velocidade por arrasto sem alterar gravidade',()=>{let ds=defaultDrivers();ds[0].mass=3;ds[1].mass=15;let r=new Race(makeTrack(TRACKS[0]),ds);r.reset('qual');r.start();advance(r,17);assert(r.balls[1].v>r.balls[0].v)});
 test('saída de pista pode recuperar ou gerar abandono',()=>{let t=makeTrack(TRACKS[0]),r=new Race(t,defaultDrivers(),{retire:true});r.state='running';let b=r.balls[0];b.status='active';b.s=.23*t.length;b.x=WIDTH/2+3.2;b.v=4;b.vx=1;r.step();assert.equal(b.status,'retired');let r2=new Race(t,defaultDrivers(),{retire:false});r2.state='running';b=r2.balls[0];b.status='active';b.s=.23*t.length;b.x=WIDTH/2+3.2;b.v=4;b.vx=1;r2.step();assert.equal(b.status,'active');assert(b.vx<0)});
@@ -49,4 +49,16 @@ test('esfera bloqueada recebe assistência automática, sem alterar a contagem d
 });
 test('randomização reproduzível e segura: apenas participantes ativos',()=>{
  const initial=defaultDrivers(),a=randomizeDrivers(initial,555,4),b=randomizeDrivers(initial,555,4);assert.deepEqual(a,b);assert.notDeepEqual(a.slice(0,4),initial.slice(0,4));assert.deepEqual(a.slice(4),initial.slice(4));assert(a.slice(0,4).every((d,i)=>d.id===initial[i].id&&d.name===initial[i].name&&d.mass>=3&&d.mass<=15&&d.grip>=.15&&d.grip<=.95&&/^#[0-9a-f]{6}$/.test(d.color)));assert.equal(randomizeDrivers(initial,555,4,{colors:false})[0].color,initial[0].color);
+});
+test('Sorteio reproduzível e desvio físico pelos dois lados da ilha',()=>{
+ for(const c of TRACKS){
+  const t=makeTrack(c,2026),r=new Race(t,defaultDrivers());
+  assert.deepEqual(t.obstacles,makeTrack(c,2026).obstacles);
+  assert.notDeepEqual(t.obstacles,makeTrack(c,19).obstacles);
+  const o=t.obstacles[0];
+  for(const side of [-1,1]){
+   const b={s:o.s-o.span/2,x:o.x+side*.1,v:9,vx:0};
+   r.obstacleContact(b);assert(b.vx*side>0&&b.v<9);
+  }
+ }
 });

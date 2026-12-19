@@ -1,6 +1,6 @@
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.2.1**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **0.3.0**.
 
 ## Executar
 
@@ -14,18 +14,18 @@ Acesse http://localhost:8080 em um navegador com WebGL. Abrir `index.html` via `
 
 ## Como utilizar
 
-1. Escolha Serra do Vento, Porto Aurora ou Cânion Rubro e **1 a 22 esferas** (uma esfera permite treino solo).
+1. Escolha Serra do Vento, Porto Aurora, Mônaco ou Cânion Rubro e **1 a 22 esferas** (uma esfera permite treino solo).
 2. Em **Configurações**, personalize nome, cor, massa (3–15 g), aderência, rebote das paredes, rebote entre esferas, atrito das paredes, semente, voltas de classificação e permissão de abandono. Use **Randomizar esferas** para sortear massa/aderência e, opcionalmente, cores dos participantes ativos, preservando nomes e as configurações dos demais.
 3. Clique em **Classificar + corrida**: as esferas são liberadas individualmente, sem colisões entre elas, e o melhor tempo de cada uma define a posição de largada. Por padrão há uma intermissão de 8 segundos, seguida da largada automática com esse grid. Desmarque a opção correspondente nas configurações para fazer o início manualmente.
 4. Também é possível iniciar uma corrida diretamente, selecionar número de voltas, pausar, retomar ou reiniciar.
-5. Escolha entre TV automática (direção acompanha líder e disputas), vista aérea, seis câmeras fixas por pista, onboard, perseguição e cinematográfica. Selecione qualquer esfera ativa.
+5. Escolha entre TV automática (direção acompanha líder e disputas), vista aérea, câmeras fixas por setor, onboard, perseguição e cinematográfica. Selecione qualquer esfera ativa.
 6. Gráficos da transmissão: **TV temporária** (padrão) mostra posições, intervalos, tempos, telemetria e eventos por alguns segundos, com períodos de imagem limpa. Os gráficos estão no rodapé, sem cobrir a pista; o minimapa acompanha as posições reais e permanece disponível (controle Mapa). **Tela limpa** mantém apenas o circuito, mapa opcional e os indicadores básicos; **Painel completo** permite consultar toda a cronometragem permanentemente.
 7. O ritmo padrão de 1× é calibrado para 1,65 segundos de simulação por segundo de exibição, sem mudar as forças, os cruzamentos de sensores ou os tempos de volta simulados. Em Configurações, selecione Original, Moderado, TV ou Rápido. Largada e intermissão mantêm seus tempos reais.
 8. Ao final, consulte pódio e resultado completo. A configuração permanece no navegador e pode ser exportada/importada em JSON; arquivos antigos são compatíveis.
 
-## Tecnologia e regras da v0.2.1
+## Tecnologia e regras da v0.3.0
 
-- WebGL e geometria 3D procedural: três circuitos, declives, zebras, áreas de escape, muros baixos, pneus, arquibancadas, esteiras e cenários temáticos.
+- WebGL e geometria 3D procedural: quatro circuitos, declives, zebras, áreas de escape, muros baixos, pneus, arquibancadas, esteiras e cenários temáticos.
 - Orientação tridimensional de cada esfera por quatérnion normalizado, com velocidade angular de rolagem calculada em coordenadas do mundo a partir da superfície e da velocidade longitudinal/lateral. Atrito de contato gera torque adicional durante impactos. O corpo não é deformável.
 - Motor de movimento sobre superfície com passo fixo de 120 Hz, gravidade, resistência, colisões iterativas entre esferas (massa, impulso, restituição, atrito e separação física), impactos nas paredes com rebote e perda tangencial. As cores dos anéis de impacto distinguem parede e outra esfera.
 - Paredes e limites de escape compartilham a mesma descrição geométrica; os ombros afunilam nas transições. O centro da esfera é limitado pela sua dimensão física, evitando atravessar a barreira. Área aberta pode resultar em abandono, ou retorno controlado se DNF estiver desabilitado.
@@ -53,3 +53,11 @@ Testes unitários cobrem as três pistas, conclusão das sessões, grid e transi
 - Mais cenas de TV: drone, grua, zoom, replay e câmera automática por ultrapassagem.
 - Setores, acidentes, bandeiras e safety car mecânico.
 - Campeonatos, equipes, histórico, locução e ambiente de circuitos.
+
+## V0.3.0
+
+Mônaco adapta a silhueta da referência a uma pista de gravidade de 839 m com duas esteiras e propulsão auxiliar abaixo de 8 m/s fora das esteiras. A elevação é original. Não reproduz a infraestrutura real ou um túnel fechado.
+
+Antes da classificação, use **Sortear obstáculos**. A semente também controla a largada e é salva nas configurações. Randomizar esferas também troca a semente. As ilhas deixam duas passagens e os defletores obrigam a mudar a linha. O traçado permanece estável entre classificação e corrida.
+
+Os botões numerados são ordenados por posição. Toque para acompanhar uma esfera ou marque **Seguir posição** para trocar de alvo nas ultrapassagens. **Fixa → Por setor** troca automaticamente de posto. A escolha de um posto numerado mantém o enquadramento manual.
