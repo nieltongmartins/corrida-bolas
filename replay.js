@@ -5,7 +5,7 @@ const PRE=2.6,POST=2.1;
 const lerp=(a,b,t)=>a+(b-a)*t;
 const snapshot=(race)=>({time:race.time,order:race.standings().map(b=>b.id),balls:race.balls.map(b=>({
  id:b.id,name:b.name,color:b.color,extra:b.extra?.slice(),s:b.s,x:b.x,h:b.h||0,air:b.air,v:b.v,vx:b.vx,q:[...b.q],
- fallPos:b.fallPos?.slice(),retireReason:b.retireReason,status:b.status,laps:b.laps,finish:b.finish,best:b.best,last:b.last
+ fallPos:b.fallPos?.slice(),retireReason:b.retireReason,status:b.status,laps:b.laps,lapStart:b.lapStart,finish:b.finish,best:b.best,last:b.last
 }))});
 function interpolate(a,b,t){
  if(!b||a===b)return {...a,time:t,order:a.order.slice(),balls:a.balls.map(x=>({...x,q:x.q.slice(),extra:x.extra?.slice(),fallPos:x.fallPos?.slice()}))};

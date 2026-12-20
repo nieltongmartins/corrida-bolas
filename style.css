@@ -399,3 +399,89 @@
  .immersive .camera-extra{min-height:29px}
  .immersive .camera-extra button{min-height:28px;padding:4px 7px}
 }
+
+/* V1.0.9 — placar de transmissão compacto, cronômetro duplo e leitura rápida. */
+.transmission-footer{
+ background:linear-gradient(110deg,#111d2a 0%,#0d1722 56%,#0c1620 100%);
+ border-top:1px solid #344559;border-bottom:1px solid #28394a;
+ padding:8px 10px;gap:9px;grid-template-columns:minmax(0,1fr) 108px;min-height:0
+}
+.transmission-footer.map-off{grid-template-columns:minmax(0,1fr)}
+.tv-information{gap:5px;min-height:0}
+.tv-status{display:grid;grid-template-columns:minmax(0,1fr) minmax(148px,auto);align-items:center;gap:8px;padding:0;letter-spacing:0}
+.tv-race-state{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;min-width:0}
+#tvLap{font-size:12px;font-weight:780;letter-spacing:.065em;line-height:1.25;color:#e7f0f8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tv-lap-progress{width:min(100%,108px);height:3px;border-radius:5px;background:#28394b;overflow:hidden}
+.tv-lap-progress i{display:block;width:100%;height:100%;border-radius:inherit;background:#44d9b8;transform:scaleX(0);transform-origin:left center;transition:transform .16s linear}
+.tv-lap-progress.lap-complete i{background:#80ead2}
+#sectorFlag{font-size:9px;line-height:1.1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid #806933;background:#362f1d;color:#f9dc85;padding:4px 5px;border-radius:5px}
+.tv-clock-stack{display:grid;gap:0;align-content:center;min-width:0;background:#0a1420;border:1px solid #293a4e;border-radius:8px;padding:3px 7px;box-shadow:inset 0 1px #ffffff07}
+.tv-clock-line{display:grid;grid-template-columns:auto minmax(0,1fr) 8px;gap:6px;align-items:center;min-width:0;padding:3px 0;margin:0;font-variant-numeric:tabular-nums;text-align:left}
+.tv-clock-line small{font-size:9px;color:#92a9bc;font-weight:650;letter-spacing:.02em;white-space:nowrap}
+.tv-clock-line strong{font-size:15px;line-height:1.15;text-align:right;font-weight:760;letter-spacing:-.025em;color:#f3f7fb;white-space:nowrap}
+button.tv-lap-clock{border:0;border-radius:0;background:transparent;box-shadow:none;border-top:1px solid #213246;width:100%;padding:4px 0 2px;font:inherit;min-height:0;color:inherit}
+.tv-lap-clock strong{color:#83e9d1;font-size:14px}
+.tv-lap-clock .lap-clock-chevron{color:#7493a6;font-size:11px;line-height:1}
+.tv-lap-clock[aria-expanded=true] .lap-clock-chevron{transform:rotate(180deg)}
+.tv-lap-clock:disabled{opacity:1;cursor:default}
+.tv-lap-clock:disabled .lap-clock-chevron{visibility:hidden}
+.transmission-footer .mini-map,.tv-clean .transmission-footer .mini-map{
+ border:1px solid #28394b;border-radius:8px;background:#0a1420;padding:6px 4px;gap:3px
+}
+.transmission-footer .mini-map div{color:#89a3b7;font-size:8px;font-weight:650;letter-spacing:.12em}
+.transmission-footer .mini-map canvas{height:74px;max-height:100%;object-fit:contain}
+.transmission-footer .tv-graphic{padding:0;flex:initial}
+.transmission-footer .tv-graphic-head{height:auto;min-height:15px}
+.transmission-footer .tv-graphic h2{font-size:11px;color:#a5b7c9;font-weight:680;letter-spacing:.02em}
+#tvBody{gap:4px;margin-top:4px}
+.transmission-footer .tv-row,.transmission-footer .tv-primary{background:#152333;border:1px solid #293b4f;border-radius:6px;padding:5px 6px;min-width:0}
+.transmission-footer .tv-row b{color:#f2f6fb;font-size:12px;font-weight:730}
+.transmission-footer .tv-primary strong{font-size:14px;font-weight:780;letter-spacing:-.02em}
+.transmission-footer .tv-primary small{color:#a9bed1}
+.tv-graphic[data-type=fastest] .tv-primary{border-color:#7055a6;background:#231e36}
+.tv-graphic[data-type=fastest] .tv-primary strong{color:#dbc1ff}
+.transmission-footer .tv-meter{height:2px;margin:3px 1px 0;border-radius:2px;opacity:.7}
+.tv-idle{padding:3px 1px;min-height:29px}
+.finish-ticker{padding:0;gap:4px}
+.finish-ticker>span{background:linear-gradient(120deg,#173334,#132627);border:1px solid #2b4a49;border-left:2px solid #52dabb;border-radius:7px;padding:5px 7px;gap:3px}
+.finish-ticker strong{font-size:12px;color:#dff6ee}
+.finish-ticker small{font-size:10px;color:#b4d5ce}
+.broadcast-actions{background:#0c1621;border-color:#2b3b4d;gap:5px;padding:5px 8px}
+.broadcast-actions button{font-size:11px;padding:6px 9px;border-radius:7px;min-height:33px;background:#132130;border-color:#2c4054}
+.immersive .screen-tools{top:7px;right:8px;gap:4px;align-items:center}
+.immersive .screen-tools button{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:4px 7px;background:#091624aa;color:#eef6fa;border:1px solid #c7e4f334;border-radius:7px;box-shadow:none;font-size:11px;font-weight:600;backdrop-filter:blur(8px)}
+.immersive .screen-tools button:hover{background:#0a1727e6}
+.immersive .screen-tools button:focus-visible{outline:2px solid #75d7c1;outline-offset:1px}
+.immersive .screen-tools button[hidden]{display:none!important}
+#aerialFit{white-space:nowrap;font-size:11px}
+#aerialFit[aria-pressed=true]{color:#a7eedc;background:#16413d;border-color:#39bfa5}
+.lap-history-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px;max-height:240px;overflow:auto}
+.lap-history-item{display:grid;gap:5px;border:1px solid #304256;background:#172636;padding:8px;border-radius:7px;font-variant-numeric:tabular-nums}
+.lap-history-item small{font-size:10px;font-weight:650;color:#9fb3c7}
+.lap-history-item strong{font-size:15px;color:#edf5fb}
+.lap-history-item.lap-best{border-color:#775da9;background:#25213a}.lap-best strong{color:#dbb9ff}
+.lap-history-item.lap-current{border-color:#317e73}.lap-current strong{color:#83e9d1}
+.immersive .lap-history-list{max-height:none;overflow:visible}
+@media(max-width:760px){
+ .transmission-footer{grid-template-columns:minmax(0,1fr) 78px;padding:6px;gap:5px}
+ .transmission-footer.map-off{grid-template-columns:minmax(0,1fr)}
+ .tv-information{gap:4px}
+ .tv-status{grid-template-columns:minmax(0,1fr) minmax(128px,auto);gap:5px}
+ #tvLap{font-size:10px;letter-spacing:.035em}
+ #sectorFlag{font-size:8px;padding:3px 4px}
+ .tv-clock-stack{padding:2px 5px;border-radius:7px}
+ .tv-clock-line{gap:4px;grid-template-columns:auto minmax(0,1fr) 7px;padding:3px 0}
+ .tv-clock-line small{font-size:8px}.tv-clock-line strong{font-size:14px}.tv-lap-clock strong{font-size:13px}
+ .transmission-footer .mini-map,.tv-clean .transmission-footer .mini-map{padding:4px 2px}
+ .transmission-footer .mini-map canvas{height:65px}
+ .transmission-footer .tv-primary,.transmission-footer .tv-row{padding:4px 4px}
+ .transmission-footer .tv-row b{font-size:11px}
+ .transmission-footer .tv-primary strong{font-size:13px}
+ .transmission-footer .tv-primary small{font-size:9px}
+ .transmission-footer .tv-graphic h2{font-size:10px}
+ .finish-ticker>span{min-width:0;padding:4px 5px}.finish-ticker strong{font-size:11px}.finish-ticker small{font-size:9px}
+ .camera-extra#aerialControls{gap:4px;flex-wrap:wrap}
+ #aerialFit{padding:5px 7px}
+}
+@media(max-width:365px){.transmission-footer{grid-template-columns:minmax(0,1fr) 65px}.tv-status{grid-template-columns:minmax(0,1fr) minmax(118px,auto)}.tv-clock-line strong{font-size:13px}.tv-lap-clock strong{font-size:12px}}
+@media(max-height:500px) and (orientation:landscape){.immersive .transmission-footer{min-height:0;padding:4px 8px}.immersive .tv-information{min-height:0;gap:3px}.immersive .transmission-footer .mini-map canvas{height:52px}.immersive .tv-status{grid-template-columns:minmax(0,1fr) minmax(142px,auto)}.immersive .screen-tools button{min-height:27px}}

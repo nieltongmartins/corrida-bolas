@@ -5,16 +5,16 @@
 <title>Arena Marble Racing · Corrida de Esferas</title>
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
-<meta name="app-version" content="1.0.8">
-<meta name="app-revision" content="1.0.8-99b22dd0b59a">
-<link rel="stylesheet" href="style.css?v=1.0.8-99b22dd0b59a">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.8-99b22dd0b59a","./physics.js":"./physics.js?v=1.0.8-99b22dd0b59a","./renderer.js":"./renderer.js?v=1.0.8-99b22dd0b59a","./broadcast.js":"./broadcast.js?v=1.0.8-99b22dd0b59a","./playback.js":"./playback.js?v=1.0.8-99b22dd0b59a","./updates.js":"./updates.js?v=1.0.8-99b22dd0b59a","./replay.js":"./replay.js?v=1.0.8-99b22dd0b59a","./championship.js":"./championship.js?v=1.0.8-99b22dd0b59a","./circuits.js":"./circuits.js?v=1.0.8-99b22dd0b59a","./grand-prix.js":"./grand-prix.js?v=1.0.8-99b22dd0b59a"}}</script>
+<meta name="app-version" content="1.0.9">
+<meta name="app-revision" content="1.0.9-2309f4747037">
+<link rel="stylesheet" href="style.css?v=1.0.9-2309f4747037">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.9-2309f4747037","./physics.js":"./physics.js?v=1.0.9-2309f4747037","./renderer.js":"./renderer.js?v=1.0.9-2309f4747037","./broadcast.js":"./broadcast.js?v=1.0.9-2309f4747037","./playback.js":"./playback.js?v=1.0.9-2309f4747037","./updates.js":"./updates.js?v=1.0.9-2309f4747037","./replay.js":"./replay.js?v=1.0.9-2309f4747037","./championship.js":"./championship.js?v=1.0.9-2309f4747037","./circuits.js":"./circuits.js?v=1.0.9-2309f4747037","./grand-prix.js":"./grand-prix.js?v=1.0.9-2309f4747037"}}</script>
 <!-- release:end -->
 </head>
 <body>
 <header class="topbar">
  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ARENA <b>MARBLE</b><small>RACING SIMULATOR</small></span></a>
- <div class="header-right"><span class="build">V1.0.8</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Modo imersivo em tela cheia" title="Modo imersivo">⛶</button></div>
+ <div class="header-right"><span class="build">V1.0.9</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Modo imersivo em tela cheia" title="Modo imersivo">⛶</button></div>
 </header>
 <main id="main">
  <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 class="track-title"><span id="trackFlag" aria-hidden="true" hidden></span><span id="trackName">Serra do Vento</span></h1><p id="trackMeta"></p><p id="courseInfo"></p><p id="routeKey"><span>» Acelera</span> · <span>═ Reduz</span> · <span>↔ Pino móvel</span></p></div><div class="track-picker"><label for="trackSelect">Circuito</label><div class="track-picker-controls"><select id="trackSelect" aria-label="Selecionar circuito"></select><button type="button" class="button secondary" id="trackCatalogBtn">▦ Catálogo</button></div></div></div>
@@ -30,7 +30,7 @@
   <section class="broadcast" aria-label="Transmissão 3D">
    <div class="stage" id="stage">
     <canvas id="scene" aria-label="Circuito tridimensional de corrida de esferas"></canvas><canvas id="labels" aria-hidden="true"></canvas>
-    <div class="screen-tools"><button id="screenPlay">Iniciar</button><button id="screenCams">Câmeras</button><button id="screenExit">Sair</button></div>
+    <div class="screen-tools" aria-label="Controles da tela cheia"><button id="screenPlay" type="button" hidden>Iniciar</button><button id="screenCams" type="button" aria-label="Alternar controles de câmera" title="Câmeras">◉ <span>Câmeras</span></button><button id="screenExit" type="button" aria-label="Sair da tela cheia" title="Sair da tela cheia">⌟ <span>Sair</span></button></div>
     <div class="stage-top"><div class="live-tag" id="liveBadge"><span></span><b id="liveText">SIMULAÇÃO</b></div></div>
     <div class="countdown" id="countdown" hidden></div>
     <div id="replayBadge" class="replay-badge" hidden><span>REPLAY · CÂMERA LENTA</span><button id="skipReplay" type="button">Voltar à prova</button></div>
@@ -39,7 +39,10 @@
    </div>
    <div class="transmission-footer" id="transmissionFooter" aria-label="Rodapé da transmissão">
     <div class="tv-information">
-     <div class="tv-status"><span id="tvLap">PRÉ-LARGADA</span><button id="sectorFlag" type="button" aria-expanded="false" aria-controls="flagPanel" title="Consultar motivo da bandeira amarela" hidden></button><span id="tvClock">0:00.000</span></div>
+     <div class="tv-status">
+      <div class="tv-race-state"><span id="tvLap">PRÉ-LARGADA</span><div class="tv-lap-progress" aria-hidden="true"><i id="tvLapProgress"></i></div><button id="sectorFlag" type="button" aria-expanded="false" aria-controls="flagPanel" title="Consultar motivo da bandeira amarela" hidden></button></div>
+      <div class="tv-clock-stack"><div class="tv-clock-line"><small>TOTAL</small><strong id="tvClock">0:00.000</strong></div><button class="tv-clock-line tv-lap-clock" type="button" id="tvLapClockButton" aria-expanded="false" aria-controls="lapHistoryPanel" title="Consultar tempos de todas as voltas do líder"><small id="tvLapClockLabel">VOLTA P1</small><strong id="tvLapClock">—</strong><span aria-hidden="true" class="lap-clock-chevron">⌄</span></button></div>
+     </div>
      <div class="tv-idle" id="tvIdle"><div class="on-screen-card" id="onScreen"><span class="driver-ball" id="selectedBall"></span><div><small id="focusLabel">ESFERA SELECIONADA</small><strong id="selectedName">01 · Rubro</strong></div><div class="speed"><b id="selectedSpeed">0.0</b><small>km/h</small></div></div><div class="tv-leader" id="tvLeader" hidden><span class="ball-dot" id="tvLeaderBall"></span><span id="tvLeaderName"></span></div><div id="tvBattle" class="tv-battle" hidden><span id="tvBattleTitle"></span><div id="tvBattleDrivers"></div></div></div>
      <div id="finishTicker" class="finish-ticker" aria-label="Tempos de chegada" hidden></div>
      <div class="replay-detail" id="replayDetail" hidden></div><div class="tv-graphic" id="tvGraphic" hidden><div class="tv-graphic-head"><h2 id="tvTitle"></h2><span id="tvRound" class="sr-only"></span><span id="tvKicker" class="sr-only"></span></div><div id="tvBody"></div><div class="tv-meter" id="tvMeter"></div></div>
@@ -59,9 +62,13 @@
     <span class="action-spacer"></span><button id="toggleCameras" type="button" aria-expanded="true" aria-controls="cameraDeck">Câmeras <span aria-hidden="true">⌄</span></button><button id="immersiveBtn" type="button" title="Expandir transmissão sem outros painéis">⛶ <span>Imersão</span></button>
    </div>
    <div class="live-camera-tools" id="liveCameraTools" hidden>
-    <div id="aerialControls" class="camera-extra" hidden><label for="aerialZoom">Zoom aéreo</label><button type="button" id="aerialZoomOut" aria-label="Diminuir zoom">−</button><input id="aerialZoom" type="range" min="0.6" max="2.4" step="0.1" value="1" aria-label="Zoom da câmera aérea"><button type="button" id="aerialZoomIn" aria-label="Aumentar zoom">+</button><button type="button" id="aerialZoomReset" title="Restaurar zoom padrão" aria-label="Restaurar zoom padrão">1,0×</button></div>
+    <div id="aerialControls" class="camera-extra" hidden><label for="aerialZoom">Zoom aéreo</label><button type="button" id="aerialZoomOut" aria-label="Diminuir zoom">−</button><input id="aerialZoom" type="range" min="0.1" max="4" step="0.1" value="1" aria-label="Zoom da câmera aérea"><button type="button" id="aerialZoomIn" aria-label="Aumentar zoom">+</button><button type="button" id="aerialZoomReset" title="Restaurar zoom padrão" aria-label="Restaurar zoom padrão">1,0×</button><button type="button" id="aerialFit" title="Enquadrar todo o circuito">Circuito</button></div>
     <div id="onboardControls" class="camera-extra" hidden><span>Visão onboard</span><div class="view-segments" role="group" aria-label="Direção da câmera onboard"><button type="button" id="onboardFront" aria-pressed="true">↑ Frente</button><button type="button" id="onboardRear" aria-pressed="false">↓ Trás</button></div></div>
    </div>
+   <section id="lapHistoryPanel" class="replay-library lap-history-panel" aria-labelledby="lapHistoryTitle" hidden>
+    <div class="replay-library-head"><div><h2 id="lapHistoryTitle">Tempos de volta · P1</h2><p id="lapHistoryDriver" class="muted"></p></div><button type="button" class="button secondary" id="closeLapHistory">Recolher</button></div>
+    <div id="lapHistoryList" class="lap-history-list"></div>
+   </section>
    <section id="replayLibrary" class="replay-library" aria-labelledby="replayLibraryTitle" hidden>
     <div class="replay-library-head"><div><h2 id="replayLibraryTitle">Replays da prova</h2><p id="replayLibraryStatus" class="muted"></p></div><button type="button" class="button secondary" id="closeReplayLibrary">Recolher</button></div>
     <div class="replay-library-tools"><button id="playLatest" class="button primary" type="button" disabled>▶ Último replay</button><label>Tipo <select id="replayFilter" aria-label="Filtrar replays"><option value="all">Todos</option><option value="overtake">Ultrapassagens</option><option value="incident">Incidentes</option><option value="impact">Impactos</option><option value="finish">Chegadas</option></select></label></div>
@@ -157,6 +164,6 @@
  <div class="dialog-actions"><button id="exportTrack" type="button">Exportar circuito</button><label class="button secondary file-label">Importar circuito<input id="importTrack" type="file" accept=".json,application/json"></label><button id="saveTrack" class="button primary" type="button">Salvar e pilotar</button></div>
  </dialog>
  <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=1.0.8-99b22dd0b59a"></script>
+<script type="module" src="app.js?v=1.0.9-2309f4747037"></script>
 </body>
 </html>
