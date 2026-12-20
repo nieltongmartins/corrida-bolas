@@ -402,7 +402,7 @@ function updateUI(){
  let log=$('eventLog');log.replaceChildren();if(!race.events.length){let li=document.createElement('li');li.className='muted';li.textContent='Aguardando a largada.';log.append(li)}else for(let event of race.events.slice(0,14)){let li=document.createElement('li'),time=document.createElement('time'),msg=document.createElement('span');time.textContent=formatTime(event.time);msg.textContent=event.message;msg.className=event.kind;li.append(time,msg);log.append(li)}
  }
  $('main').classList.toggle('tv-clean',busy&&prefs.graphicsMode!=='panel');
- $('tvLap').textContent=race.state==='intermission'?'GRID DE LARGADA':qual?'CLASSIF. '+Math.min(race.qualLaps,leader.laps+1)+'/'+race.qualLaps:race.state==='ready'?'PRÉ-LARGADA':race.catchup?'APURAÇÃO FINAL':race.combat?'COMBATE '+Math.min(race.laps,race.combatRound+1)+'/'+race.laps:'VOLTA '+Math.min(race.laps,leader.laps+1)+'/'+race.laps;
+ $('tvLap').textContent=race.state==='intermission'?'GRID DE LARGADA':qual?'CLASSIF. '+Math.min(race.qualLaps,leader.laps+1)+'/'+race.qualLaps:race.state==='ready'?'PRÉ-LARGADA':race.catchup?'APURAÇÃO FINAL':race.combat&&race.state==='finished'?'COMBATE · FINAL':race.combat?'COMBATE '+Math.min(race.laps,race.combatRound+1)+'/'+race.laps:'VOLTA '+Math.min(race.laps,leader.laps+1)+'/'+race.laps;
  updateTVClocks();
  const flags=(race.yellowUntil||[]).map((end,i)=>end>race.time?'S'+(i+1):null).filter(Boolean);
  $('sectorFlag').hidden=!flags.length||race.state!=='running'||!!replay.playing;
@@ -598,7 +598,7 @@ $('highlightSpeed').onchange=()=>{if(replay.playing?.review)replay.playing.speed
 $('highlightSeek').oninput=()=>{replay.seekHighlight(+$('highlightSeek').value/1000);reviewEndedAt=0;updateHighlightPlayback()};
 function renderResultLaps(){
  const id=+$('resultLapDriver').value,b=race.balls.find(x=>x.id===id),leader=race.standings()[0],target=$('resultLapTimes');target.replaceChildren();
- $('resultLapSummary').textContent=b?'Melhor volta: '+formatTime(b.best)+' · Tempo total: '+formatTime(b.finish)+(b.eliminatedLap?' · Eliminada na V'+b.eliminatedLap:b.retireReason?' · '+b.retireReason:''):'';
+ $('resultLapSummary').textContent=b?'Melhor volta: '+formatTime(b.best)+' · Tempo total: '+formatTime(b.finish)+(b.eliminatedLap?' · Eliminada na V'+b.eliminatedLap+' às '+formatTime(b.eliminatedAt):b.retireReason?' · '+b.retireReason:''):'';
  if(!b?.lapTimes.length){target.textContent=b?.retireReason||'Nenhuma volta registrada.';return}
  b.lapTimes.forEach((time,i)=>{const item=document.createElement('div'),name=document.createElement('span'),value=document.createElement('b'),delta=document.createElement('small');
   name.textContent='V'+(i+1);value.textContent=formatTime(time);const ref=b.best;delta.textContent=Number.isFinite(ref)?(time-ref>=0?'+':'−')+Math.abs(time-ref).toFixed(3)+' s vs. melhor':'—';
@@ -626,7 +626,7 @@ function showResults(showDialog=true){
  $('resultSub').textContent=qual?'GRID DE LARGADA':'RESULTADO OFICIAL';$('resultTitle').textContent=qual?'Classificação concluída':race.combat?'Combate concluído':race.winBySurvival?'Vitória por sobrevivência':'Bandeirada final';
  for(let [i,b] of order.filter(b=>b.status==='finished'||race.combat&&b.status==='eliminated').slice(0,3).entries()){let card=document.createElement('div'),ball=document.createElement('span'),name=document.createElement('b'),sub=document.createElement('small');ball.className='driver-ball';paintBall(ball,b);name.textContent=(i+1)+'º · '+b.name;sub.textContent=b.eliminatedLap?'Eliminada · V'+b.eliminatedLap:b.finishReason?'Sobrevivente':formatTime(qual||solo?b.best:b.finish);card.append(ball,name,sub);podium.append(card)}
  $('resultTotalHead').textContent=qual?'GRID':'TEMPO TOTAL';$('resultLapDriver').replaceChildren();
- for(let [i,b] of order.entries()){let tr=document.createElement('tr');td(tr,i+1);td(tr,driverCell(b));td(tr,formatTime(b.best));td(tr,b.status==='eliminated'?'ELIM · V'+b.eliminatedLap:b.status==='retired'?'DNF':solo?formatTime(b.best):qual?'P'+(i+1):formatTime(b.finish));td(tr,gapToLeader(order,b));rows.append(tr);addOption($('resultLapDriver'),b.id,'P'+(i+1)+' · '+b.name);tr.onclick=()=>{$('resultLapDriver').value=b.id;renderResultLaps()}}
+ for(let [i,b] of order.entries()){let tr=document.createElement('tr');td(tr,i+1);td(tr,driverCell(b));td(tr,formatTime(b.best));td(tr,b.status==='eliminated'?formatTime(b.eliminatedAt)+' · ELIM':b.status==='retired'?'DNF':solo?formatTime(b.best):qual?'P'+(i+1):formatTime(b.finish));td(tr,gapToLeader(order,b));rows.append(tr);addOption($('resultLapDriver'),b.id,'P'+(i+1)+' · '+b.name);tr.onclick=()=>{$('resultLapDriver').value=b.id;renderResultLaps()}}
  renderResultLaps();incidentCards($('resultIncidents'),race.incidents||[]);$('resultIncidentPanel').hidden=!(race.incidents||[]).length;
  $('resultHighlights').hidden=qual||solo;$('resultHighlights').textContent='▶ Melhores momentos ('+replay.highlights.clips.length+')';
  $('resultAction').textContent=qual?'Iniciar corrida com este grid':scored?'Ver campeonato':'Fechar resultado';$('resultAction').dataset.season=scored?'yes':'no';if(solo){$('resultTitle').textContent='Teste de volta';$('resultSub').textContent=track.config.name} if(showDialog)$('results').showModal();
@@ -1090,7 +1090,7 @@ function frame(now){
   if(!replay.playing&&!reviewOpen){
    const speed=Number($('speed').value);
    accum=advancePlayback(race,transition.changed?0:real,speed,prefs.basePace,accum,r=>replay.capture(r));
-   if(!race.catchup&&prefs.replays&&mode==='broadcast'&&speed<=2&&replay.canAuto()&&!wipe.transition&&!panelOpen()&&renderer?.director.canInterrupt(replay.latest?.priority)&&['running','finished'].includes(race.state)){
+   if(!race.catchup&&!(race.state==='finished'&&race.catchupAt!==null)&&prefs.replays&&mode==='broadcast'&&speed<=2&&replay.canAuto()&&!wipe.transition&&!panelOpen()&&renderer?.director.canInterrupt(replay.latest?.priority)&&['running','finished'].includes(race.state)){
     replay.start(true);accum=0;
    }
   }

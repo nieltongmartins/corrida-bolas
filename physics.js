@@ -817,7 +817,7 @@ export class Race{
   this.processRaceRules();
   if(this.finishOrder.length>1)this.finishOrder.sort((a,b)=>this.balls.find(x=>x.id===a).finish-this.balls.find(x=>x.id===b).finish);
   if(this.balls.every(b=>['finished','retired','eliminated'].includes(b.status))){
-   this.state='finished';if(this.mode==='qual'){
+   this.state='finished';this.catchup=false;if(this.mode==='qual'){
     this.grid=this.standings().map(b=>b.id);this.qualifiedResults=this.standings().map(b=>({id:b.id,name:b.name,color:b.color,best:b.best}));
     if(this.autoRace){this.state='intermission';this.intermission=8;this.emit('finish','Grid definido · largada automática em instantes');return}
    }

@@ -14,9 +14,12 @@ export class BroadcastGraphics {
   if(events.length)this.seen=Math.max(this.seen,...events.map(e=>e.seq));
   // Uma nova volta rápida recebe prioridade, inclusive quando já há um gráfico no rodapé.
   const fastest=events.filter(e=>e.kind==='lap'&&Number.isFinite(e.lapTime)&&e.lapTime<this.fastest-.001).sort((a,b)=>a.lapTime-b.lapTime)[0];
-  if(fastest){this.fastest=fastest.lapTime;this.queue('fastest',fastest,now,3)}
+  if(fastest)this.fastest=fastest.lapTime;
+  const eliminated=events.find(e=>e.kind==='elimination');
+  if(eliminated)this.queue('event',eliminated,now,4);
+  else if(fastest)this.queue('fastest',fastest,now,3);
   else{
-   const special=events.find(e=>e.kind==='elimination')||events.find(e=>e.kind==='lap'&&(e.id===leader?.id||e.id===selected))||events.find(e=>e.kind==='yellow'&&e.message.includes('abandonou'))||events.find(e=>e.kind==='impact'&&e.id===selected)||events.find(e=>e.kind==='info'&&e.id===selected);
+   const special=events.find(e=>e.kind==='lap'&&(e.id===leader?.id||e.id===selected))||events.find(e=>e.kind==='yellow'&&e.message.includes('abandonou'))||events.find(e=>e.kind==='impact'&&e.id===selected)||events.find(e=>e.kind==='info'&&e.id===selected);
    if(special)this.queue(special.kind==='lap'?'lap':'event',special,now,special.kind==='lap'?2:1);
   }
   // Confirma troca de liderança por pelo menos um segundo simulado em vez de piscar a cada colisão.
