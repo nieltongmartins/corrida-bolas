@@ -419,7 +419,7 @@ export class Race{
   this.track=track;this.flagsEnabled=flags!==false;this.driverCount=countDrivers(driverCount);this.drivers=sanitizeDrivers(drivers).slice(0,this.driverCount);this.laps=clamp(Math.floor(+laps)||5,1,30);this.qualLaps=clamp(Math.floor(+qualLaps)||2,1,5);this.seed=seed;this.retire=retire;this.autoRace=autoRace===true;this.wallRestitution=clamp(+wallRestitution||.64,.15,.95);this.ballRestitution=clamp(+ballRestitution||.72,.15,.95);this.wallFriction=clamp(+wallFriction||.18,.03,.6);this.grid=[];this.serial=0;this.reset('race');
  }
  reset(mode='race'){
-  this.serial++;this.mode=mode;this.time=0;this.countdown=3;this.state='ready';this.events=[];this.eventSequence=0;this.random=rng(this.seed+(mode==='qual'?81:0));this.finishOrder=[];this.incidents=[];this.intermission=0;this.qualifiedResults=null;this.yellowUntil=[0,0,0];this.overtakes=0;
+  this.serial++;this.mode=mode;this.time=0;this.countdown=3;this.state='ready';this.events=[];this.eventSequence=0;this.random=rng(this.seed+(mode==='qual'?81:0));this.finishOrder=[];this.incidents=[];this.intermission=0;this.qualifiedResults=null;this.yellowUntil=[0,0,0];this.yellowFlags=[];this.flagSequence=0;this.overtakes=0;
   if(mode==='qual')this.grid=[];
   const order=this.grid.length===this.driverCount&&mode==='race'&&this.grid.every(id=>this.drivers.some(d=>d.id===id))?this.grid:this.drivers.map(d=>d.id);
   this.balls=order.map((id,i)=>{
@@ -438,10 +438,19 @@ export class Race{
  pause(){if(['running','countdown','intermission'].includes(this.state)){this.previousState=this.state;this.state='paused'}}
  emit(kind,message,ball,details={}){this.events.unshift({seq:++this.eventSequence,kind,message,id:ball?.id,time:this.time,...details});this.events.length=Math.min(48,this.events.length)}
  sector(s){return Math.min(2,Math.floor(this.track.at(s).t*3))}
- caution(b,duration=5){if(this.track.advanced&&this.flagsEnabled&&this.mode==='race')this.yellowUntil[this.sector(b.s)]=Math.max(this.yellowUntil[this.sector(b.s)],this.time+duration)}
+ caution(b,duration=5,reason='Perigo na pista',kind='hazard'){
+  if(!this.track.advanced||!this.flagsEnabled||this.mode!=='race')return;
+  const sector=this.sector(b.s),until=this.time+duration;
+  this.yellowUntil[sector]=Math.max(this.yellowUntil[sector],until);
+  // Agrupar somente a mesma causa, esfera e setor enquanto o alerta estiver ativo.
+  const previous=this.yellowFlags.findLast(f=>f.driverId===b.id&&f.sector===sector+1&&f.kind===kind&&f.reason===reason&&f.until>this.time);
+  if(previous){previous.until=Math.max(previous.until,until);previous.count++;return previous}
+  const flag={id:++this.flagSequence,driverId:b.id,name:b.name,color:b.color,extra:b.extra?.slice(),sector:sector+1,lap:Math.min(this.laps,b.laps+1),time:this.time,until,kind,reason,count:1};
+  this.yellowFlags.push(flag);return flag;
+ }
  retireBall(b,why,kind='stuck'){
   if(b.status==='retired')return;
-  this.caution(b,7);b.status='retired';b.v=0;b.vx=0;b.retireReason=why;
+  this.caution(b,7,why,kind);b.status='retired';b.v=0;b.vx=0;b.retireReason=why;
   const incident=this.incidents.find(i=>i.id===b.id);
   if(incident){incident.end=this.time;incident.reason=why}
   else this.incidents.push({id:b.id,name:b.name,color:b.color,extra:b.extra,kind,reason:why,time:this.time,end:this.time,s:b.s});
@@ -452,7 +461,7 @@ export class Race{
   const t=this.track,p=t.at(b.s),f=t.frame(b.s,b.x),why=kind==='jumped'?'saltou para fora da pista':'caiu pelo bordo elevado da pista';
   const pos=ballCenter(t,b).slice(),vel=planarVelocity(b,f);
   b.fallPos=pos;b.fallVelocity=[vel[0],b.air?b.vy:vel[1],vel[2]];b.fallKind=kind;b.retireReason=why;b.status='falling';b.fallTime=0;
-  this.caution(b,8);this.incidents.push({id:b.id,name:b.name,color:b.color,extra:b.extra,kind,reason:why,time:this.time,end:null,s:b.s});
+  this.caution(b,8,why,kind);this.incidents.push({id:b.id,name:b.name,color:b.color,extra:b.extra,kind,reason:why,time:this.time,end:null,s:b.s});
   this.emit('incident',b.name+' '+why,b,{incident:kind,reason:why});
  }
  stepFall(b,dt){
@@ -464,7 +473,7 @@ export class Race{
  impact(b,power,kind){
   b.impact=Math.max(b.impact||0,clamp(power/7,.1,1));b.impactKind=kind;
   if(kind==='wall')b.wallHits=(b.wallHits||0)+1;else if(kind==='ball')b.ballHits=(b.ballHits||0)+1;
-  if(power>2.8&&this.time-(b.lastImpact??-999)>2.8){if(power>5.8)this.caution(b,3.5);b.lastImpact=this.time;this.emit('impact',b.name+(kind==='wall'?' tocou a barreira':kind==='obstacle'?' colidiu com um obstáculo':' sofreu uma colisão'),b,{power,contact:kind})}
+  if(power>2.8&&this.time-(b.lastImpact??-999)>2.8){if(power>5.8)this.caution(b,3.5,kind==='wall'?'Impacto forte na barreira':kind==='obstacle'?'Impacto forte em obstáculo':'Colisão forte entre esferas','impact:'+kind);b.lastImpact=this.time;this.emit('impact',b.name+(kind==='wall'?' tocou a barreira':kind==='obstacle'?' colidiu com um obstáculo':' sofreu uma colisão'),b,{power,contact:kind})}
  }
  // Barreira de largura compartilhada com a malha 3D; restituição normal e atrito tangencial.
  obstacleContact(b,time=this.time,previous=null){
@@ -684,7 +693,7 @@ export class Race{
    }
    }
    this.wallContact(b,priorS,{s:priorS,x:priorX,h:priorH});if(b.status!=='active')continue;
-   if(runoff&&b.escapeTime===0&&this.time-b.lastEscape>6){this.caution(b);this.emit('yellow',b.name+' na área de escape',b);b.lastEscape=this.time}
+   if(runoff&&b.escapeTime===0&&this.time-b.lastEscape>6){this.caution(b,5,'Esfera na área de escape','runoff');this.emit('yellow',b.name+' na área de escape',b);b.lastEscape=this.time}
    b.escapeTime=runoff?b.escapeTime+dt:0;
    if(b.s>b.progressMark+.85){b.progressMark=b.s;b.stuck=0;}else b.stuck+=dt;
    if(b.stuck>3.8&&b.assist<=0){

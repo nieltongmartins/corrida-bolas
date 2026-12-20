@@ -53,6 +53,14 @@ try{
   await page.locator('#obstacles').fill('25');await page.locator('#obstacles').dispatchEvent('change');
   assert.match(await page.locator('#trackMeta').textContent(),/25 obstáculos/);
  }
+ await page.locator('#yellowFlagsBtn').click();
+ await page.locator('#flagDialog').waitFor({state:'visible'});
+ assert.match(await page.locator('#flagStatus').textContent(),/Nenhuma bandeira/);
+ await page.locator('#closeFlagDialog').click();
+ await page.locator('#toggleCameras').click();assert.equal(await page.locator('#cameraDeck').isVisible(),false);
+ await page.locator('#toggleCameras').click();assert.equal(await page.locator('#cameraDeck').isVisible(),true);
+ await page.locator('#toggleManagement').click();assert.equal(await page.locator('#managementTools').isVisible(),false);
+ await page.locator('#toggleManagement').click();assert.equal(await page.locator('#managementTools').isVisible(),true);
  await page.locator('#fullscreenBtn').click();
  await page.locator('#screenExit').waitFor({state:'visible'});
  await page.locator('#screenExit').click();
@@ -118,6 +126,29 @@ try{
  await page.locator('.broadcast').screenshot({path:'screenshots/tv-landscape.png'});
  await page.setViewportSize({width:1440,height:960});
  await page.locator('#mapToggle').uncheck();assert.equal(await page.locator('#miniMap').isVisible(),false);await page.locator('#mapToggle').check();assert.equal(await page.locator('#miniMap').isVisible(),true);
+ // Injetar um evento determinístico pelo próprio motor, sem depender de uma colisão
+ // aleatória no ambiente de renderização. O teste unitário cobre os motivos físicos.
+ await page.evaluate(async(revision)=>{
+  const {Race}=await import('./physics.js?v='+revision),step=Race.prototype.step;
+  Race.prototype.step=function(...args){
+   const result=step.apply(this,args),b=this.balls.find(b=>b.status==='active');
+   if(b&&this.state==='running'){this.caution(b,8,'Impacto de validação da bandeira','impact:wall');Race.prototype.step=step}
+   return result;
+  };
+ },release.revision);
+ await page.locator('#yellowFlagsBtn').click();
+ await page.locator('#flagList .flag-card').filter({hasText:'Impacto de validação da bandeira'}).waitFor({state:'visible',timeout:15000});
+ const liveAt=await page.locator('#clock').textContent();await page.waitForTimeout(800);assert.notEqual(await page.locator('#clock').textContent(),liveAt);
+ const flagCard=page.locator('#flagList .flag-card').filter({hasText:'Impacto de validação da bandeira'});
+ await flagCard.locator('button:not([disabled])').waitFor({state:'visible',timeout:15000});
+ await page.setViewportSize({width:390,height:844});
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.locator('#flagDialog').screenshot({path:'screenshots/flags-mobile.png'});
+ await flagCard.locator('button').click();
+ await page.locator('#replayBadge').waitFor({state:'visible'});
+ assert.match(await page.locator('#replayDetail').textContent(),/Impacto de validação da bandeira/);
+ await page.locator('#skipReplay').click();
+ await page.setViewportSize({width:1440,height:960});
  await page.locator('#speed').selectOption('8');
  await page.locator('#tvGraphic').waitFor({state:'hidden',timeout:20000});assert.equal(await page.locator('#miniMap').isVisible(),true);
  for(let mode of ['broadcast','fixed','onboard','chase','cinema','overview']){await page.locator('[data-mode='+mode+']').click();await page.waitForTimeout(250);assert(await page.locator('#cameraCaption').textContent());}
@@ -251,7 +282,7 @@ try{
  await updatePage.goto(origin);await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===22);
  await updatePage.locator('#driverCount').selectOption('5');
  await updatePage.locator('#settingsBtn').click();
- const fake={version:'1.0.7',revision:'1.0.7-test-new-release'};
+ const fake={version:'1.0.8',revision:'1.0.8-test-new-release'};
  await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
  await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});

@@ -1,6 +1,6 @@
 // Replays de estados imutáveis. A reprodução nunca chama Race.step nem escreve nas esferas.
 const SAMPLE=1/24,HISTORY=10,CLIP=4.4;
-export const MAX_HIGHLIGHTS=96;
+export const MAX_HIGHLIGHTS=96,MAX_FLAG_CLIPS=120;
 const PRE=2.6,POST=2.1;
 const lerp=(a,b,t)=>a+(b-a)*t;
 const snapshot=(race)=>({time:race.time,order:race.standings().map(b=>b.id),balls:race.balls.map(b=>({
@@ -97,7 +97,7 @@ export class ReplayDirector{
  constructor(){this.reset()}
  reset(race=null){
   this.race=race;this.serial=race?.serial;this.frames=[];this.next=0;this.seen=0;this.pending=null;this.playing=null;
-  this.latest=null;this.photo=null;this.incidentClips=[];this.incidentPending=new Map();this.lastTrigger=-Infinity;this.highlights=new HighlightArchive();
+  this.latest=null;this.photo=null;this.flagClips=new Map();this.flagPending=new Map();this.flagSeen=0;this.incidentClips=[];this.incidentPending=new Map();this.lastTrigger=-Infinity;this.highlights=new HighlightArchive();
  }
  sync(race){if(this.race!==race||this.serial!==race.serial)this.reset(race)}
  capture(race){
@@ -120,6 +120,22 @@ export class ReplayDirector{
     this.highlights.add({...clip,lap:Math.min(race.laps,((clip.frames.find(f=>f.time>=inc.time)?.balls.find(b=>b.id===inc.id)?.laps)||0)+1),frames:clip.frames.filter((f,i)=>i%2===0||i===clip.frames.length-1)});
     if(race.time-this.lastTrigger>14){this.latest=clip;this.lastTrigger=race.time}
    }
+  }
+  // Arquivo de bandeiras separado dos melhores momentos: impactos, escapadas e
+  // quedas podem ser consultados mesmo quando o replay automático estiver desligado.
+  const flags=race.yellowFlags||[];
+  while(this.flagSeen<flags.length){
+   const flag=flags[this.flagSeen++];this.flagPending.set(flag.id,flag);
+  }
+  for(const [id,flag] of this.flagPending){
+   if(race.state!=='finished'&&race.time<flag.time+2.1)continue;
+   const frames=this.frames.filter(f=>f.time>=flag.time-PRE-.05&&f.time<=flag.time+POST+.05);
+   if(frames.length>=2){
+    const compact=frames.filter((f,i)=>i%2===0||i===frames.length-1);
+    this.flagClips.set(id,{type:'flag',key:'flag:'+id,flagId:id,label:'Amarela S'+flag.sector+' · '+flag.name+' · '+flag.reason,ids:[flag.driverId],time:flag.time,lap:flag.lap,end:compact.at(-1).time,frames:compact,priority:4});
+    if(this.flagClips.size>MAX_FLAG_CLIPS)this.flagClips.delete(this.flagClips.keys().next().value);
+   }
+   this.flagPending.delete(id);
   }
   const order=race.standings(),newEvents=race.events.filter(e=>e.seq>this.seen);
   if(newEvents.length)this.seen=Math.max(this.seen,...newEvents.map(e=>e.seq));
@@ -164,6 +180,15 @@ export class ReplayDirector{
   if(!clip||clip.frames.length<2)return false;
   if(auto&&clip.shown)return false;
   clip.shown=true;this.playing={clip,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
+ }
+ flagClip(flag){
+  const incident=this.incidentClips.find(c=>c.incidentId===flag.driverId&&Math.abs(c.time-flag.time)<.5);
+  return incident||this.flagClips.get(flag.id);
+ }
+ startFlag(flag){
+  const clip=this.flagClip(flag);
+  if(!clip||clip.frames.length<2)return false;
+  this.playing={clip,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
  }
  startIncident(id){
   const clip=this.incidentClips.find(c=>c.incidentId===id);

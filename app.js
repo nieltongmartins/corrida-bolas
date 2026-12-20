@@ -181,19 +181,72 @@ $('pauseBtn').onclick=()=>{replay.stop();if(race.state==='paused'){race.start();
 $('resetBtn').onclick=()=>{if(reviewOpen)return;incidentSignature='';resultReplay=false;if(race.roundToken){delete race.roundToken;toast('Etapa interrompida. Reinicie pelo campeonato.')}replay.reset();race.reset(race.mode==="test"?"race":race.mode);accum=0;shownResults=false;finishAt=0;graphics.reset(-1,performance.now());updateUI()};
 $('skipReplay').onclick=()=>{replay.stop();accum=0;updateUI();if(resultReplay&&race.state==='finished'){resultReplay=false;$('results').showModal()}};
 $('lastReplay').onclick=()=>{if(replay.playing)replay.stop();else replay.start(false);accum=0;updateUI()};
+let flagSignature='',flagsFromResults=false;
+function openFlags(){
+ if(reviewOpen)return;
+ flagSignature='';renderFlags();if(!$('flagDialog').open)$('flagDialog').showModal();
+}
+$('yellowFlagsBtn').onclick=openFlags;$('sectorFlag').onclick=openFlags;
+$('closeFlagDialog').onclick=()=>$('flagDialog').close();
+$('resultFlags').onclick=()=>{flagsFromResults=true;$('results').close();openFlags()};
+$('flagDialog').addEventListener('close',()=>{if(flagsFromResults){flagsFromResults=false;if(!replay.playing&&race.state==='finished')$('results').showModal()}});
+$('flagFilter').onchange=$('flagSector').onchange=()=>{flagSignature='';renderFlags()};
+function renderFlags(){
+ const items=race.yellowFlags||[],running=['running','paused'].includes(race.state),active=f=>running&&f.until>race.time;
+ const live=items.filter(active),count=items.length,flagBtn=$('yellowFlagsBtn');
+ flagBtn.classList.toggle('flag-active',live.length>0);flagBtn.setAttribute('aria-label','Bandeiras amarelas: '+count+' ocorrências, '+live.length+' em vigor');
+ $('yellowCount').hidden=!count;$('yellowCount').textContent=count;
+ flagBtn.disabled=reviewOpen;
+ if(!$('flagDialog').open&&flagSignature)return;
+ const filter=$('flagFilter').value,sector=$('flagSector').value;
+ const visible=items.filter(f=>(filter==='all'||(filter==='active'?active(f):!active(f)))&&(sector==='all'||+sector===f.sector)).slice().reverse();
+ const signature=[race.serial,filter,sector,running,items.map(f=>[f.id,f.count,active(f),!!replay.flagClip(f),replay.flagPending.has(f.id)].join(':')).join(','),race.flagsEnabled].join('|');
+ if(signature===flagSignature)return;flagSignature=signature;
+ $('flagStatus').textContent=!race.flagsEnabled||!track.advanced?'Bandeiras desativadas nesta configuração.':live.length?('Amarela em '+[...new Set(live.map(f=>'S'+f.sector))].sort().join(' · ')+' · redução de velocidade no setor.'):count?'Pista liberada · '+count+' ocorrências nesta prova.':'Nenhuma bandeira amarela registrada nesta prova.';
+ const list=$('flagList'),focusKey=list.contains(document.activeElement)?document.activeElement.dataset.flagId:null;
+ const fragment=document.createDocumentFragment();
+ if(!visible.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=count?'Nenhuma ocorrência com este filtro.':'Quando houver uma colisão forte, saída de pista ou abandono, o motivo e o replay aparecerão aqui.';fragment.append(empty)}
+ for(const f of visible){
+  const card=document.createElement('article');card.className='flag-card';card.classList.toggle('is-active',active(f));
+  const dot=document.createElement('span');dot.className='ball-dot';paintBall(dot,f);
+  const copy=document.createElement('div'),head=document.createElement('strong'),why=document.createElement('p'),meta=document.createElement('small'),tag=document.createElement('span');
+  head.textContent='S'+f.sector+' · '+String(f.driverId).padStart(2,'0')+' '+f.name;why.textContent=f.reason;
+  meta.textContent='Volta '+f.lap+' · '+formatTime(f.time)+(f.count>1?' · '+f.count+' registros':'');
+  tag.className='flag-state';tag.textContent=active(f)?'EM VIGOR':'ENCERRADA';
+  const clip=replay.flagClip(f),button=document.createElement('button');button.type='button';button.dataset.flagId=f.id;
+  button.textContent=clip?'▶ Ver replay':replay.flagPending.has(f.id)||active(f)?'Preparando…':'Sem clipe';button.disabled=!clip;
+  button.setAttribute('aria-label','Replay: '+head.textContent+' · '+f.reason);
+  button.onclick=()=>{
+   if(!replay.startFlag(f))return;
+   resultReplay=race.state==='finished'&&shownResults;$('flagDialog').close();accum=0;updateUI();$('stage').scrollIntoView({block:'start',behavior:'smooth'});
+  };
+  copy.append(head,why,meta);card.append(dot,copy,tag,button);fragment.append(card);
+ }
+ list.replaceChildren(fragment);
+ if(focusKey)list.querySelector('[data-flag-id="'+focusKey+'"]')?.focus({preventScroll:true});
+}
 const root=document.documentElement;
+function setCameraDeck(open){
+ $('cameraDeck').hidden=!open;$('toggleCameras').setAttribute('aria-expanded',String(open));
+ root.classList.toggle('show-cams',open&&root.classList.contains('immersive'));
+}
+$('toggleCameras').onclick=()=>setCameraDeck(root.classList.contains('immersive')?!root.classList.contains('show-cams'):$('cameraDeck').hidden);
+$('toggleManagement').onclick=()=>{
+ const show=$('managementTools').hidden;$('managementTools').hidden=!show;$('toggleManagement').setAttribute('aria-expanded',String(show));
+};
+$('immersiveBtn').onclick=()=>root.classList.contains('immersive')?leaveScreen():$('fullscreenBtn').click();
 function leaveScreen(){
- root.classList.remove('immersive','show-cams');
+ root.classList.remove('immersive','show-cams');$('immersiveBtn').setAttribute('aria-pressed','false');$('toggleCameras').setAttribute('aria-expanded',String(!$('cameraDeck').hidden));
  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
 }
 $('fullscreenBtn').onclick=async()=>{
- root.classList.add('immersive');
+ root.classList.add('immersive');$('immersiveBtn').setAttribute('aria-pressed','true');$('toggleCameras').setAttribute('aria-expanded','false');
  try{await root.requestFullscreen?.()}catch{/* manter visualização expandida no iOS */}
 };
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)leaveScreen()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]'))leaveScreen()});
 $('screenExit').onclick=leaveScreen;
-$('screenCams').onclick=()=>root.classList.toggle('show-cams');
+$('screenCams').onclick=()=>setCameraDeck(!root.classList.contains('show-cams'));
 $('screenPlay').onclick=()=>{if(reviewOpen){toggleHighlight();return}if($('pauseBtn').disabled)startSession('race');else $('pauseBtn').click()};
 function td(row,value,cls){let t=document.createElement('td');if(cls)t.className=cls;if(value instanceof Node)t.append(value);else t.textContent=value;row.append(t);return t}
 function driverCell(b){let el=document.createElement('div');el.className='driver-cell';let icon=document.createElement('span');icon.className='ball-dot';paintBall(icon,b);let name=document.createElement('span');name.textContent=String(b.id).padStart(2,'0')+' '+b.name;el.append(icon,name);return el}
@@ -237,7 +290,7 @@ function updateUI(){
  $('tvClock').textContent=formatTime(race.time);
  const flags=(race.yellowUntil||[]).map((end,i)=>end>race.time?'S'+(i+1):null).filter(Boolean);
  $('sectorFlag').hidden=!flags.length||race.state!=='running'||!!replay.playing;
- $('sectorFlag').textContent=flags.length?'⚑ AMARELA '+flags.join(' / '):'';
+ $('sectorFlag').textContent=flags.length?'⚑ AMARELA '+flags.join(' / '):'';renderFlags();
  $('seasonStatus').textContent=archive.season?archive.season.name+' · '+archive.season.results.length+'/'+archive.season.rounds.length+' etapas':'';
  $('replayBadge').hidden=!replay.playing||reviewOpen;$('replayDetail').hidden=!replay.playing;
  if(replay.playing){$('liveText').textContent='REPLAY';$('liveBadge').dataset.state='replay';const p=replay.playing;
@@ -246,11 +299,16 @@ function updateUI(){
   if(reviewOpen)$('tvClock').textContent=formatTime(p.cursor);
  }
 
- const battle=mode==='broadcast'&&race.state==='running'&&prefs.graphicsMode!=='clean'&&renderer?.tvPlan?.kind==='battle'?renderer.tvPlan:null;
- $('tvLeader').hidden=race.state!=='running'||prefs.graphicsMode==='clean'||!!battle;
+ const tvSubject=mode==='broadcast'&&race.state==='running'&&!replay.playing?renderer?.tvPlan:null;
+ const focused=prefs.graphicsMode!=='clean'&&tvSubject&&race.balls.find(x=>x.id===tvSubject.ids[0]);
+ $('focusLabel').textContent=focused?(tvSubject.kind==='incident'?'INCIDENTE':tvSubject.kind==='follow'?'FIM DA DISPUTA':'EM DESTAQUE'):'ESFERA SELECIONADA';
+ if(focused){paintBall($('selectedBall'),focused);$('selectedName').textContent='P'+(order.indexOf(focused)+1)+' · '+focused.name;$('selectedSpeed').textContent=(focused.status==='active'?Math.abs(focused.v)*3.6:0).toFixed(1)}
+ $('onScreen').classList.toggle('tv-focus',!!focused);
+ const battle=mode==='broadcast' &&race.state==='running'&&prefs.graphicsMode!=='clean'&&renderer?.tvPlan?.kind==='battle'?renderer.tvPlan:null;
+ $('tvLeader').hidden=race.state!=='running'||prefs.graphicsMode==='clean'||!!battle||!!focused;
  $('tvBattle').hidden=!battle;
  if(battle){
-  $('tvBattleTitle').textContent='Disputa pela P'+battle.positions[0]+' · '+battle.gap.toFixed(1).replace('.',',')+' m';
+  $('tvBattleTitle').textContent=(battle.resolving?'Desfecho pela P':'Disputa pela P')+battle.positions[0]+' · '+battle.gap.toFixed(1).replace('.',',')+' m';
   const list=$('tvBattleDrivers');list.replaceChildren();
   battle.ids.forEach((id,i)=>{
    const b=race.balls.find(b=>b.id===id);if(!b)return;
@@ -271,7 +329,7 @@ function updateUI(){
  updateIncidents();finishTicker(order);
  if(replay.playing||reviewOpen){$('tvGraphic').hidden=true;$('tvIdle').hidden=true}else renderGraphics(order,b,performance.now());
  if(reviewOpen)updateHighlightPlayback();
- if(race.state!=='finished')finishAt=0;else if(!shownResults&&!replay.playing){if(!finishAt)finishAt=performance.now();if(race.mode!=='race'||performance.now()-finishAt>=1600){shownResults=true;showResults()}}
+ if(race.state!=='finished')finishAt=0;else if(!shownResults&&!replay.playing&&!$('flagDialog').open){if(!finishAt)finishAt=performance.now();if(race.mode!=='race'||performance.now()-finishAt>=4000){shownResults=true;showResults()}}
 }
 function graphicRow(container,pos,b,value){
  const row=document.createElement('div');row.className='tv-row';const rank=document.createElement('span');rank.className='tv-pos';rank.textContent=pos;const metric=document.createElement('b');metric.textContent=value;const cell=driverCell(b);cell.lastChild.textContent=b.name;row.append(rank,cell,metric);container.append(row);
@@ -904,7 +962,7 @@ function frame(now){
   if(!replay.playing&&!reviewOpen){
    const speed=Number($('speed').value);
    accum=advancePlayback(race,real,speed,prefs.basePace,accum,r=>replay.capture(r));
-   if(prefs.replays&&mode==='broadcast'&&speed<=2&&replay.canAuto()&&['running','finished'].includes(race.state)){
+   if(prefs.replays&&mode==='broadcast'&&speed<=2&&replay.canAuto()&&!$('flagDialog').open&&renderer?.director.canInterrupt(replay.latest?.priority)&&['running','finished'].includes(race.state)){
     replay.start(true);accum=0;
    }
   }

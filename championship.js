@@ -29,7 +29,7 @@ export function refreshPendingGPLayouts(season,gps){
  });
  return changed;
 }
-export function summarizeRace(race,{seed=0,seasonId=null,round=null,date=new Date().toISOString(),revision='1.0.6'}={}){
+export function summarizeRace(race,{seed=0,seasonId=null,round=null,date=new Date().toISOString(),revision='1.0.7'}={}){
  const rows=race.standings().map((b,i)=>({id:b.id,name:b.name,color:b.color,position:i+1,status:b.status,laps:b.laps,
   best:finite(b.best),finish:finite(b.finish),lapTimes:(b.lapTimes||[]).map(finite),retireReason:b.retireReason||null,sectors:b.bestSector?.map(finite)||[],jumps:b.jumps||0,impacts:(b.wallHits||0)+(b.ballHits||0),assists:b.assists||0}));
  const measured=[...rows,...(race.qualifiedResults||[]).map(b=>({id:b.id,name:b.name,best:finite(b.best)}))].filter(b=>b.best!==null&&Number.isFinite(b.best)).sort((a,b)=>a.best-b.best);

@@ -19,7 +19,7 @@ test('intermissão exibe grid; pausa e largada não escondem a pista com placare
  let r=race(),g=new BroadcastGraphics();r.state='intermission';assert.equal(g.update(r,0,1).type,'grid');r.state='paused';assert.equal(g.update(r,100,1),null);r.state='countdown';assert.equal(g.update(r,200,1),null);
 });
 
-import {BroadcastDirector,detectBattles} from '../broadcast.js';
+import {BroadcastDirector,detectBattles,TV_TIMING} from '../broadcast.js';
 import {TRACKS,makeTrack,RADIUS,Race,defaultDrivers} from '../physics.js';
 import {televisionView} from '../renderer.js';
 function pack(entries){
@@ -27,36 +27,45 @@ function pack(entries){
  return {serial:1,mode:'race',state:'running',time:10,balls,
   standings:()=>[...balls].sort((a,b)=>Number(b.status==='finished')-Number(a.status==='finished')||b.s-a.s)};
 }
-test('TV prioriza a disputa mais à frente, mesmo se a de trás estiver mais próxima',()=>{
- const r=pack([[1,110],[2,104],[3,82],[4,81]]),d=new BroadcastDirector();
- assert.deepEqual(d.update(r,.1).ids,[1,2]);
- r.balls[1].s=94;assert.deepEqual(d.update(r,.1).ids,[3,4]);
- r.balls[1].s=105;assert.deepEqual(d.update(r,.1).ids,[1,2]);
+function advance(d,r,seconds){for(let i=0;i<Math.round(seconds*10);i++)d.update(r,.1);return d.current}
+test('TV prioriza a disputa mais à frente e conserva o lance secundário antes de mudar',()=>{
+ const r=pack([[1,110],[2,94],[3,82],[4,81]]),d=new BroadcastDirector();
+ assert.deepEqual(d.update(r,.1).ids,[3,4]);
+ r.balls[1].s=104;
+ assert.deepEqual(advance(d,r,3).ids,[3,4]);
+ assert.deepEqual(advance(d,r,9.2).ids,[1,2]);
 });
-test('margem conserva a disputa após ultrapassagem e pequeno afastamento',()=>{
+test('conserva o duelo após troca de posições e segue o desfecho sem enquadrar esferas distantes',()=>{
  const r=pack([[1,110],[2,105],[3,70]]),d=new BroadcastDirector();
  const first=d.update(r,.1);r.balls[1].s=111;
  const pass=d.update(r,.1);assert.equal(pass.key,first.key);assert.equal(pass.shot,first.shot);assert.deepEqual(pass.ids,[2,1]);
  r.balls[1].s=118;assert.equal(d.update(r,.1).kind,'battle');
- r.balls[1].s=125;assert.equal(d.update(r,.1).kind,'leader');assert.deepEqual(d.current.ids,[2]);
+ advance(d,r,9);r.balls[1].s=130;
+ assert.equal(d.update(r,.1).kind,'follow');assert.deepEqual(d.current.ids,[2]);assert.equal(d.current.key,first.key);
+ assert.equal(advance(d,r,2).kind,'follow');assert.equal(advance(d,r,2.5).kind,'leader');
 });
-test('exclui retardatários, abandonos, classificados e sessões sem corrida',()=>{
+test('disputa fugaz não interrompe líder e replay automático não invade o duelo',()=>{
+ const r=pack([[1,100],[2,80],[3,60]]),d=new BroadcastDirector();
+ d.update(r,.1);advance(d,r,5);r.balls[1].s=96;advance(d,r,.7);r.balls[1].s=80;
+ assert.equal(d.update(r,.1).kind,'leader');r.balls[1].s=96;advance(d,r,1.4);
+ assert.equal(d.current.kind,'battle');assert.equal(d.canInterrupt(5),false);
+});
+test('exclui retardatários e abandonos; mantém continuidade na classificação',()=>{
  const r=pack([[1,420,10,'finished'],[2,408],[3,405,10,'retired'],[4,401],[5,41]]);
  assert.equal(detectBattles(r.standings()).length,0);
  const d=new BroadcastDirector();assert.deepEqual(d.update(r,.1).ids,[2]);
- r.balls[2].status='active';assert.deepEqual(d.update(r,.1).positions,[2,3]);
+ r.balls[2].status='active';assert.deepEqual(advance(d,r,4.2).positions,[2,3]);
  r.mode='qual';r.serial++;assert.equal(d.update(r,.1).kind,'qual');
+ const id=d.current.ids[0];advance(d,r,9);assert.equal(d.current.ids[0],id);advance(d,r,1.2);assert.notEqual(d.current.ids[0],id);
  r.mode='test';r.serial++;assert.equal(d.update(r,.1).kind,'test');
 });
-test('usa tempo real de exibição, congela na pausa e reinicia entre sessões',()=>{
+test('usa tempo real, congela na pausa e espaça mudanças de ângulo',()=>{
  const r=pack([[1,100],[2,96]]),d=new BroadcastDirector();
  const first=d.update(r,.1);
  for(let i=0;i<10;i++){r.time+=4;d.update(r,.4)}
  assert.equal(d.current.shot,first.shot);
- r.state='paused';for(let i=0;i<20;i++)d.update(r,.5);
- assert.equal(d.current.shot,first.shot);
- r.state='running';for(let i=0;i<8;i++)d.update(r,.4);
- assert.notEqual(d.current.shot,first.shot);
+ r.state='paused';advance(d,r,20);assert.equal(d.current.shot,first.shot);
+ r.state='running';advance(d,r,4.8);assert.equal(d.current.shot,first.shot);advance(d,r,.4);assert.notEqual(d.current.shot,first.shot);
  const next=pack([[7,40],[8,20]]);assert.deepEqual(d.update(next,.1).ids,[7]);assert.equal(d.current.shot,0);
 });
 test('um duelo atravessando a linha de chegada é reconhecido pelo progresso acumulado',()=>{
@@ -84,12 +93,11 @@ test('enquadramento contém as duas esferas nas seis pistas, em retrato, paisage
   }
  }
 });
-test('TV mostra a queda ao vivo e segura a bandeirada antes de voltar às disputas',()=>{
+test('TV acompanha a queda e segura a bandeirada do vencedor por quatro segundos',()=>{
  const r=pack([[1,110],[2,104],[3,82],[4,81]]),d=new BroadcastDirector();
  r.balls[2].status='falling';assert.equal(d.update(r,.1).kind,'incident');
- r.balls[2].status='retired';assert.equal(d.update(r,.1).kind,'battle');
+ r.balls[2].status='retired';assert.equal(advance(d,r,2).kind,'incident');assert.equal(advance(d,r,1.6).kind,'battle');
  r.balls[0].status='finished';r.balls[0].finish=r.time;
- assert.equal(d.update(r,.1).kind,'finish');assert.equal(d.update(r,.5).ids[0],1);
- for(let i=0;i<4;i++)d.update(r,.5);
- assert.notEqual(d.current.kind,'finish');
+ assert.equal(d.update(r,.1).kind,'finish');assert.equal(advance(d,r,3.8).ids[0],1);
+ assert.notEqual(advance(d,r,.4).kind,'finish');
 });
