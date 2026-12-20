@@ -16,6 +16,24 @@ async function tvGeometry(page){
  },null,{timeout:20000});
  const geometry=await handle.jsonValue();await handle.dispose();return geometry;
 }
+// Clipes de impacto podem durar pouco. Observar a transição desde o início
+// evita tentar clicar em um botão que desapareceu porque o replay acabou.
+async function observeLiveWipe(page){
+ await page.evaluate(()=>{
+  window.__smokeLiveWipe=false;window.__smokeWipeObserver?.disconnect();
+  const el=document.querySelector('#tvWipe'),observe=()=>{if(!el.hidden&&el.dataset.direction==='live')window.__smokeLiveWipe=true};
+  window.__smokeWipeObserver=new MutationObserver(observe);window.__smokeWipeObserver.observe(el,{attributes:true});
+ });
+}
+async function returnFromReplay(page){
+ const button=page.locator('#skipReplay');
+ if(await button.isVisible()){
+  try{await button.click({timeout:1200})}catch(err){if(await button.isVisible())throw err}
+ }
+ await page.waitForFunction(()=>window.__smokeLiveWipe===true,null,{timeout:8000});
+ await page.locator('#replayBadge').waitFor({state:'hidden'});
+ await page.waitForFunction(()=>document.querySelector('#cameraCaption').dataset.kind!=='replay');
+}
 const root=process.cwd(), mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json'};
 const server=createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://localhost').pathname;if(pathname==='/favicon.ico'){res.writeHead(204);res.end();return}const file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!file.startsWith(root+'/')){res.writeHead(403);res.end();return}res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404);res.end()}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
@@ -96,6 +114,10 @@ try{
  const originalColor=await page.locator('#driverConfig tr').first().locator('input[type=color]').first().inputValue();
  await page.locator('#randomizeBtn').click();assert.notEqual(await page.locator('#driverConfig tr').first().locator('input[type=color]').first().inputValue(),originalColor);
  await page.locator('#driverConfig tr').first().locator('input[type=text]').fill('Piloto X');
+ // Sorteio foi validado acima. Fixar massa, aderência e semente para a prova
+ // de câmera/replay evita que a situação editorial dependa de sorte.
+ await page.locator('#seed').fill('2026');
+ for(const row of await page.locator('#driverConfig tr:visible').all()){await row.locator('input[type=number]').nth(0).fill('5');await row.locator('input[type=number]').nth(1).fill('50');}
  assert.equal(await page.locator('#basePace').inputValue(),'1.65');assert(await page.locator('#assistanceToggle').isChecked());assert(await page.locator('#escapeRiskToggle').isChecked());assert.equal(await page.locator('#finishGrace').inputValue(),'45');await page.locator('#qualLaps').fill('1');await page.locator('#autoReplayToggle').uncheck();await page.locator('#settingsForm button[type=submit]').click();
  await page.locator('#startRace').click();await page.locator('#speed').selectOption('1');
  await page.waitForFunction(()=>document.querySelector('#statusText').textContent==='EM PROVA',{},{timeout:20000});
@@ -114,18 +136,15 @@ try{
  await page.locator('#replayLibrary').waitFor({state:'visible'});
  assert(await page.evaluate(()=>document.querySelector('#replayLibrary').getBoundingClientRect().top>=document.querySelector('#stage').getBoundingClientRect().bottom));
  assert.equal(await page.locator('dialog[open]').count(),0);
- await page.locator('#playLatest').click();
+ await observeLiveWipe(page);await page.locator('#playLatest').click();
  await page.locator('#tvWipe[data-direction=replay]').waitFor({state:'visible',timeout:5000});
  await page.locator('#replayBadge').waitFor({state:'visible'});
  await page.waitForFunction(()=>document.querySelector('#cameraCaption').dataset.kind==='replay');
 
- let frozen=await page.locator('#clock').textContent();await page.waitForTimeout(700);assert.equal(await page.locator('#clock').textContent(),frozen);
+ let frozen=await page.locator('#clock').textContent();await page.waitForTimeout(450);assert.equal(await page.locator('#clock').textContent(),frozen);
  assert.equal(await page.locator('#cameraCaption').getAttribute('data-kind'),'replay');
  await page.locator('#stage').screenshot({path:'screenshots/replay.png'});
- await page.locator('#skipReplay').click();
- await page.locator('#tvWipe[data-direction=live]').waitFor({state:'visible',timeout:5000});
- await page.locator('#replayBadge').waitFor({state:'hidden'});
- await page.waitForFunction(()=>document.querySelector('#cameraCaption').dataset.kind!=='replay');
+ await returnFromReplay(page);
  await page.locator('#closeReplayLibrary').click();
 
  await page.locator('#tvGraphic').waitFor({state:'visible',timeout:20000});
@@ -169,10 +188,10 @@ try{
  assert.equal(await page.locator('dialog[open]').count(),0);
  assert(await page.evaluate(()=>document.querySelector('#flagPanel').getBoundingClientRect().top>=document.querySelector('#stage').getBoundingClientRect().bottom));
  await page.locator('#flagPanel').screenshot({path:'screenshots/flags-mobile.png'});
- await flagCard.locator('button').click();
+ await observeLiveWipe(page);await flagCard.locator('button').click();
  await page.locator('#replayBadge').waitFor({state:'visible'});
  assert.match(await page.locator('#replayDetail').textContent(),/Impacto de validação da bandeira/);
- await page.locator('#skipReplay').click();
+ await returnFromReplay(page);
  await page.locator('#closeFlagPanel').click();
  await page.setViewportSize({width:1440,height:960});
  await page.locator('#speed').selectOption('8');
