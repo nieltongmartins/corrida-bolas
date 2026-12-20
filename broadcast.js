@@ -149,3 +149,22 @@ export class BroadcastDirector{
   const goal=make('leader',active[0]);return current.key===goal.key?keep(goal):cut(goal);
  }
 }
+
+// Cortina de transmissão: conserva o último quadro até a tela estar coberta.
+// Não altera a corrida; o chamador usa hold para não avançar a reprodução.
+export const WIPE_DURATION=560,WIPE_SWITCH=240;
+export class ReplayWipe{
+ constructor(){this.displayed=false;this.transition=null}
+ update(wanted,now,reduced=false){
+  wanted=!!wanted;
+  if(reduced){const changed=this.displayed!==wanted;this.displayed=wanted;this.transition=null;return {hold:false,active:false,changed}}
+  let started=false,changed=false;
+  if(this.transition&&this.transition.target!==wanted)this.transition=null;
+  if(!this.transition&&this.displayed!==wanted){this.transition={target:wanted,start:now};started=true}
+  if(!this.transition)return {hold:false,active:false,started,changed};
+  const elapsed=now-this.transition.start;
+  if(elapsed>=WIPE_SWITCH&&this.displayed!==wanted){this.displayed=wanted;changed=true}
+  if(elapsed>=WIPE_DURATION){this.transition=null;return {hold:false,active:false,started,changed}}
+  return {hold:elapsed<WIPE_SWITCH,active:true,started,changed,target:wanted};
+ }
+}

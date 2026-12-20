@@ -270,6 +270,18 @@ function tunnelView(t,balls,points,target,aspect){
  }
  return {...best,fov:Math.min(105,best.fov)};
 }
+// Controles de câmera não alteram a posição ou orientação física da esfera.
+export function aerialView(track,b,zoom=1){
+ const z=clamp(Number(zoom)||1,.6,2.4),center=ballCenter(track,b);
+ return {eye:[center[0]-5/z,center[1]+19/z,center[2]+7/z],target:track.point(b.s+2,b.x*.5,.6),fov:43};
+}
+export function onboardView(track,b,rear=false,tunnel=false){
+ const sign=rear?-1:1,center=ballCenter(track,b),p=track.at(b.s);
+ // O olhar reverso segue o sentido longitudinal da pista, inclusive em túneis.
+ const eye=tunnel?track.point(b.s+sign*.4,b.x*.62,1.7):[center[0]+p.tx*.22*sign,center[1]+.98,center[2]+p.tz*.22*sign];
+ const target=track.point(b.s+sign*(tunnel?7:12),b.x*(tunnel?.5:1),tunnel?1:1.1);
+ return {eye,target,fov:70};
+}
 export function televisionView(t,race,plan,aspect=1,previousDirection=null,dt=0){
  const balls=plan.ids.map(id=>race.balls.find(b=>b.id===id)).filter(Boolean);
  const front=balls[0]||race.balls[0],rear=balls.at(-1)||front;
@@ -361,10 +373,9 @@ export class Renderer{
    eye=[center[0]+9,center[1]+4,center[2]+9];target=center;name='Incidente · '+b.name;
   }
   else if(mode==='overview'){
-   target=t.point(b.s+2,b.x*.5,.6);
-   eye=[center[0]-5,center[1]+19,center[2]+7];name='Aérea móvel'
+   ({eye,target}=aerialView(t,b,this.aerialZoom));name='Aérea móvel'
   }
-  else if(mode==='onboard'){eye=[center[0]+d[0]*.22,center[1]+.98,center[2]+d[2]*.22];target=t.point(b.s+16,b.x,1.1);name='Onboard · '+b.name}
+  else if(mode==='onboard'){({eye,target}=onboardView(t,b,this.onboardRear));name='Onboard · '+(this.onboardRear?'Trás · ':'Frente · ')+b.name}
   else if(mode==='cinema'&&Math.floor(race.time/7)%3===1){const shot=fixedShot(t,b,this.fixedState,dt,-1,race.serial);this.fixedState=shot;this.eye=shot.eye;this.target=shot.target;this.camName='Cinema · '+shot.name;return shot.fov}
   else if(mode==='cinema'){let a=race.time*.25;eye=[center[0]+Math.cos(a)*12,center[1]+5.8,center[2]+Math.sin(a)*12];target=[center[0]+d[0]*2,center[1],center[2]+d[2]*2];name='Cinematográfica · '+b.name}
   else if(mode==='chase'){eye=[center[0]-d[0]*9+side[0]*3,center[1]+6,center[2]-d[2]*9+side[2]*3];target=t.point(b.s+7,b.x,1);name='Perseguição · '+b.name}
@@ -375,13 +386,12 @@ export class Renderer{
   const inside=t.tunnelAt(b.s,10);
   if(inside&&mode!=='preview'&&b.status!=='falling'&&!b.fallPos){
    const onboard=mode==='onboard';
-   eye=t.point(b.s+(onboard?.4:-4),b.x*.62,onboard?1.7:2.65);
-   target=onboard?t.point(b.s+7,b.x*.5,1):t.center(b.s,b.x);
-   name='Túnel · '+b.id;
+   if(onboard){({eye,target}=onboardView(t,b,this.onboardRear,true));name='Túnel · Onboard '+(this.onboardRear?'Trás':'Frente')+' · '+b.name}
+   else{eye=t.point(b.s-4,b.x*.62,2.65);target=t.center(b.s,b.x);name='Túnel · '+b.id;}
   }
-  let key=String(!!inside)+mode+':'+(mode==='broadcast'?name:mode==='fixed'?name:selected);
+  let key=String(!!inside)+mode+':'+(mode==='broadcast'?name:mode==='fixed'?name:selected)+(mode==='onboard'?':'+!!this.onboardRear:'');
   if(!this.eye||this.camKey!==key){this.eye=eye;this.target=target}else{let f=1-Math.exp(-dt*12);this.eye=this.eye.map((v,i)=>mix(v,eye[i],f));this.target=this.target.map((v,i)=>mix(v,target[i],f))}
-  this.camKey=key;this.camName=name;return mode==='overview'?43:mode==='onboard'?70:51;
+  this.camKey=key;this.camName=name;return mode==='overview'?(inside?clamp(43/(this.aerialZoom||1),30,72):43):mode==='onboard'?70:51;
  }
  broadcastCamera(race,dt,aspect){
   const plan=race.replayPlan||this.director.update(race,dt),key=plan.key+':'+plan.shot;
