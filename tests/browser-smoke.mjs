@@ -6,6 +6,16 @@ import { resolve,extname } from 'node:path';
 import assert from 'node:assert/strict';
 import {VIADUCT,worldPoints} from '../circuits.js';
 import {makeTrack} from '../physics.js';
+// O gráfico é temporário: medir todos os retângulos no mesmo quadro visível
+// evita que o temporizador encerre a tarja entre três chamadas assíncronas.
+async function tvGeometry(page){
+ const handle=await page.waitForFunction(()=>{
+  const rect=id=>{const r=document.querySelector('#'+id).getBoundingClientRect();return {y:r.y,height:r.height,width:r.width}};
+  const stage=rect('stage'),graphic=rect('tvGraphic'),map=rect('miniMap');
+  return stage.height>0&&graphic.height>0&&map.height>0?{stage,graphic,map}:null;
+ },null,{timeout:20000});
+ const geometry=await handle.jsonValue();await handle.dispose();return geometry;
+}
 const root=process.cwd(), mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json'};
 const server=createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://localhost').pathname;if(pathname==='/favicon.ico'){res.writeHead(204);res.end();return}const file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!file.startsWith(root+'/')){res.writeHead(403);res.end();return}res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404);res.end()}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
@@ -19,9 +29,23 @@ try{
  assert.equal(await page.locator('#renderError').isVisible(),false);
  const release=JSON.parse(await readFile('release.json','utf8'));
  assert.equal(await page.locator('.build').textContent(),'V'+release.version);
- for(const path of ['style.css','app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js','replay.js','championship.js','circuits.js'])assert.equal(assets.get('/'+path),release.revision,path);
+ for(const path of ['style.css','app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js','replay.js','championship.js','circuits.js','grand-prix.js'])assert.equal(assets.get('/'+path),release.revision,path);
  assert.equal(await page.locator('#leaderboard tr').count(),22);
  await mkdir('screenshots',{recursive:true});await page.screenshot({path:'screenshots/desktop.png'});
+ assert.equal(await page.locator('#trackSelect optgroup[data-group=gp] option').count(),24);
+ assert.equal(await page.locator('#trackSelect optgroup[data-group=original] option').count(),4);
+ assert.match(await page.locator('#trackSelect option[value=interlagos]').textContent(),/🇧🇷.*Brasil/);
+ await page.locator('#trackCatalogBtn').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),28);
+ await page.locator('#trackCatalog').screenshot({path:'screenshots/catalog-desktop.png'});
+ await page.setViewportSize({width:390,height:844});await page.locator('#catalogSearch').fill('Monte Carlo');assert.equal(await page.locator('#catalogGroups .catalog-card[data-track=monaco]').count(),1);await page.locator('#catalogSearch').fill('japao');assert.equal(await page.locator('#catalogGroups .catalog-card').count(),1);
+ await page.locator('#trackCatalog').screenshot({path:'screenshots/catalog-mobile.png'});
+ await page.locator('#catalogGroups .catalog-card[data-track=suzuka]').click();
+ assert.equal(await page.locator('#trackSelect').inputValue(),'suzuka');assert.equal(await page.locator('#trackFlag').textContent(),'🇯🇵');assert.equal(await page.locator('#renderError').isVisible(),false);
+ await page.locator('#obstacles').fill('25');await page.locator('#obstacles').dispatchEvent('change');assert.match(await page.locator('#trackMeta').textContent(),/25 obstáculos/);
+ await page.locator('#stage').screenshot({path:'screenshots/suzuka.png'});
+ await page.locator('#trackCatalogBtn').click();await page.locator('#catalogTabs button[data-group=original]').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),4);
+ await page.locator('#catalogTabs button[data-group=custom]').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),0);await page.locator('#closeTrackCatalog').click();
+ await page.setViewportSize({width:1440,height:960});await page.locator('#trackSelect').selectOption('serra');
  await page.locator('#driverCount').selectOption('6');assert.equal(await page.locator('#leaderboard tr').count(),6);
  assert.equal(await page.locator('#selectedDriver option').count(),6);
  for(const circuit of ['interlagos','spa','monaco']){
@@ -81,11 +105,11 @@ try{
  await page.locator('#stage').screenshot({path:'screenshots/replay.png'});
  await page.locator('#skipReplay').click();await page.locator('#replayBadge').waitFor({state:'hidden'});
  await page.locator('#tvGraphic').waitFor({state:'visible',timeout:20000});
- const stage=await page.locator('#stage').boundingBox(),graphic=await page.locator('#tvGraphic').boundingBox(),map=await page.locator('#miniMap').boundingBox();
+ const {stage,graphic,map}=await tvGeometry(page);
  assert(graphic.y>=stage.y+stage.height-1);assert(map.y>=stage.y+stage.height-1);
  await page.locator('.broadcast').screenshot({path:'screenshots/tv-footer-desktop.png'});
  await page.setViewportSize({width:390,height:844});await page.locator('#tvGraphic').waitFor({state:'visible',timeout:20000});
- const smStage=await page.locator('#stage').boundingBox(),smGraphic=await page.locator('#tvGraphic').boundingBox(),smMap=await page.locator('#miniMap').boundingBox();
+ const {stage:smStage,graphic:smGraphic,map:smMap}=await tvGeometry(page);
  assert(smGraphic.y>=smStage.y+smStage.height-1);assert(smMap.y>=smStage.y+smStage.height-1);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert(await page.locator('#tvBody .tv-row b').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=11));
@@ -155,7 +179,7 @@ try{
  eventPage.on('pageerror',e=>errors.push(e.message));
  await eventPage.goto('http://127.0.0.1:'+server.address().port);
  await eventPage.locator('#driverCount').selectOption('2');
- await eventPage.locator('#editorBtn').click();
+ await eventPage.locator('#editorBtn').click();assert.equal(await eventPage.locator('#editorPreset optgroup[data-group=gp] option').count(),24);
  await eventPage.locator('#editorPreset').selectOption('viaduto');await eventPage.locator('#loadTemplate').click();
  await eventPage.locator('#editorName').fill('Circuito de Teste');await eventPage.locator('#editorObstacles').fill('8');
  // Amplia a planta para um circuito além dos antigos 1,7 km e insere elementos por coordenada e por toque.
@@ -201,6 +225,9 @@ try{
  assert.equal(await eventPage.locator('#renderError').isVisible(),false);
  await eventPage.locator('#editorBtn').click();assert.equal(await eventPage.locator('#elementList button').count(),7);await eventPage.locator('#closeEditor').click();
  await eventPage.locator('#champBtn').click();
+ assert.equal(await eventPage.locator('#roundTrack optgroup[data-group=gp] option').count(),24);await eventPage.locator('#gpCalendarPreset').click();
+ assert.equal(await eventPage.locator('#draftRounds li').count(),24);assert.match(await eventPage.locator('#draftRounds li').first().textContent(),/🇦🇺/);assert.match(await eventPage.locator('#draftRounds li').last().textContent(),/🇦🇪/);
+ await eventPage.locator('#originalCalendarPreset').click();assert.equal(await eventPage.locator('#draftRounds li').count(),4);
  while(await eventPage.locator('#draftRounds li').count())await eventPage.locator('#draftRounds li button').first().click();
  await eventPage.locator('#roundTrack').selectOption('canyon');await eventPage.locator('#addRound').click();
  await eventPage.locator('#seasonLaps').fill('1');await eventPage.locator('#seasonQual').fill('1');await eventPage.locator('#seasonObstacles').fill('0');
@@ -224,7 +251,7 @@ try{
  await updatePage.goto(origin);await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===22);
  await updatePage.locator('#driverCount').selectOption('5');
  await updatePage.locator('#settingsBtn').click();
- const fake={version:'1.0.5',revision:'1.0.5-test-new-release'};
+ const fake={version:'1.0.6',revision:'1.0.6-test-new-release'};
  await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
  await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});

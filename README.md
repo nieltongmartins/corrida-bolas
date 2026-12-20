@@ -1,6 +1,13 @@
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.0.4**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.0.5**.
+
+## Novidades da V1.0.5
+
+- **24 circuitos dos Grandes Prêmios de 2025**, com bandeira e país, na ordem do calendário de referência. Mônaco, Interlagos e Spa mantêm os IDs e traçados físicos anteriores, agora na categoria GP. São 21 traçados novos e quatro pistas Arena originais (incluindo Viaduto das Águias), além dos circuitos personalizados.
+- **Catálogo visual**: miniaturas extraídas da geometria 3D, filtro por categoria e pesquisa por pista, país ou Grande Prêmio. A seleção de circuito, o editor, o campeonato e o histórico exibem as bandeiras e os países.
+- Os novos percursos têm escala e elevações próprias para corrida de esferas, curvas arredondadas, áreas de escape, esteira, câmeras e capacidade para até 25 obstáculos. Suzuka inclui o cruzamento em níveis distintos. As dimensões, a posição da largada e os desníveis são adaptações, não medidas oficiais de automobilismo. O projeto não é afiliado à Fórmula 1.
+- Campeonatos aceitam até 32 etapas e possuem atalhos para todo o calendário de 2025 ou as quatro pistas originais. Circuitos e campeonatos salvos anteriormente permanecem compatíveis.
 
 ## Novidades da V1.0.4
 
@@ -33,7 +40,7 @@ Acesse http://localhost:8080 em um navegador com WebGL. Abrir `index.html` via `
 
 ## Como utilizar
 
-1. Escolha Serra do Vento, Porto Aurora, Mônaco, Interlagos, Spa-Francorchamps, Cânion Rubro ou Viaduto das Águias e **1 a 22 esferas** (uma esfera permite treino solo).
+1. Escolha um dos 24 Grandes Prêmios, uma das quatro pistas originais Arena ou um circuito personalizado no seletor ou **Catálogo**; configure **1 a 22 esferas** (uma esfera permite treino solo).
 2. Em **Configurações**, personalize nome, cor, massa (3–15 g), aderência, rebote das paredes, rebote entre esferas, atrito das paredes, semente, voltas de classificação e permissão de abandono. Use **Randomizar esferas** para sortear massa/aderência e, opcionalmente, cores dos participantes ativos, preservando nomes e as configurações dos demais.
 3. Clique em **Classificar + corrida**: as esferas são liberadas individualmente, sem colisões entre elas, e o melhor tempo de cada uma define a posição de largada. Por padrão há uma intermissão de 8 segundos, seguida da largada automática com esse grid. Desmarque a opção correspondente nas configurações para fazer o início manualmente.
 4. Também é possível iniciar uma corrida diretamente, selecionar número de voltas, pausar, retomar ou reiniciar.
@@ -126,7 +133,7 @@ Os setores são cronometrados pelos sensores mais próximos de cada terço. A ba
 
 ### Campeonatos e histórico
 
-1. Configure as esferas que deseja inscrever. Abra Campeonatos, defina nome, calendário (até 18 etapas), voltas, classificação, quantidade de obstáculos, pontuação e bônus de volta rápida.
+1. Configure as esferas que deseja inscrever. Abra Campeonatos, defina nome, calendário (até 32 etapas), voltas, classificação, quantidade de obstáculos, pontuação e bônus de volta rápida.
 2. Os participantes, as regras, as equipes de duas esferas e os circuitos ficam congelados durante a temporada. Uma contagem ímpar deixa a última equipe com uma esfera. O calendário permite repetir circuitos.
 3. Inicie cada etapa pelo campeonato. O simulador executa a classificação e a corrida automaticamente. Somente a etapa oficial concluída pontua, e a mesma etapa não é registrada duas vezes. Empates são resolvidos pela quantidade de melhores resultados.
 4. O histórico local registra até 100 sessões e 500 recordes por combinação de circuito, semente, obstáculos, versão e regras. As seis temporadas anteriores permanecem arquivadas; é possível exportar os dados em JSON. Os resultados ficam no navegador, sem backend. Recarregar durante uma etapa interrompe a sessão; a rodada não pontua e pode ser iniciada novamente.

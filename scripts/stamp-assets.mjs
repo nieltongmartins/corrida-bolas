@@ -8,7 +8,7 @@ const read=name=>readFileSync(resolve(root,name),'utf8');
 const write=(name,value)=>writeFileSync(resolve(root,name),value);
 const {version}=JSON.parse(read('package.json'));
 if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Versão inválida no package.json');
-const modules=['app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js','replay.js','championship.js','circuits.js'];
+const modules=['app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js','replay.js','championship.js','circuits.js','grand-prix.js'];
 const files=['style.css',...modules];
 const html=read('index.html');
 const begin='<!-- release:begin -->',end='<!-- release:end -->';

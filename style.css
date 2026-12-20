@@ -256,3 +256,39 @@
  .highlight-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:10px}.highlight-filters label{display:grid;min-width:0}.highlight-filters>span{grid-column:1/-1;margin-left:0}
  .highlight-card{flex-basis:185px}.review-active .stage{height:clamp(260px,68vw,420px);min-height:260px;max-height:none}
 }
+
+/* Seletor e catálogo de pistas por categoria. */
+.track-title{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.track-title #trackFlag{font-size:.78em;flex:none}
+.track-picker{min-width:0;flex:none}
+.track-picker-controls{display:flex;align-items:center;gap:6px;min-width:0}
+.track-picker-controls select{min-width:145px;max-width:clamp(170px,32vw,330px);width:100%}
+.track-picker-controls .button{font-size:12px;min-height:37px;padding:7px 10px;text-transform:none;letter-spacing:0}
+.circuit-catalog{width:min(1000px,95vw);max-height:92dvh}
+.catalog-subtitle{margin:4px 0 0;color:var(--muted);font-size:12px}
+.catalog-controls{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding-top:12px}
+.catalog-tabs{display:flex;flex-wrap:wrap;gap:5px}
+.catalog-tabs button{font-size:12px;font-weight:700;padding:8px 10px;min-height:36px}
+.catalog-tabs button[aria-pressed=true]{border-color:var(--accent);color:#a7f7df;background:#143b39}
+.catalog-controls input[type=search]{flex:1;min-width:140px;background:#0f1927;color:var(--text);border:1px solid #34465d;border-radius:7px;padding:9px 10px}
+.catalog-status{padding:10px 0 0;font-size:12px}
+.catalog-section h3{font-size:13px;color:#a6b9ce;margin:17px 0 8px}
+.catalog-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:9px}
+.catalog-card{display:grid;grid-template-rows:auto 1fr auto;text-align:left;gap:8px;background:#172435;border:1px solid #34485d;border-radius:9px;padding:10px;min-width:0}
+.catalog-card[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:#18353b}
+.catalog-card-head{display:flex;align-items:center;gap:7px;min-width:0;min-height:35px}
+.catalog-card-head strong{font-size:13px;line-height:1.25;overflow-wrap:anywhere}
+.catalog-flag{font-size:20px;flex:none}
+.catalog-card canvas{width:100%;height:auto;aspect-ratio:2;display:block;background:#0c1725;border-radius:6px}
+.catalog-card small{font-size:11px;color:#afc1d4;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.season-presets{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.season-presets .button{min-height:35px;font-size:12px}
+@media(max-width:760px){
+ .track-picker-controls{flex-direction:column;align-items:stretch;gap:4px}
+ .track-picker-controls select{min-width:0;max-width:min(155px,41vw)}
+ .track-picker-controls .button{font-size:11px;min-height:29px;padding:4px 7px}
+ .catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .catalog-card{padding:7px;gap:6px}.catalog-card-head strong{font-size:11px}.catalog-flag{font-size:18px}.catalog-card small{font-size:10px}
+ .catalog-tabs button{padding:7px 8px;font-size:10px}.catalog-controls input[type=search]{flex:1 0 100%;min-width:0}
+ .catalog-subtitle{font-size:10px}.season-presets .button{flex:1;font-size:11px;padding:6px 7px}
+}
+.topline>div:first-child{min-width:0}.track-title #trackName{min-width:0;overflow-wrap:anywhere}

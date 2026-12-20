@@ -1,11 +1,12 @@
-import {TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,countDrivers,formatTime,formatGap,STEP,MAX_DRIVERS,PIECE_SPANS} from './physics.js';
+import {TRACKS,ALL_TRACKS,GP_TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,countDrivers,formatTime,formatGap,STEP,MAX_DRIVERS,PIECE_SPANS} from './physics.js';
 import {Renderer} from './renderer.js';
 import {BroadcastGraphics} from './broadcast.js';
 import {advancePlayback,sanitizePace} from './playback.js';
 import {createUpdateController} from './updates.js';
 import {ReplayDirector} from './replay.js';
 import {VIADUCT,validateCircuit,draftConfig,defaultFeatures,worldPoints,ELEMENTS,EDITOR_LIMITS,inspectFeatures,suggestPlacement,autoPieces} from './circuits.js';
-import {DEFAULT_POINTS,parsePoints,makeSeason,summarizeRace,scoreRound,seasonStandings,emptyArchive,archiveResult} from './championship.js';
+import {GP_METADATA,trackGroups,trackLabel} from './grand-prix.js';
+import {DEFAULT_POINTS,MAX_ROUNDS,parsePoints,makeSeason,summarizeRace,scoreRound,seasonStandings,emptyArchive,archiveResult} from './championship.js';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), STORAGE='arena-marble-racing-v1';
 const CUSTOM_KEY='arena-marble-tracks-v1',ARCHIVE_KEY='arena-marble-archive-v1';
 function readJSON(key,fallback){try{const x=JSON.parse(localStorage.getItem(key)||'null');return x??fallback}catch{return fallback}}
@@ -14,7 +15,7 @@ let customTracks=[];
 for(const config of (Array.isArray(readJSON(CUSTOM_KEY,[]))?readJSON(CUSTOM_KEY,[]):[]).slice(0,16)){
  try{if(/^custom-/.test(config?.id))customTracks.push({...validateCircuit(config,{id:config.id,obstacles:0}).config,randomObstacles:config.randomObstacles})}catch{}
 }
-const catalog=()=>[...TRACKS,VIADUCT,...customTracks];
+const catalog=()=>[...ALL_TRACKS,VIADUCT,...customTracks];
 let archive=readJSON(ARCHIVE_KEY,emptyArchive());
 if(!archive||!Array.isArray(archive.history)||!Array.isArray(archive.records)||!Array.isArray(archive.previous))archive=emptyArchive();
 const persistArchive=()=>writeJSON(ARCHIVE_KEY,archive);
@@ -69,7 +70,14 @@ const graphics=new BroadcastGraphics();let mapCache=null;
 function save(){try{localStorage.setItem(STORAGE,JSON.stringify(prefs));return true}catch{return false}}
 function toast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2800)}
 const addOption=(el,value,label)=>{let option=document.createElement('option');option.value=value;option.textContent=label;el.append(option)};
-function refreshTrackOptions(){const select=$('trackSelect');select.replaceChildren();for(const t of catalog())addOption(select,t.id,t.name);select.value=prefs.track}
+function groupedTracks(select,tracks=catalog(),allLabel=''){
+ select.replaceChildren();if(allLabel)addOption(select,'',allLabel);
+ for(const g of trackGroups(tracks)){if(!g.tracks.length)continue;const group=document.createElement('optgroup');group.label=g.label;group.dataset.group=g.id;
+  for(const c of g.tracks)addOption(group,c.id,trackLabel(c));
+  select.append(group)
+ }
+}
+function refreshTrackOptions(){const select=$('trackSelect');groupedTracks(select);select.value=prefs.track}
 refreshTrackOptions();
 for(let n=1;n<=MAX_DRIVERS;n++){addOption($('driverCount'),n,n);addOption($('configCount'),n,n)}
 $('obstacles').onchange=e=>{
@@ -85,7 +93,7 @@ function updateOptions(){
  $('courseInfo').textContent=track.obstacles.length?
   Object.entries({pin:'pinos fixos',moving:'móveis',deflector:'defletores',fork:'bifurcações',jump:'rampas de salto',rotor:'giradores',gate:'portões',chicane:'chicanes',bumpers:'trios elásticos',sweeper:'braços oscilantes'}).filter(([k])=>counts[k]).map(([k,label])=>counts[k]+' '+label).join(' · '):'Pista livre';
  $('routeKey').hidden=!track.obstacles.length;
- $('trackName').textContent=track.config.name;$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.belts.length+' '+(track.belts.length===1?'esteira mecânica':'esteiras mecânicas'))+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos'+(track.obstacles.some(o=>o.manual)?' ('+track.obstacles.filter(o=>o.manual).length+' fixados no editor)':'');$('entryCount').textContent=prefs.driverCount+' inscrições';
+ $('trackName').textContent=track.config.name;const gp=GP_METADATA[track.config.id];$('trackFlag').hidden=!gp;$('trackFlag').textContent=gp?.flag||'';$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.belts.length+' '+(track.belts.length===1?'esteira mecânica':'esteiras mecânicas'))+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos'+(track.obstacles.some(o=>o.manual)?' ('+track.obstacles.filter(o=>o.manual).length+' fixados no editor)':'');$('entryCount').textContent=prefs.driverCount+' inscrições';
 }
 function applyMapVisibility(){$('miniMap').hidden=!prefs.showMap;$('transmissionFooter').classList.toggle('map-off',!prefs.showMap)}
 function createRace(keepGrid=false){if(reviewOpen)closeHighlights(false);incidentSignature='';resultReplay=false;let grid=keepGrid?race.grid:[];race=new Race(track,prefs.drivers,prefs);race.grid=grid;race.reset('race');replay.reset(race);accum=0;shownResults=false;finishAt=0;graphics.reset(-1,performance.now());updateOptions();updateUI();}
@@ -102,11 +110,52 @@ buttonMode(mode);
 $('cameraButtons').addEventListener('click',e=>{let b=e.target.closest('button[data-mode]');if(b)buttonMode(b.dataset.mode)});
 $('fixedCam').addEventListener('change',e=>{manual=+e.target.value;if(renderer)renderer.eye=null});
 $('selectedDriver').addEventListener('change',e=>{selected=+e.target.value;updateUI()});
-$('trackSelect').addEventListener('change',e=>{
- const previous=prefs.obstacles,config=catalog().find(t=>t.id===e.target.value);
- if(config?.id.startsWith('custom-')&&Number.isInteger(config.randomObstacles))prefs.obstacles=config.randomObstacles;
- if(!setTrack(e.target.value))prefs.obstacles=previous;
-});
+function chooseTrack(id){
+ const previous=prefs.obstacles,config=catalog().find(t=>t.id===id);
+ if(!config)return false;
+ if(config.id.startsWith('custom-')&&Number.isInteger(config.randomObstacles))prefs.obstacles=config.randomObstacles;
+ if(!setTrack(id)){prefs.obstacles=previous;return false}return true;
+}
+$('trackSelect').addEventListener('change',e=>chooseTrack(e.target.value));
+// Galeria leve com a planta da pista calculada pelo mesmo motor do jogo.
+const catalogPreviews=new WeakMap();let catalogGroup='all';
+const normalizeQuery=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();
+function trackPreview(c){
+ if(catalogPreviews.has(c))return catalogPreviews.get(c);
+ const t=makeTrack(c,0,0,true),samples=t.samples.filter((p,i)=>i%Math.max(1,Math.ceil(t.samples.length/850))===0);
+ const bounds=samples.reduce((b,p)=>[Math.min(b[0],p.x),Math.max(b[1],p.x),Math.min(b[2],p.z),Math.max(b[3],p.z)],[Infinity,-Infinity,Infinity,-Infinity]);
+ const scale=Math.min(206/Math.max(1,bounds[1]-bounds[0]),91/Math.max(1,bounds[3]-bounds[2]));
+ const points=samples.map(p=>[110+(p.x-(bounds[0]+bounds[1])/2)*scale,55+(p.z-(bounds[2]+bounds[3])/2)*scale]);
+ const result={points,length:Math.round(t.length),tunnel:t.tunnels.length>0};catalogPreviews.set(c,result);return result;
+}
+function previewCanvas(c,data){
+ const el=document.createElement('canvas');el.width=440;el.height=220;el.setAttribute('aria-hidden','true');const ctx=el.getContext('2d');
+ if(!ctx||!data)return el;ctx.scale(2,2);ctx.beginPath();data.points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.lineJoin='round';ctx.lineCap='round';
+ ctx.strokeStyle='#43596a';ctx.lineWidth=6;ctx.stroke();ctx.strokeStyle='#d8e6ed';ctx.lineWidth=2.5;ctx.stroke();
+ const [x,y]=data.points[0];ctx.fillStyle='#35dfb2';ctx.beginPath();ctx.arc(x,y,3.4,0,Math.PI*2);ctx.fill();return el;
+}
+function renderTrackCatalog(){
+ const root=$('catalogGroups'),query=normalizeQuery($('catalogSearch').value),groups=trackGroups(catalog());root.replaceChildren();let total=0;
+ for(const g of groups){
+  if(catalogGroup!=='all'&&g.id!==catalogGroup)continue;
+  const items=g.tracks.filter(c=>{const m=GP_METADATA[c.id];return normalizeQuery([c.name,c.id,c.tag,m?.country,m?.grandPrix,m?.aliases].filter(Boolean).join(' ')).includes(query)});
+  if(!items.length)continue;
+  total+=items.length;const section=document.createElement('section'),title=document.createElement('h3'),grid=document.createElement('div');section.className='catalog-section';title.textContent=g.label+' ('+items.length+')';grid.className='catalog-grid';
+  for(const c of items){
+   const m=GP_METADATA[c.id],btn=document.createElement('button');btn.type='button';btn.className='catalog-card';btn.dataset.track=c.id;btn.setAttribute('aria-pressed',c.id===track.config.id);
+   let data;try{data=trackPreview(c)}catch{}
+   const head=document.createElement('span'),flag=document.createElement('span'),label=document.createElement('strong'),detail=document.createElement('small');
+   head.className='catalog-card-head';flag.className='catalog-flag';flag.textContent=m?.flag||'◈';flag.setAttribute('aria-hidden','true');label.textContent=c.name;head.append(flag,label);
+   detail.textContent=(m?String(m.round).padStart(2,'0')+' · '+m.country:c.id.startsWith('custom-')?'Personalizado':'Arena original')+(data?' · '+data.length+' m':'');
+   btn.append(head,previewCanvas(c,data),detail);btn.onclick=()=>{if(chooseTrack(c.id))$('trackCatalog').close();else $('catalogStatus').textContent='Não foi possível carregar esta pista com a configuração atual.'};grid.append(btn)
+  }
+  section.append(title,grid);root.append(section)
+ }
+ $('catalogStatus').textContent=total?total+' circuito'+(total===1?'':'s')+' encontrado'+(total===1?'':'s'):'Nenhum circuito nesta categoria ou busca.';
+}
+$('trackCatalogBtn').onclick=()=>{catalogGroup='all';$('catalogSearch').value='';for(const b of $('catalogTabs').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.group==='all');renderTrackCatalog();$('trackCatalog').showModal()};
+$('closeTrackCatalog').onclick=()=>$('trackCatalog').close();$('catalogSearch').oninput=renderTrackCatalog;
+$('catalogTabs').onclick=e=>{const b=e.target.closest('button[data-group]');if(!b)return;catalogGroup=b.dataset.group;for(const tab of $('catalogTabs').querySelectorAll('button'))tab.setAttribute('aria-pressed',tab===b);renderTrackCatalog()};
 $('driverCount').addEventListener('change',e=>{prefs.driverCount=countDrivers(e.target.value);createRace();save()});
 $('graphicsMode').addEventListener('change',e=>{prefs.graphicsMode=e.target.value;graphics.reset(-1,performance.now());save();updateUI()});
 $('mapToggle').onchange=e=>{prefs.showMap=e.target.checked;applyMapVisibility();save();if(prefs.showMap)drawMap()};
@@ -161,7 +210,7 @@ function updateUI(){
  $('statusText').textContent=status;$('statusDot').className='status-dot '+race.state;$('sessionText').textContent=qual?'CLASSIFICAÇÃO':'CORRIDA';$('lapText').textContent=Math.min((qual?race.qualLaps:race.laps),leader.laps+(race.state==='ready'||race.state==='finished'?0:1))+' / '+(qual?race.qualLaps:race.laps);$('clock').textContent=formatTime(race.time);
  $('activeCount').textContent=race.balls.filter(b=>!['retired','finished'].includes(b.status)).length+' / '+race.driverCount;$('bestTime').textContent=formatTime(best);
  $('champBtn').disabled=busy||!!replay.playing;$('editorBtn').disabled=busy||!!replay.playing;$('historyBtn').disabled=busy||!!replay.playing;$('lastReplay').disabled=!replay.playing&&!replay.latest&&replay.frames.length<11;
- $('trackSelect').disabled=busy;$('laps').disabled=busy;$('driverCount').disabled=busy;$('settingsBtn').disabled=busy;$('shuffle').disabled=busy;$('solo').disabled=busy;$('obstacles').disabled=busy;$('screenPlay').textContent=busy?(race.state==='paused'?'Retomar':'Pausar'):'Iniciar';$('startQual').disabled=busy;$('startRace').disabled=busy;$('pauseBtn').disabled=!busy||reviewOpen;$('resetBtn').disabled=reviewOpen;$('pauseBtn').textContent=race.state==='paused'?'▶ Retomar':'Ⅱ Pausar';
+ $('trackSelect').disabled=busy;$('trackCatalogBtn').disabled=busy;$('laps').disabled=busy;$('driverCount').disabled=busy;$('settingsBtn').disabled=busy;$('shuffle').disabled=busy;$('solo').disabled=busy;$('obstacles').disabled=busy;$('screenPlay').textContent=busy?(race.state==='paused'?'Retomar':'Pausar'):'Iniciar';$('startQual').disabled=busy;$('startRace').disabled=busy;$('pauseBtn').disabled=!busy||reviewOpen;$('resetBtn').disabled=reviewOpen;$('pauseBtn').textContent=race.state==='paused'?'▶ Retomar':'Ⅱ Pausar';
  $('startQual').textContent=prefs.autoRace?'Classificar + corrida':'Classificar';$('startRace').textContent=race.grid.length?'▶ Corrida (grid)':'▶ Iniciar corrida';$('liveText').textContent={running:'AO VIVO',paused:'PAUSA',ready:'PRÉ-LARGADA',countdown:'LARGADA',intermission:'GRID',finished:'FINAL'}[race.state];$('liveBadge').dataset.state=race.state;
  $('timingMetric').textContent='DIF. P1';$('timingMode').textContent=qual?'TEMPO':'POSIÇÃO';$('gridStatus').textContent=race.grid.length?'Grid da classificação definido':qual?'Melhor volta define o grid':'Grid inicial por numeração';
  $('countdown').hidden=race.state!=='countdown';$('countdown').textContent=String(Math.max(1,Math.ceil(race.countdown)));
@@ -466,15 +515,15 @@ function renderDraftRounds(){
  const list=$('draftRounds');list.replaceChildren();
  roundDraft.forEach((id,i)=>{
   const li=document.createElement('li'),n=document.createElement('span'),name=document.createElement('span'),remove=document.createElement('button');
-  n.textContent=String(i+1).padStart(2,'0');name.textContent=catalog().find(c=>c.id===id)?.name||id;
+  n.textContent=String(i+1).padStart(2,'0');const config=catalog().find(c=>c.id===id);name.textContent=config?trackLabel(config):id;
   remove.type='button';remove.textContent='Remover';remove.onclick=()=>{roundDraft.splice(i,1);renderDraftRounds()};li.append(n,name,remove);list.append(li);
  });
- $('addRound').disabled=roundDraft.length>=18;
+ $('addRound').disabled=roundDraft.length>=MAX_ROUNDS;
 }
 function draftSeason(){
  $('champOverview').hidden=true;$('seasonForm').hidden=false;$('seasonError').textContent='';
  $('seasonLaps').value=prefs.laps;$('seasonQual').value=1;$('seasonObstacles').value=prefs.obstacles;$('seasonPoints').value=DEFAULT_POINTS.join(',');
- $('roundTrack').replaceChildren();for(const t of catalog())addOption($('roundTrack'),t.id,t.name);
+ groupedTracks($('roundTrack'));
  roundDraft=TRACKS.map(t=>t.id).concat(VIADUCT.id);renderDraftRounds();
  const parent=$('teamFields');parent.replaceChildren();
  for(let i=0;i<prefs.driverCount;i+=2){
@@ -492,7 +541,7 @@ function renderChamp(){
  metric(summary,'Temporada',season.name);metric(summary,'Etapas',season.results.length+' / '+season.rounds.length);metric(summary,complete?'Campeão':'Líder',season.results.length?rank.drivers[0]?.name||'—':'A definir');
  season.rounds.forEach((c,i)=>{
   const li=document.createElement('li'),n=document.createElement('span'),name=document.createElement('span'),status=document.createElement('span'),result=season.results[i];
-  n.textContent=String(i+1).padStart(2,'0');name.textContent=c.name;status.textContent=result?(result.rows[0]?.status==='finished'?result.rows[0].name:'Sem vencedor'):i===season.results.length?'Próxima':'A disputar';li.append(n,name,status);calendar.append(li)
+  n.textContent=String(i+1).padStart(2,'0');name.textContent=trackLabel(c);status.textContent=result?(result.rows[0]?.status==='finished'?result.rows[0].name:'Sem vencedor'):i===season.results.length?'Próxima':'A disputar';li.append(n,name,status);calendar.append(li)
  });
  rank.drivers.forEach((d,i)=>{const row=document.createElement('tr');td(row,i+1);td(row,driverCell(d));td(row,d.points);td(row,d.wins);td(row,d.podiums);td(row,d.dnf);drows.append(row)});
  rank.teams.forEach((team,i)=>{const row=document.createElement('tr');td(row,i+1);td(row,team.name);td(row,team.points);td(row,team.wins);trows.append(row)});
@@ -501,7 +550,9 @@ function renderChamp(){
 function openChamp(){renderChamp();reveal($('championship'))}
 $('champBtn').onclick=openChamp;$('closeChamp').onclick=()=>$('championship').close();
 $('newSeason').onclick=draftSeason;$('cancelSeason').onclick=()=>archive.season?renderChamp():$('championship').close();
-$('addRound').onclick=()=>{if(roundDraft.length<18){roundDraft.push($('roundTrack').value);renderDraftRounds()}};
+$('gpCalendarPreset').onclick=()=>{roundDraft=GP_TRACKS.map(t=>t.id);renderDraftRounds()};
+$('originalCalendarPreset').onclick=()=>{roundDraft=trackGroups(catalog()).find(g=>g.id==='original').tracks.map(t=>t.id);renderDraftRounds()};
+$('addRound').onclick=()=>{if(roundDraft.length<MAX_ROUNDS){roundDraft.push($('roundTrack').value);renderDraftRounds()}};
 $('seasonForm').onsubmit=e=>{
  e.preventDefault();try{
   const rounds=roundDraft.map(id=>catalog().find(t=>t.id===id));
@@ -526,15 +577,15 @@ function renderRecords(){
  const body=$('recordRows'),filter=$('recordFilter').value;body.replaceChildren();
  const rows=archive.records.filter(r=>!filter||r.trackId===filter).sort((a,b)=>a.trackName.localeCompare(b.trackName)||a.best-b.best);
  if(!rows.length){const tr=document.createElement('tr');td(tr,'Nenhum tempo registrado').colSpan=4;body.append(tr)}
- rows.forEach(r=>{const tr=document.createElement('tr');td(tr,r.trackName);td(tr,r.name);td(tr,formatTime(r.best));td(tr,r.obstacles+' peças · '+r.seed+(r.advanced?' · 3D':' · Clássica'));body.append(tr)})
+ rows.forEach(r=>{const tr=document.createElement('tr');td(tr,trackLabel({id:r.trackId,name:r.trackName}));td(tr,r.name);td(tr,formatTime(r.best));td(tr,r.obstacles+' peças · '+r.seed+(r.advanced?' · 3D':' · Clássica'));body.append(tr)})
 }
 function openHistory(){
  const s=$('historyStats'),body=$('historyRows'),previous=$('seasonArchive'),filter=$('recordFilter');s.replaceChildren();body.replaceChildren();previous.replaceChildren();filter.replaceChildren();
  metric(s,'Sessões registradas',archive.history.length);metric(s,'Recordes de layout',archive.records.length);metric(s,'Temporadas',archive.previous.length+(archive.season?1:0));
- addOption(filter,'','Todos os circuitos');for(const r of new Map(archive.records.map(r=>[r.trackId,r])).values())addOption(filter,r.trackId,r.trackName);renderRecords();
+ groupedTracks(filter,[...new Map(archive.records.map(r=>[r.trackId,{id:r.trackId,name:r.trackName}])).values()],'Todos os circuitos');renderRecords();
  for(const result of archive.history){
   const row=document.createElement('tr'),winner=result.rows[0],modeName={race:'Corrida',qual:'Classificação',test:'Teste'}[result.mode]||'Prova';
-  td(row,result.trackName+' · '+modeName);td(row,winner?.status==='finished'?winner.name:'—');td(row,formatTime(result.quickest?.best??Infinity));td(row,result.rows.filter(r=>r.status==='finished').length+'/'+result.rows.length+' · '+formatTime(result.duration));body.append(row);
+  td(row,trackLabel({id:result.trackId,name:result.trackName})+' · '+modeName);td(row,winner?.status==='finished'?winner.name:'—');td(row,formatTime(result.quickest?.best??Infinity));td(row,result.rows.filter(r=>r.status==='finished').length+'/'+result.rows.length+' · '+formatTime(result.duration));body.append(row);
  }
  if(!archive.history.length){const row=document.createElement('tr');td(row,'Ainda não há sessões concluídas.').colSpan=4;body.append(row)}
  for(const season of archive.previous){const row=document.createElement('div'),rank=seasonStandings(season);row.textContent=season.name+' · '+season.results.length+'/'+season.rounds.length+' etapas · '+(season.results.length?rank.drivers[0].name+' ('+rank.drivers[0].points+' pts)':'Sem resultados');previous.append(row)}
@@ -727,7 +778,7 @@ function loadEditor(config,copyName=true){
  $('editorObstacles').value=config.randomObstacles??prefs.obstacles;buildGeometry();setEditorTool('draw');fitEditor();renderElements();pointFields();queuePreview();note('Edite o traçado e os elementos. Valide antes de salvar.')
 }
 function openEditor(){
- $('editorPreset').replaceChildren();for(const config of catalog())addOption($('editorPreset'),config.id,config.name);
+ groupedTracks($('editorPreset'));
  $('editorPreset').value=track.config.id;loadEditor(track.config);reveal($('trackEditor'))
 }
 $('elementType').replaceChildren();Object.entries(ELEMENTS).forEach(([v,e])=>addOption($('elementType'),v,e.name));elementFields();
