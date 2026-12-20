@@ -27,6 +27,7 @@ test('todos os modelos validam no estúdio, sem dobras ou cruzamentos próximos 
   const {track:copy}=validateCircuit({...c,points:worldPoints(c),coordinateScale:1,features:defaultFeatures(c)},{obstacles:0});
   assert(Math.abs(copy.length-t.length)<.01,c.id);
   assert.deepEqual(copy.tunnels,t.tunnels,c.id);
+  for(const u of [.05,.16,.20,.5,.87])assert(Math.abs(copy.at(copy.length*u).y-t.at(t.length*u).y)<.001,c.id+' altitude da cópia');
   for(const p of t.samples)for(const side of [-1,1]){
    const a=t.point(p.s,side*(t.boundary(p.s).width+.15)),b=t.point(p.s+t.ds,side*(t.boundary(p.s+t.ds).width+.15));
    assert((b[0]-a[0])*p.tx+(b[2]-a[2])*p.tz>.015,c.id+' '+p.s)

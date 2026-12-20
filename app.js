@@ -605,15 +605,15 @@ $('historyBtn').onclick=openHistory;$('closeHistory').onclick=()=>$('history').c
 $('backupArchive').onclick=()=>downloadJSON({version:1,...archive},'arena-marble-resultados.json');
 
 // Studio: coordenadas em metros independentes do zoom, peças ancoradas ao progresso da volta.
-let editorPoints=[],editorFeatures=[],editorValidated=null,editorGeometry=null,editorBaseMidLift,selectedElement=-1,editorTool='draw',pendingStart=null,historyEditor=[],editorProfiles=[],editorIssues=[],selectedPoint=-1,placingElement=false,movingElement=false,previewRenderer=null,previewTrack=null,previewTimer=null,previewAngle=.8;
+let editorPoints=[],editorFeatures=[],editorValidated=null,editorGeometry=null,editorBaseMidLift,editorBaseMidLiftProfile,selectedElement=-1,editorTool='draw',pendingStart=null,historyEditor=[],editorProfiles=[],editorIssues=[],selectedPoint=-1,placingElement=false,movingElement=false,previewRenderer=null,previewTrack=null,previewTimer=null,previewAngle=.8;
 const editor=$('editorCanvas'),ec=editor.getContext('2d'),EW=editor.width,EH=editor.height;
 const view={x:0,z:0,zoom:2};let gesture=null,touches=new Map();
 const zoomLimit=v=>clamp(v,.018,16),toScreen=([x,z])=>[EW/2+(x-view.x)*view.zoom,EH/2+(z-view.z)*view.zoom];
 const fromScreen=(x,y)=>[view.x+(x-EW/2)/view.zoom,view.z+(y-EH/2)/view.zoom].map(v=>Math.round(v*1000)/1000);
 const note=m=>$('editorNote').textContent=m;
 const clone=v=>JSON.parse(JSON.stringify(v));
-function snapshot(){historyEditor.push({points:clone(editorPoints),profiles:clone(editorProfiles),features:clone(editorFeatures),midLift:editorBaseMidLift,width:$('editorWidth').value});if(historyEditor.length>50)historyEditor.shift()}
-function editorInput(){return {name:$('editorName').value,points:editorPoints,pointProfiles:editorProfiles,roadWidth:+$('editorWidth').value,coordinateScale:1,height:+$('editorHeight').value,theme:$('editorTheme').value,liftStart:+$('editorLiftStart').value/100,midLift:editorBaseMidLift,features:editorFeatures,randomObstacles:clamp(Math.round(+$('editorObstacles').value)||0,0,25)}}
+function snapshot(){historyEditor.push({points:clone(editorPoints),profiles:clone(editorProfiles),features:clone(editorFeatures),midLift:editorBaseMidLift,midLiftProfile:editorBaseMidLiftProfile,width:$('editorWidth').value});if(historyEditor.length>50)historyEditor.shift()}
+function editorInput(){return {name:$('editorName').value,points:editorPoints,pointProfiles:editorProfiles,roadWidth:+$('editorWidth').value,coordinateScale:1,height:+$('editorHeight').value,theme:$('editorTheme').value,liftStart:+$('editorLiftStart').value/100,midLift:editorBaseMidLift,midLiftProfile:editorBaseMidLiftProfile,features:editorFeatures,randomObstacles:clamp(Math.round(+$('editorObstacles').value)||0,0,25)}}
 function buildGeometry(){
  editorValidated=null;
  try{const result=inspectFeatures({...editorInput(),name:$('editorName').value||'Rascunho'});editorGeometry=result.track;editorIssues=result.issues}
@@ -782,7 +782,7 @@ function validateDraft(){
 }
 function safeValidate(){try{return validateDraft()}catch(e){editorValidated=null;drawEditor();note(e.message);return null}}
 function loadEditor(config,copyName=true){
- editorPoints=worldPoints(config);editorProfiles=editorPoints.map((_,i)=>({...config.pointProfiles?.[i]}));selectedPoint=-1;editorFeatures=defaultFeatures(config);editorBaseMidLift=config.midLift;selectedElement=-1;historyEditor=[];pendingStart=null;
+ editorPoints=worldPoints(config);editorProfiles=editorPoints.map((_,i)=>({...config.pointProfiles?.[i]}));selectedPoint=-1;editorFeatures=defaultFeatures(config);editorBaseMidLift=config.midLift;editorBaseMidLiftProfile=config.midLiftProfile;selectedElement=-1;historyEditor=[];pendingStart=null;
  $('editorName').value=(config.name+(copyName?' (cópia)':'')).slice(0,36);$('editorWidth').value=config.roadWidth??7.2;$('editorHeight').value=config.height;$('editorTheme').value=config.theme;$('editorLiftStart').value=(config.liftStart??.83)*100;
  $('editorObstacles').value=config.randomObstacles??prefs.obstacles;buildGeometry();setEditorTool('draw');fitEditor();renderElements();pointFields();queuePreview();note('Edite o traçado e os elementos. Valide antes de salvar.')
 }
@@ -876,8 +876,8 @@ function pointerEnd(e,cancel=false){
  if(editorTool==='draw'&&i<0){if(editorPoints.length>=EDITOR_LIMITS.points){note('Limite de pontos atingido.');return}snapshot();editorPoints.push(fromScreen(x,y));editorProfiles.push({});selectedPoint=editorPoints.length-1;changed()}
 }
 editor.onpointerup=e=>pointerEnd(e);editor.onpointercancel=e=>pointerEnd(e,true);
-$('undoPoint').onclick=()=>{const v=historyEditor.pop();if(!v)return;editorPoints=v.points;editorProfiles=v.profiles||editorPoints.map(()=>({}));$('editorWidth').value=v.width||7.2;selectedPoint=-1;editorFeatures=v.features;editorBaseMidLift=v.midLift;selectedElement=-1;changed('Última alteração desfeita.')};
-$('clearPoints').onclick=()=>{snapshot();editorPoints=[];editorProfiles=[];selectedPoint=-1;editorFeatures=[];selectedElement=-1;editorBaseMidLift=undefined;changed('Planta limpa. Toque para construir um novo circuito.');setEditorTool('draw');fitEditor()};
+$('undoPoint').onclick=()=>{const v=historyEditor.pop();if(!v)return;editorPoints=v.points;editorProfiles=v.profiles||editorPoints.map(()=>({}));$('editorWidth').value=v.width||7.2;selectedPoint=-1;editorFeatures=v.features;editorBaseMidLift=v.midLift;editorBaseMidLiftProfile=v.midLiftProfile;selectedElement=-1;changed('Última alteração desfeita.')};
+$('clearPoints').onclick=()=>{snapshot();editorPoints=[];editorProfiles=[];selectedPoint=-1;editorFeatures=[];selectedElement=-1;editorBaseMidLift=undefined;editorBaseMidLiftProfile=undefined;changed('Planta limpa. Toque para construir um novo circuito.');setEditorTool('draw');fitEditor()};
 $('scaleTrack').onclick=()=>{const f=Number($('editorScale').value);if(!Number.isFinite(f)||f<.1||f>20||!editorPoints.length){note('Informe um multiplicador entre 0,1 e 20.');return}snapshot();const x=editorPoints.reduce((s,p)=>s+p[0],0)/editorPoints.length,z=editorPoints.reduce((s,p)=>s+p[1],0)/editorPoints.length;editorPoints=editorPoints.map(p=>[x+(p[0]-x)*f,z+(p[1]-z)*f]);changed('Dimensões alteradas. Os elementos mantêm suas posições relativas.');fitEditor()};
 $('validateTrack').onclick=safeValidate;
 for(const id of ['editorHeight','editorWidth','editorTheme','editorLiftStart','editorObstacles','editorName'])$(id).onchange=()=>changed('Configuração alterada. Valide antes de salvar.');

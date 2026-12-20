@@ -34,10 +34,10 @@ function level(t,c){
  if(t>=end)return H;
  if(t>=c.liftStart)return low+(H-low)*smooth((t-c.liftStart)/(end-c.liftStart));
  if(c.midLift){
-  let [a,b]=c.midLift;
-  if(t<a)return H-(H*.63)*t/a;
-  if(t<b)return H*.37+H*.25*smooth((t-a)/(b-a));
-  return H*.62-(H*.62-low)*(t-b)/(c.liftStart-b);
+  let [a,b]=c.midLift;const [bottom,top]=c.midLiftProfile||[.37,.62];
+  if(t<a)return H-H*(1-bottom)*t/a;
+  if(t<b)return H*(bottom+(top-bottom)*smooth((t-a)/(b-a)));
+  return H*top-(H*top-low)*(t-b)/(c.liftStart-b);
  }
  return H-(H-low)*(.80*t/c.liftStart+.20*smooth(t/c.liftStart));
 }

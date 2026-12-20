@@ -11,7 +11,7 @@ Consulta em 20/12/2026; temporada de referência **2025** (não o calendário de
 1. Projetar longitude/latitude em metros (X leste, Z sul), sem espelhar. Ajustar rotação/translação e comparar a sequência da linha geográfica com a volta de referência por distância normalizada. Verificar ambos os sentidos, identificar a linha de cronometragem no início da volta e projetar os pontos das curvas numeradas no centro de pista. A ordem das 24 referências foi verificada; Marina Bay exigiu inverter a ordem da fonte geográfica.
 2. Reamostrar o contorno conservando curvas e usar escala uniforme dentro de cada pista. O controle dos raios limita quanto o arredondamento do motor pode cortar as curvas; aumentar a escala de circuitos com cotovelos ou pistas paralelas muito próximas protege a largura e o espaçamento das paredes.
 3. O fixture de teste contém 192 amostras igualmente espaçadas do centro geográfico transformado e os pontos de curva conferidos, não extraídos da geometria final do motor. O teste compara cada trecho usando janela de fase ordenada, verifica direção no controle de volta, posição das curvas e a sequência de todos os pontos. Assim um traçado invertido ou atalho para um braço adjacente falha, mesmo em Suzuka.
-4. Suzuka: primeira passagem após Degner abaixo; a reta de acesso à 130R acima. Para isso, a esteira final começa mais cedo, mantendo separação vertical superior a 8 m. Mônaco: túnel após Portier, inclui curva 9, termina antes da Nouvelle Chicane; posição dos portais aproximada. O comprimento de pista, elevações, esteiras, zebras, obstáculos e áreas de escape são adaptações para o simulador, sem alegação de homologação ou reprodução milimétrica.
+4. Suzuka: primeira passagem após Degner abaixo; a reta de acesso à 130R acima. Para isso, a esteira final começa mais cedo, mantendo separação vertical superior a 8 m. Spa: amostra extra na saída da La Source preserva o cotovelo e permite escala menor; a subida de Eau Rouge recupera mais altura para a descida seguinte, sem alterar o percurso. Mônaco: túnel após Portier, inclui curva 9, termina antes da Nouvelle Chicane; posição dos portais aproximada. O comprimento de pista, elevações, esteiras, zebras, obstáculos e áreas de escape são adaptações para o simulador, sem alegação de homologação ou reprodução milimétrica.
 
 IDs, nomes e bandeiras permanecem. As etapas oficiais ainda não disputadas de temporadas em andamento são atualizadas; resultados, regras, pistas originais e personalizadas permanecem. Recordes históricos ficam separados pela versão (já fazia parte da chave; agora a versão também é exibida no histórico).
 
@@ -31,7 +31,7 @@ IDs, nomes e bandeiras permanecem. As etapas oficiais ainda não disputadas de t
 | montreal | ca-1978 | Horário | 14 | 9959 (2025-06-14) | 0.36 | 1545 |
 | spielberg | at-1969 | Horário | 10 | 9951 (2025-06-28) | 0.24 | 1012 |
 | silverstone | gb-1948 | Horário | 18 | 9943 (2025-07-05) | 0.24 | 1383 |
-| spa | be-1925 | Horário | 19 | 9935 (2025-07-26) | 0.40 | 2760 |
+| spa | be-1925 | Horário | 19 | 9935 (2025-07-26) | 0.32 | 2203 |
 | hungaroring | hu-1986 | Horário | 16 | 9924 (2025-08-02) | 0.28 | 1195 |
 | zandvoort | nl-1948 | Horário | 14 | 9916 (2025-08-30) | 0.24 | 992 |
 | monza | it-1922 | Horário | 11 | 9908 (2025-09-06) | 0.24 | 1373 |
