@@ -5,19 +5,19 @@
 <title>Arena Marble Racing · Corrida de Esferas</title>
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
-<meta name="app-version" content="1.0.4">
-<meta name="app-revision" content="1.0.4-533efb4e8bb2">
-<link rel="stylesheet" href="style.css?v=1.0.4-533efb4e8bb2">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.4-533efb4e8bb2","./physics.js":"./physics.js?v=1.0.4-533efb4e8bb2","./renderer.js":"./renderer.js?v=1.0.4-533efb4e8bb2","./broadcast.js":"./broadcast.js?v=1.0.4-533efb4e8bb2","./playback.js":"./playback.js?v=1.0.4-533efb4e8bb2","./updates.js":"./updates.js?v=1.0.4-533efb4e8bb2","./replay.js":"./replay.js?v=1.0.4-533efb4e8bb2","./championship.js":"./championship.js?v=1.0.4-533efb4e8bb2","./circuits.js":"./circuits.js?v=1.0.4-533efb4e8bb2"}}</script>
+<meta name="app-version" content="1.0.5">
+<meta name="app-revision" content="1.0.5-5c3c1c20a8e7">
+<link rel="stylesheet" href="style.css?v=1.0.5-5c3c1c20a8e7">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.5-5c3c1c20a8e7","./physics.js":"./physics.js?v=1.0.5-5c3c1c20a8e7","./renderer.js":"./renderer.js?v=1.0.5-5c3c1c20a8e7","./broadcast.js":"./broadcast.js?v=1.0.5-5c3c1c20a8e7","./playback.js":"./playback.js?v=1.0.5-5c3c1c20a8e7","./updates.js":"./updates.js?v=1.0.5-5c3c1c20a8e7","./replay.js":"./replay.js?v=1.0.5-5c3c1c20a8e7","./championship.js":"./championship.js?v=1.0.5-5c3c1c20a8e7","./circuits.js":"./circuits.js?v=1.0.5-5c3c1c20a8e7","./grand-prix.js":"./grand-prix.js?v=1.0.5-5c3c1c20a8e7"}}</script>
 <!-- release:end -->
 </head>
 <body>
 <header class="topbar">
  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ARENA <b>MARBLE</b><small>RACING SIMULATOR</small></span></a>
- <div class="header-right"><span class="build">V1.0.4</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
+ <div class="header-right"><span class="build">V1.0.5</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">⛶</button></div>
 </header>
 <main id="main">
- <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 id="trackName">Serra do Vento</h1><p id="trackMeta"></p><p id="courseInfo"></p><p id="routeKey"><span>» Acelera</span> · <span>═ Reduz</span> · <span>↔ Pino móvel</span></p></div><label class="track-picker">Circuito<select id="trackSelect" aria-label="Selecionar circuito"></select></label></div>
+ <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 class="track-title"><span id="trackFlag" aria-hidden="true" hidden></span><span id="trackName">Serra do Vento</span></h1><p id="trackMeta"></p><p id="courseInfo"></p><p id="routeKey"><span>» Acelera</span> · <span>═ Reduz</span> · <span>↔ Pino móvel</span></p></div><div class="track-picker"><label for="trackSelect">Circuito</label><div class="track-picker-controls"><select id="trackSelect" aria-label="Selecionar circuito"></select><button type="button" class="button secondary" id="trackCatalogBtn">▦ Catálogo</button></div></div></div>
  <div class="statusbar">
   <div class="session-pill"><span class="status-dot" id="statusDot"></span><span id="statusText">PRÉ-LARGADA</span></div>
   <div class="stat"><small>SESSÃO</small><strong id="sessionText">CORRIDA</strong></div>
@@ -73,6 +73,10 @@
  </section>
  <footer>Arena Marble Racing · Simulação física experimental · Circuitos originais</footer>
 </main>
+<dialog id="trackCatalog" class="wide-dialog circuit-catalog"><div class="dialog-title"><div><h2>Escolher circuito</h2><p class="catalog-subtitle">Grandes Prêmios de 2025 · adaptações para corrida de esferas</p></div><button id="closeTrackCatalog" class="button icon-button" aria-label="Fechar catálogo">✕</button></div>
+ <div class="catalog-controls"><div id="catalogTabs" class="catalog-tabs" aria-label="Categoria de circuito"><button type="button" data-group="all" aria-pressed="true">Todas</button><button type="button" data-group="gp" aria-pressed="false">Grandes Prêmios</button><button type="button" data-group="original" aria-pressed="false">Originais</button><button type="button" data-group="custom" aria-pressed="false">Personalizadas</button></div><input id="catalogSearch" type="search" placeholder="Buscar pista, país ou GP…" aria-label="Buscar circuito"></div>
+ <div id="catalogStatus" class="muted catalog-status" role="status"></div><div id="catalogGroups"></div>
+</dialog>
 <dialog id="settings"><form id="settingsForm"><div class="dialog-title"><div><small>CONFIGURAÇÃO DO EVENTO</small><h2>Esferas e regulamento</h2></div><button type="button" id="closeSettings" class="button icon-button" aria-label="Fechar">✕</button></div>
  <p>Ajuste os participantes, a reação a impactos e as características das esferas. A física de rolagem é calculada nos três eixos.</p>
  <div class="setting-line"><label>Participantes <select id="configCount" aria-label="Participantes"></select></label><label>Voltas classificatórias <input id="qualLaps" type="number" min="1" max="5" value="2"></label><label class="toggle"><input type="checkbox" id="retireToggle" checked>Permitir abandono na área de escape</label><label>Semente <input id="seed" type="number" min="1" max="2147483647" value="2026"></label><label class="toggle"><input type="checkbox" id="autoRace" checked>Iniciar corrida automaticamente após classificação</label></div>
@@ -89,7 +93,7 @@
  <div class="champ-grid"><div><h3>Esferas</h3><div class="results-scroll"><table><thead><tr><th>POS</th><th>ESFERA</th><th>PTS</th><th>V</th><th>PÓD.</th><th>DNF</th></tr></thead><tbody id="seasonDrivers"></tbody></table></div></div><div><h3>Equipes</h3><div class="results-scroll"><table><thead><tr><th>POS</th><th>EQUIPE</th><th>PTS</th><th>V</th></tr></thead><tbody id="seasonTeams"></tbody></table></div></div></div></section>
  <form id="seasonForm" hidden><div class="setting-line"><label>Nome <input id="seasonName" value="Campeonato Arena Marble" maxlength="48" required></label><label>Voltas por etapa <input id="seasonLaps" type="number" min="1" max="30" value="3"></label><label>Voltas de classificação <input id="seasonQual" type="number" min="1" max="5" value="1"></label><label>Obstáculos por etapa <input id="seasonObstacles" type="number" min="0" max="25" value="12"></label></div>
  <div class="setting-line"><label class="grow">Pontuação por posição <input id="seasonPoints" value="25,18,15,12,10,8,6,4,2,1" required></label><label class="toggle"><input id="seasonBonus" type="checkbox">+1 pela volta mais rápida</label></div>
- <h3>Calendário de etapas</h3><div class="setting-line"><select id="roundTrack" aria-label="Circuito da etapa"></select><button id="addRound" type="button">Adicionar etapa</button></div><ol id="draftRounds" class="season-calendar"></ol>
+ <h3>Calendário de etapas</h3><div class="season-presets"><button id="gpCalendarPreset" class="button secondary" type="button">Carregar GP 2025 (24)</button><button id="originalCalendarPreset" class="button secondary" type="button">Circuitos originais (4)</button></div><div class="setting-line"><select id="roundTrack" aria-label="Circuito da etapa"></select><button id="addRound" type="button">Adicionar etapa</button></div><ol id="draftRounds" class="season-calendar"></ol>
  <h3>Equipes de duas esferas</h3><p class="muted">As características e os participantes atuais serão mantidos durante toda a temporada. Se o número for ímpar, a última equipe terá uma esfera.</p><div id="teamFields" class="team-fields"></div>
  <p id="seasonError" role="status" class="settings-note"></p><div class="dialog-actions"><button id="cancelSeason" type="button">Voltar</button><button type="submit" class="button primary">Criar temporada</button></div></form>
  </dialog>
@@ -131,6 +135,6 @@
  <div class="dialog-actions"><button id="exportTrack" type="button">Exportar circuito</button><label class="button secondary file-label">Importar circuito<input id="importTrack" type="file" accept=".json,application/json"></label><button id="saveTrack" class="button primary" type="button">Salvar e pilotar</button></div>
  </dialog>
  <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=1.0.4-533efb4e8bb2"></script>
+<script type="module" src="app.js?v=1.0.5-5c3c1c20a8e7"></script>
 </body>
 </html>

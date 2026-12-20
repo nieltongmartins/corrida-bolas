@@ -1,4 +1,5 @@
 // Estado de temporada independente do motor. As regras e inscrições são congeladas no calendário.
+export const MAX_ROUNDS=32;
 export const DEFAULT_POINTS=[25,18,15,12,10,8,6,4,2,1];
 const copy=value=>JSON.parse(JSON.stringify(value));
 const finite=v=>Number.isFinite(v)?v:null;
@@ -9,14 +10,14 @@ export function parsePoints(value){
  return points;
 }
 export function makeSeason({name,rounds,drivers,rules,points=DEFAULT_POINTS,teams=[],fastestBonus=false,id=Date.now().toString(36)}){
- if(!String(name).trim()||!Array.isArray(rounds)||!rounds.length||rounds.length>18)throw Error('Informe um nome e de 1 a 18 etapas.');
+ if(!String(name).trim()||!Array.isArray(rounds)||!rounds.length||rounds.length>MAX_ROUNDS)throw Error('Informe um nome e de 1 a '+MAX_ROUNDS+' etapas.');
  if(drivers.length<2||drivers.length>22)throw Error('Campeonatos precisam de pelo menos duas esferas.');
  points=parsePoints(points.join(','));
  const roster=copy(drivers).map((d,i)=>({...d,team:Math.floor(i/2)}));
  const constructors=Array.from({length:Math.ceil(roster.length/2)},(_,i)=>String(teams[i]||'Equipe '+(i+1)).trim().slice(0,28)||'Equipe '+(i+1));
  return {id,name:String(name).trim().slice(0,48),rounds:copy(rounds),roster,rules:copy(rules),points,teams:constructors,fastestBonus:!!fastestBonus,results:[]};
 }
-export function summarizeRace(race,{seed=0,seasonId=null,round=null,date=new Date().toISOString(),revision='1.0.4'}={}){
+export function summarizeRace(race,{seed=0,seasonId=null,round=null,date=new Date().toISOString(),revision='1.0.5'}={}){
  const rows=race.standings().map((b,i)=>({id:b.id,name:b.name,color:b.color,position:i+1,status:b.status,laps:b.laps,
   best:finite(b.best),finish:finite(b.finish),lapTimes:(b.lapTimes||[]).map(finite),retireReason:b.retireReason||null,sectors:b.bestSector?.map(finite)||[],jumps:b.jumps||0,impacts:(b.wallHits||0)+(b.ballHits||0),assists:b.assists||0}));
  const measured=[...rows,...(race.qualifiedResults||[]).map(b=>({id:b.id,name:b.name,best:finite(b.best)}))].filter(b=>b.best!==null&&Number.isFinite(b.best)).sort((a,b)=>a.best-b.best);

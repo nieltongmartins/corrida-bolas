@@ -48,9 +48,9 @@ function upQuat(up){const v=cross([0,1,0],up),q=[...v,1+up[1]],d=Math.hypot(...q
 function terrain(track){
  let m=new Mesh(),theme=track.config.theme,grass=theme==='desert'?[.52,.38,.23]:theme==='city'?[.21,.30,.29]:[.17,.33,.20],asphalt=[.22,.245,.265],wall=[.24,.27,.29],white=[.92,.94,.93],red=[.83,.10,.12];
  // miniature board, landscaped flat base and support pillars
- const custom=track.config.id?.startsWith('custom-'),bounds=track.samples.reduce((b,p)=>[Math.min(b[0],p.x),Math.min(b[1],p.z),Math.max(b[2],p.x),Math.max(b[3],p.z)],[Infinity,Infinity,-Infinity,-Infinity]);
+ const custom=track.config.id?.startsWith('custom-'),fitted=custom||track.config.series==='gp2025'&&track.config.coordinateScale===1,bounds=track.samples.reduce((b,p)=>[Math.min(b[0],p.x),Math.min(b[1],p.z),Math.max(b[2],p.x),Math.max(b[3],p.z)],[Infinity,Infinity,-Infinity,-Infinity]);
  const cx=(bounds[0]+bounds[2])/2,cz=(bounds[1]+bounds[3])/2,bw=bounds[2]-bounds[0]+42,bh=bounds[3]-bounds[1]+42;
- m.box(custom?[cx,-.7,cz]:[0,-.7,0],custom?[bw,1.4,bh]:track.length>700?[365,1.4,230]:[180,1.4,140],grass);
+ m.box(fitted?[cx,-.7,cz]:[0,-.7,0],fitted?[bw,1.4,bh]:track.length>700?[365,1.4,230]:[180,1.4,140],grass);
  if(track.length>1800)m.chunkSize=120;
  let t=track,n=Math.min(t.samples.length,10000),step=t.length/n;
  // Consulta local para apoios, inclusive com traçados extensos e várias passagens em níveis diferentes.
@@ -109,7 +109,7 @@ function terrain(track){
  // Original scenery. Avoid anything inside the actual road footprint.
  let seed=123,rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
  const safe=(x,z,min)=>!local(x,z).some(p=>Math.hypot(p.x-x,p.z-z)<min);
- for(let i=0;i<(t.length>700?380:100);i++){let x=(custom?cx:0)+(rand()-.5)*(custom?bw-20:t.length>700?315:132),z=(custom?cz:0)+(rand()-.5)*(custom?bh-20:t.length>700?185:100);if(!safe(x,z,7.8))continue;
+ for(let i=0;i<(t.length>700?380:100);i++){let x=(fitted?cx:0)+(rand()-.5)*(fitted?bw-20:t.length>700?315:132),z=(fitted?cz:0)+(rand()-.5)*(fitted?bh-20:t.length>700?185:100);if(!safe(x,z,7.8))continue;
   if(theme==='city'){let h=2.3+rand()*5.5,w=2+rand()*3;m.box([x,h/2,z],[w,h,w*.8],[.25+rand()*.2,.32,.36]);for(let f=1;f<h;f+=.95)m.box([x,f,z+w*.4+.015],[w*.73,.20,.04],[.70,.80,.82]);}
   else if(theme==='desert'){let h=1.2+rand()*4;m.cylinder([x,0,z],1.2+rand()*1.1,h,[.58,.33,.20],6,.65);}
   else {let h=2.5+rand()*3.5;m.cylinder([x,0,z],.18,h*.5,[.35,.23,.12],7);m.cylinder([x,h*.25,z],.95,h*.75,[.105,.29+rand()*.13,.16],8,.05);}}
