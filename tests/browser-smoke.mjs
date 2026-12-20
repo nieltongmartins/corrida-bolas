@@ -169,13 +169,13 @@ try{
  for(let mode of ['broadcast','fixed','onboard','chase','cinema','overview']){await page.locator('[data-mode='+mode+']').click();await page.waitForTimeout(250);assert(await page.locator('#cameraCaption').textContent());}
  await page.locator('#speed').selectOption('1');
  await page.locator('[data-mode=overview]').click();await page.locator('#aerialControls').waitFor({state:'visible'});
- await page.locator('#zoomIn').click();assert.equal(await page.locator('#aerialZoom').inputValue(),'1.2');
- await page.locator('#aerialZoom').fill('2.4');assert.equal(await page.locator('#zoomIn').isDisabled(),true);
+ await page.locator('#aerialZoomIn').click();assert.equal(await page.locator('#aerialZoom').inputValue(),'1.2');
+ await page.locator('#aerialZoom').fill('2.4');assert.equal(await page.locator('#aerialZoomIn').isDisabled(),true);
  await page.locator('#stage').screenshot({path:'screenshots/aerial-near.png'});
- await page.locator('#aerialZoom').fill('0.6');assert.equal(await page.locator('#zoomOut').isDisabled(),true);
+ await page.locator('#aerialZoom').fill('0.6');assert.equal(await page.locator('#aerialZoomOut').isDisabled(),true);
  await page.locator('#stage').screenshot({path:'screenshots/aerial-wide.png'});
  await page.locator('#fullscreenBtn').click();await page.locator('#screenExit').waitFor({state:'visible'});
- assert.equal(await page.locator('#aerialControls').isVisible(),true);await page.locator('#zoomReset').click();
+ assert.equal(await page.locator('#aerialControls').isVisible(),true);await page.locator('#aerialZoomReset').click();
  assert.equal(await page.locator('#aerialZoom').inputValue(),'1');await page.locator('#screenExit').click();await page.locator('#screenExit').waitFor({state:'hidden'});
  await page.locator('[data-mode=onboard]').click();await page.locator('#onboardControls').waitFor({state:'visible'});
  await page.locator('#onboardRear').click();assert.equal(await page.locator('#onboardRear').getAttribute('aria-pressed'),'true');

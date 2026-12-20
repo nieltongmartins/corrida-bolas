@@ -366,8 +366,8 @@
 .camera-extra>label,.camera-extra>span{font-weight:650;white-space:nowrap}
 .camera-extra button{border:1px solid #3a4b5f;background:#172839;color:#d6e6ef;border-radius:6px;padding:6px 10px;font-weight:700;min-height:34px}
 .camera-extra input[type=range]{width:min(210px,40vw);min-width:48px;flex:0 1 210px;accent-color:var(--accent);cursor:pointer}
-#zoomIn,#zoomOut{width:34px;padding:4px;font-size:18px;line-height:1}
-#zoomReset{min-width:51px;padding:4px 7px;color:#9fe6d4;font-variant-numeric:tabular-nums}
+#aerialZoomIn,#aerialZoomOut{width:34px;padding:4px;font-size:18px;line-height:1}
+#aerialZoomReset{min-width:51px;padding:4px 7px;color:#9fe6d4;font-variant-numeric:tabular-nums}
 .view-segments{display:flex;gap:5px}
 .view-segments button[aria-pressed=true]{color:#a0efdb;border-color:#39bfa5;background:#16413d}
 .review-active .live-camera-tools,.review-active .replay-library{display:none}
@@ -384,8 +384,8 @@
 .tv-wipe-mark .brand-icon{width:40px;flex:none}
 .tv-wipe.wipe-enter{animation:wipe-in 560ms cubic-bezier(.42,0,.22,1) both}
 .tv-wipe.wipe-exit{animation:wipe-out 560ms cubic-bezier(.42,0,.22,1) both}
-@keyframes wipe-in{0%{transform:translateX(-105%)}38%,58%{transform:translateX(0)}100%{transform:translateX(105%)}}
-@keyframes wipe-out{0%{transform:translateX(105%)}38%,58%{transform:translateX(0)}100%{transform:translateX(-105%)}}
+@keyframes wipe-in{0%{transform:translateX(-105%)}32%,65%{transform:translateX(0)}100%{transform:translateX(105%)}}
+@keyframes wipe-out{0%{transform:translateX(105%)}32%,65%{transform:translateX(0)}100%{transform:translateX(-105%)}}
 @media(prefers-reduced-motion:reduce){.tv-wipe{display:none!important}}
 @media(max-width:760px){
  .replay-library{padding:9px}.replay-list,.flag-list{grid-template-columns:minmax(0,1fr);max-height:260px}

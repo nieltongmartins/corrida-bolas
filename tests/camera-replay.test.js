@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {ReplayWipe,WIPE_SWITCH,WIPE_DURATION} from '../broadcast.js';
 import {aerialView,onboardView} from '../renderer.js';
@@ -61,4 +62,10 @@ test('replay escolhido da lista ao vivo não ativa o modo de revisão nem muda a
  assert.equal(d.startArchived({...c}),false);
  for(let i=0;i<90&&d.playing;i++)d.tick(.1,r);
  assert.equal(d.playing,null);
+});
+
+test('controles de zoom da transmissão e editor têm IDs independentes',()=>{
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8'),ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+ assert.equal(new Set(ids).size,ids.length);
+ for(const id of ['aerialZoomIn','aerialZoomOut','aerialZoomReset','zoomIn','zoomOut'])assert(ids.includes(id),id);
 });

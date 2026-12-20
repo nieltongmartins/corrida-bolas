@@ -244,11 +244,11 @@ function updateCameraTools(){
 function setAerialZoom(value){
  aerialZoom=Math.round(clamp(Number(value)||1,.6,2.4)*10)/10;
  $('aerialZoom').value=aerialZoom;$('aerialZoom').setAttribute('aria-valuetext',aerialZoom.toFixed(1).replace('.',',')+' vezes');
- $('zoomReset').textContent=aerialZoom.toFixed(1).replace('.',',')+'×';$('zoomOut').disabled=aerialZoom<=.6;$('zoomIn').disabled=aerialZoom>=2.4;
+ $('aerialZoomReset').textContent=aerialZoom.toFixed(1).replace('.',',')+'×';$('aerialZoomOut').disabled=aerialZoom<=.6;$('aerialZoomIn').disabled=aerialZoom>=2.4;
  if(renderer)renderer.aerialZoom=aerialZoom;
 }
 $('aerialZoom').oninput=e=>setAerialZoom(e.target.value);
-$('zoomOut').onclick=()=>setAerialZoom(aerialZoom-.2);$('zoomIn').onclick=()=>setAerialZoom(aerialZoom+.2);$('zoomReset').onclick=()=>setAerialZoom(1);
+$('aerialZoomOut').onclick=()=>setAerialZoom(aerialZoom-.2);$('aerialZoomIn').onclick=()=>setAerialZoom(aerialZoom+.2);$('aerialZoomReset').onclick=()=>setAerialZoom(1);
 function setOnboardRear(rear){
  onboardRear=!!rear;$('onboardFront').setAttribute('aria-pressed',String(!rear));$('onboardRear').setAttribute('aria-pressed',String(rear));
  if(renderer){renderer.onboardRear=rear;renderer.eye=null}
