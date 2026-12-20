@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
 <meta name="app-version" content="1.1.0">
-<meta name="app-revision" content="1.1.0-db7ec71a6bcd">
-<link rel="stylesheet" href="style.css?v=1.1.0-db7ec71a6bcd">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.1.0-db7ec71a6bcd","./physics.js":"./physics.js?v=1.1.0-db7ec71a6bcd","./renderer.js":"./renderer.js?v=1.1.0-db7ec71a6bcd","./broadcast.js":"./broadcast.js?v=1.1.0-db7ec71a6bcd","./playback.js":"./playback.js?v=1.1.0-db7ec71a6bcd","./updates.js":"./updates.js?v=1.1.0-db7ec71a6bcd","./replay.js":"./replay.js?v=1.1.0-db7ec71a6bcd","./championship.js":"./championship.js?v=1.1.0-db7ec71a6bcd","./circuits.js":"./circuits.js?v=1.1.0-db7ec71a6bcd","./grand-prix.js":"./grand-prix.js?v=1.1.0-db7ec71a6bcd"}}</script>
+<meta name="app-revision" content="1.1.0-8e00010abcd8">
+<link rel="stylesheet" href="style.css?v=1.1.0-8e00010abcd8">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.1.0-8e00010abcd8","./physics.js":"./physics.js?v=1.1.0-8e00010abcd8","./renderer.js":"./renderer.js?v=1.1.0-8e00010abcd8","./broadcast.js":"./broadcast.js?v=1.1.0-8e00010abcd8","./playback.js":"./playback.js?v=1.1.0-8e00010abcd8","./updates.js":"./updates.js?v=1.1.0-8e00010abcd8","./replay.js":"./replay.js?v=1.1.0-8e00010abcd8","./championship.js":"./championship.js?v=1.1.0-8e00010abcd8","./circuits.js":"./circuits.js?v=1.1.0-8e00010abcd8","./grand-prix.js":"./grand-prix.js?v=1.1.0-8e00010abcd8"}}</script>
 <!-- release:end -->
 </head>
 <body>
@@ -111,7 +111,7 @@
  <p>Ajuste os participantes, a reação a impactos e as características das esferas. A física de rolagem é calculada nos três eixos.</p>
  <div class="setting-line"><label>Participantes <select id="configCount" aria-label="Participantes"></select></label><label>Voltas classificatórias <input id="qualLaps" type="number" min="1" max="5" value="2"></label><label class="toggle"><input type="checkbox" id="retireToggle" checked>Permitir abandono na área de escape</label><label>Semente <input id="seed" type="number" min="1" max="2147483647" value="2026"></label><label class="toggle"><input type="checkbox" id="autoRace" checked>Iniciar corrida automaticamente após classificação</label></div>
  <div class="setting-line physics-settings"><label>Ritmo de 1× <select id="basePace"><option value="1">Original</option><option value="1.35">Moderado</option><option value="1.65">TV (padrão)</option><option value="2">Rápido</option></select></label><label>Rebote na parede (%) <input id="wallRestitution" type="number" min="15" max="95" value="64"></label><label>Rebote entre esferas (%) <input id="ballRestitution" type="number" min="15" max="95" value="72"></label><label>Atrito da parede (%) <input id="wallFriction" type="number" min="3" max="60" value="18"></label></div>
- <div class="setting-line race-rules"><label class="toggle"><input type="checkbox" id="assistanceToggle" checked>Assistência automática para esferas presas</label><label class="toggle"><input type="checkbox" id="escapeRiskToggle" checked>Saídas de pista por velocidade/impacto</label><label>Prazo após vencedor (s) <input id="finishGrace" type="number" min="15" max="120" step="5" value="45"></label><p class="muted">Desative a assistência para permitir resgate somente por colisões, gravidade ou movimento das peças. Após o prazo, a física continua internamente acelerada para apurar os retardatários.</p></div>
+ <div class="setting-line race-rules"><label class="toggle"><input type="checkbox" id="assistanceToggle" checked>Assistência automática para esferas presas</label><label class="toggle"><input type="checkbox" id="escapeRiskToggle" checked>Saídas de pista por velocidade/impacto</label><label>Prazo após vencedor (s) <input id="finishGrace" type="number" min="15" max="120" step="5" value="45"></label><p class="muted">Desative a assistência para permitir resgate somente por colisões, gravidade ou movimento das peças. No modo natural, comece com poucos obstáculos: uma pista muito congestionada pode imobilizar todo o pelotão. Após o prazo, a física continua internamente acelerada para apurar os retardatários.</p></div>
  <div class="setting-line advanced-settings"><label class="toggle"><input type="checkbox" id="advancedToggle" checked>Física avançada e novos obstáculos</label><label class="toggle"><input type="checkbox" id="flagsToggle" checked>Bandeiras amarelas por setor</label><label class="toggle"><input type="checkbox" id="autoReplayToggle" checked>Replays automáticos na TV (até 2×)</label></div>
  <div class="randomize-line"><button type="button" class="button secondary" id="randomizeBtn">🎲 Randomizar esferas</button><label class="toggle"><input type="checkbox" id="randomColors" checked>Sortear cores também</label><span id="configActive" class="muted"></span></div>
  <div class="driver-config-scroll"><table class="driver-config"><thead><tr><th>Nº</th><th>Nome</th><th>Cores (1–4)</th><th>Massa (g)</th><th>Aderência (%)</th></tr></thead><tbody id="driverConfig"></tbody></table></div>
@@ -166,6 +166,6 @@
  <div class="dialog-actions"><button id="exportTrack" type="button">Exportar circuito</button><label class="button secondary file-label">Importar circuito<input id="importTrack" type="file" accept=".json,application/json"></label><button id="saveTrack" class="button primary" type="button">Salvar e pilotar</button></div>
  </dialog>
  <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=1.1.0-db7ec71a6bcd"></script>
+<script type="module" src="app.js?v=1.1.0-8e00010abcd8"></script>
 </body>
 </html>

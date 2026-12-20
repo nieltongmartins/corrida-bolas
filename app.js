@@ -457,7 +457,7 @@ function renderGraphics(order,chosen,now){
  const box=$('tvGraphic'),body=$('tvBody'),card=graphics.update(race,now,selected);
  // Um grid automático ainda é anunciado em modo TV, mas a opção tela limpa respeita o operador.
  if(race.mode==='test'||race.catchup||!card||prefs.graphicsMode!=='auto'){box.hidden=true;$('tvIdle').hidden=false;return}
- box.hidden=false;$('tvIdle').hidden=true;box.dataset.type=card.type;$('tvRound').textContent=race.mode==='qual'?'CLASSIFICAÇÃO':'VOLTA '+Math.min(race.laps,order[0].laps+1)+'/'+race.laps;
+ box.hidden=false;$('tvIdle').hidden=$('tvBattle').hidden;box.dataset.type=card.type;$('tvRound').textContent=race.mode==='qual'?'CLASSIFICAÇÃO':'VOLTA '+Math.min(race.laps,order[0].laps+1)+'/'+race.laps;
  const titles={positions:'Posições · diferença para P1',intervals:'Intervalos para o líder',laps:'Tempos de volta',selected:'Telemetria',lap:'Última volta',fastest:'★ Volta mais rápida',overtake:'Troca de liderança',event:'Controle de prova',grid:'Grid de largada'};
  $('tvKicker').textContent=card.type==='grid'?'PRÓXIMA SESSÃO':'ARENA MARBLE RACING';$('tvTitle').textContent=titles[card.type];body.replaceChildren();
  const add=(name,val)=>{const row=document.createElement('div');row.className='tv-row tv-metric';const l=document.createElement('span'),v=document.createElement('b');l.textContent=name;v.textContent=val;row.append(l,v);body.append(row)};
