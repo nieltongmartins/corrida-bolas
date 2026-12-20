@@ -16,7 +16,7 @@ export class BroadcastGraphics {
   const fastest=events.filter(e=>e.kind==='lap'&&Number.isFinite(e.lapTime)&&e.lapTime<this.fastest-.001).sort((a,b)=>a.lapTime-b.lapTime)[0];
   if(fastest){this.fastest=fastest.lapTime;this.queue('fastest',fastest,now,3)}
   else{
-   const special=events.find(e=>e.kind==='lap'&&(e.id===leader?.id||e.id===selected))||events.find(e=>e.kind==='yellow'&&e.message.includes('abandonou'))||events.find(e=>e.kind==='impact'&&e.id===selected)||events.find(e=>e.kind==='info'&&e.id===selected);
+   const special=events.find(e=>e.kind==='elimination')||events.find(e=>e.kind==='lap'&&(e.id===leader?.id||e.id===selected))||events.find(e=>e.kind==='yellow'&&e.message.includes('abandonou'))||events.find(e=>e.kind==='impact'&&e.id===selected)||events.find(e=>e.kind==='info'&&e.id===selected);
    if(special)this.queue(special.kind==='lap'?'lap':'event',special,now,special.kind==='lap'?2:1);
   }
   // Confirma troca de liderança por pelo menos um segundo simulado em vez de piscar a cada colisão.
@@ -172,9 +172,19 @@ export class ReplayWipe{
 // Relógio da volta do líder: a largada real ocorre no sensor da linha,
 // e cruzar a chegada final congela a última volta em vez de mostrar zero.
 export function lapClockState(ball,time,length){
- const complete=ball?.status==='finished',stopped=complete||ball?.status==='retired';
+ const complete=ball?.status==='finished',stopped=complete||['retired','eliminated','falling'].includes(ball?.status);
  const measured=Number.isFinite(ball?.lapStart);
  const elapsed=stopped?(Number.isFinite(ball?.last)?ball.last:Infinity):measured&&Number.isFinite(time)?Math.max(0,time-ball.lapStart):Infinity;
  const progress=complete?1:measured&&Number.isFinite(ball?.s)&&length>0?Math.max(0,Math.min(1,((ball.s%length)+length)%length/length)):0;
  return {elapsed,progress,completed:stopped,lap:complete?ball.laps:Math.max(1,(ball?.laps||0)+1)};
+}
+
+// Comparação acumulada no ponto de cada setor com a melhor volta COMPLETA
+// anterior da mesma esfera; não mistura melhores setores de voltas diferentes.
+export function sectorComparison(ball,now){
+ const completed=['finished','eliminated','retired','falling'].includes(ball?.status);
+ const showLast=!!ball?.laps&&(completed||Number.isFinite(ball.lapStart)&&now-ball.lapStart<3);
+ return {lap:showLast?ball.laps:Math.max(1,(ball?.laps||0)+1),last:showLast,
+  times:(showLast?ball?.lastLapSplits:ball?.lapSplits)||[null,null,null],
+  deltas:(showLast?ball?.lastLapDelta:ball?.lapDelta)||[null,null,null]};
 }

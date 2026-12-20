@@ -414,17 +414,23 @@ function clearLane(t,o,b,time){
 }
 export function ballCenter(track,b){return b.fallPos||track.center(b.s,b.x,b.h||0)}
 export function gridSlot(i){return {s:-1-i*.88,x:i%2?1.48:-1.48}}
+// Velocidade admissível na curva, em m/s: raio local, inclinação e aderência.
+export function cornerSpeed(p,grip=.5){
+ const curvature=Math.max(.006,Math.abs(p.curve||0));
+ return clamp(Math.sqrt((9.81*(.52+.48*grip+Math.abs(p.bank||0))+4.2)/curvature),5,23);
+}
+export const combatLaps=count=>Math.max(1,countDrivers(count)-1);
 export class Race{
- constructor(track,drivers,{laps=5,qualLaps=2,seed=2026,retire=true,driverCount=MAX_DRIVERS,autoRace=false,wallRestitution=.64,ballRestitution=.72,wallFriction=.18,flags=true}={}){
-  this.track=track;this.flagsEnabled=flags!==false;this.driverCount=countDrivers(driverCount);this.drivers=sanitizeDrivers(drivers).slice(0,this.driverCount);this.laps=clamp(Math.floor(+laps)||5,1,30);this.qualLaps=clamp(Math.floor(+qualLaps)||2,1,5);this.seed=seed;this.retire=retire;this.autoRace=autoRace===true;this.wallRestitution=clamp(+wallRestitution||.64,.15,.95);this.ballRestitution=clamp(+ballRestitution||.72,.15,.95);this.wallFriction=clamp(+wallFriction||.18,.03,.6);this.grid=[];this.serial=0;this.reset('race');
+ constructor(track,drivers,{laps=5,qualLaps=2,seed=2026,retire=true,driverCount=MAX_DRIVERS,autoRace=false,wallRestitution=.64,ballRestitution=.72,wallFriction=.18,flags=true,assistance=true,realisticEscape=false,raceFormat='classic',finishGrace=0}={}){
+  this.raceFormat=raceFormat==='combat'?'combat':'classic';this.assistance=assistance!==false;this.realisticEscape=realisticEscape===true;this.finishGrace=clamp(Number(finishGrace)||0,0,120);this.track=track;this.flagsEnabled=flags!==false;this.driverCount=Math.max(this.raceFormat==='combat'?2:1,countDrivers(driverCount));this.drivers=sanitizeDrivers(drivers).slice(0,this.driverCount);this.laps=this.raceFormat==='combat'?combatLaps(this.driverCount):clamp(Math.floor(+laps)||5,1,30);this.qualLaps=clamp(Math.floor(+qualLaps)||2,1,5);this.seed=seed;this.retire=retire;this.autoRace=autoRace===true;this.wallRestitution=clamp(+wallRestitution||.64,.15,.95);this.ballRestitution=clamp(+ballRestitution||.72,.15,.95);this.wallFriction=clamp(+wallFriction||.18,.03,.6);this.grid=[];this.serial=0;this.reset('race');
  }
  reset(mode='race'){
-  this.serial++;this.mode=mode;this.time=0;this.countdown=3;this.state='ready';this.events=[];this.eventSequence=0;this.random=rng(this.seed+(mode==='qual'?81:0));this.finishOrder=[];this.incidents=[];this.intermission=0;this.qualifiedResults=null;this.yellowUntil=[0,0,0];this.yellowFlags=[];this.flagSequence=0;this.overtakes=0;
+  this.serial++;this.mode=mode;if(this.raceFormat==='combat')this.laps=combatLaps(this.driverCount);this.combatRound=0;this.exitOrder=[];this.winnerId=null;this.winBySurvival=false;this.firstFinish=null;this.catchup=false;this.catchupAt=null;this.allQuietSince=null;this.time=0;this.countdown=3;this.state='ready';this.events=[];this.eventSequence=0;this.random=rng(this.seed+(mode==='qual'?81:0));this.finishOrder=[];this.incidents=[];this.intermission=0;this.qualifiedResults=null;this.yellowUntil=[0,0,0];this.yellowFlags=[];this.flagSequence=0;this.overtakes=0;
   if(mode==='qual')this.grid=[];
   const order=this.grid.length===this.driverCount&&mode==='race'&&this.grid.every(id=>this.drivers.some(d=>d.id===id))?this.grid:this.drivers.map(d=>d.id);
   this.balls=order.map((id,i)=>{
    let d=this.drivers.find(d=>d.id===id),s=mode==='qual'?0:gridSlot(i).s;
-   return {...d,s,h:0,vy:0,air:false,jumps:0,landings:0,sectorTimes:[],lastSector:[null,null,null],bestSector:[Infinity,Infinity,Infinity],sectorStart:null,x:mode==='qual'?0:gridSlot(i).x,v:0,vx:0,q:[0,0,0,1],omega:[0,0,0],laps:0,lapStart:null,best:Infinity,last:null,finish:null,status:mode==='qual'?'waiting':'grid',release:mode==='qual'?i*4:0,escapeTime:0,lastEscape:-999,stuck:0,progressMark:s,assist:0,assists:0,impact:0,impactKind:'',lastImpact:-999,wallHits:0,ballHits:0,obstacleHits:0,nextSensor:0,sensorTimes:[],lapTimes:[]};
+   return {...d,s,h:0,vy:0,air:false,jumps:0,landings:0,sectorTimes:[],personalBestSectors:[null,null,null],lapReference:[null,null,null],lapSplits:[null,null,null],lapDelta:[null,null,null],splitLap:0,lastSector:[null,null,null],bestSector:[Infinity,Infinity,Infinity],sectorStart:null,x:mode==='qual'?0:gridSlot(i).x,v:0,vx:0,q:[0,0,0,1],omega:[0,0,0],laps:0,lapStart:null,best:Infinity,last:null,finish:null,status:mode==='qual'?'waiting':'grid',release:mode==='qual'?i*4:0,escapeTime:0,stranded:false,immobileSince:null,retiredAt:null,eliminatedLap:null,lastEscape:-999,stuck:0,progressMark:s,assist:0,assists:0,impact:0,impactKind:'',lastImpact:-999,wallHits:0,ballHits:0,obstacleHits:0,nextSensor:0,sensorTimes:[],lapTimes:[]};
   });
  }
  openLap(id){
@@ -437,6 +443,9 @@ export class Race{
  start(){if(this.state==='ready'){this.state='countdown';this.countdown=3;}else if(this.state==='paused')this.state=this.previousState||'running'}
  pause(){if(['running','countdown','intermission'].includes(this.state)){this.previousState=this.state;this.state='paused'}}
  emit(kind,message,ball,details={}){this.events.unshift({seq:++this.eventSequence,kind,message,id:ball?.id,time:this.time,...details});this.events.length=Math.min(48,this.events.length)}
+ get natural(){return this.mode==='race'&&!this.assistance}
+ get strictEscape(){return this.mode==='race'&&this.retire&&this.realisticEscape}
+ get combat(){return this.mode==='race'&&this.raceFormat==='combat'}
  sector(s){return Math.min(2,Math.floor(this.track.at(s).t*3))}
  caution(b,duration=5,reason='Perigo na pista',kind='hazard'){
   if(!this.track.advanced||!this.flagsEnabled||this.mode!=='race')return;
@@ -449,7 +458,8 @@ export class Race{
   this.yellowFlags.push(flag);return flag;
  }
  retireBall(b,why,kind='stuck'){
-  if(b.status==='retired')return;
+  if(['retired','finished','eliminated'].includes(b.status))return;
+  if(!this.exitOrder.includes(b.id))this.exitOrder.push(b.id);b.retiredAt=this.time;
   this.caution(b,7,why,kind);b.status='retired';b.v=0;b.vx=0;b.retireReason=why;
   const incident=this.incidents.find(i=>i.id===b.id);
   if(incident){incident.end=this.time;incident.reason=why}
@@ -458,7 +468,8 @@ export class Race{
  }
  beginFall(b,kind){
   if(b.status!=='active')return;
-  const t=this.track,p=t.at(b.s),f=t.frame(b.s,b.x),why=kind==='jumped'?'saltou para fora da pista':'caiu pelo bordo elevado da pista';
+  const t=this.track,p=t.at(b.s),f=t.frame(b.s,b.x),why=kind==='jumped'?'saltou para fora da pista':kind==='overspeed'?'excedeu a velocidade segura e saiu pela área de escape':'caiu pelo bordo elevado da pista';
+  if(!this.exitOrder.includes(b.id))this.exitOrder.push(b.id);
   const pos=ballCenter(t,b).slice(),vel=planarVelocity(b,f);
   b.fallPos=pos;b.fallVelocity=[vel[0],b.air?b.vy:vel[1],vel[2]];b.fallKind=kind;b.retireReason=why;b.status='falling';b.fallTime=0;
   this.caution(b,8,why,kind);this.incidents.push({id:b.id,name:b.name,color:b.color,extra:b.extra,kind,reason:why,time:this.time,end:null,s:b.s});
@@ -514,7 +525,7 @@ export class Race{
     impulseBody(b,f,add3(scale3(n,j),scale3(tangent,jt)),arm);
     // Uma batida quase perfeitamente frontal não repete indefinidamente no
     // mesmo eixo: o ressalto tangencial segue o lado de entrada.
-    if(dot3(n,f.forward)<-.85&&Math.abs(b.vx)<1.9){
+    if(!this.natural&&dot3(n,f.forward)<-.85&&Math.abs(b.vx)<1.9){
      const side=Math.sign(b.x-c.object.x)||(b.id%2?1:-1);
      b.vx+=side*Math.min(1.9,-vn*.22+.35);
     }
@@ -531,16 +542,34 @@ export class Race{
   // normal da pista. Use seu raio no espaço mundo, não só a coordenada x.
   if(Math.abs(b.x)<=edge-.36)return;
   const bound=t.boundary(b.s),sign=Math.sign(b.x)||1;
+  const strict=this.strictEscape;
+  // Zebras delimitam a pista, mas não são muros infinitamente resistentes.
+  // Uma curva tolera velocidades normais; energia lateral e excesso de velocidade
+  // permitem transpor a zebra para a brita. A área de escape usa a largura real.
+  if(strict&&bound.escape&&bound.open>.14&&!b.air){
+   const lateral=sign*b.vx,fromRoad=previous?Math.abs(previous.x)<=edge+.035:Math.abs(b.x)<=edge+.16;
+   const safe=cornerSpeed(p,b.grip),energy=Math.max(0,lateral)*Math.sqrt(b.mass/5);
+   const overspeed=Math.abs(b.v)>safe*1.18&&lateral>1.1||energy>4.6;
+   if(fromRoad&&Math.abs(b.x)>edge&&lateral>0&&!overspeed){
+    b.x=sign*edge;b.vx=-sign*lateral*.25;b.v*=.96;return;
+   }
+   if(Math.abs(b.x)>edge&&overspeed)b.runoffOverspeed=true;
+  }
   const widthSlope=(t.boundary(b.s+.16).width-t.boundary(b.s-.16).width)/.32;
   const taper=widthSlope/Math.max(.45,1-p.curve*sign*bound.width),frame=t.frame(b.s,b.x,p);
   const shift=RADIUS*(frame.up[0]*p.nx+frame.up[2]*p.nz),forwardShift=RADIUS*(frame.up[0]*p.tx+frame.up[2]*p.tz);
   const drift=sign*shift-taper*forwardShift;
   const limit=Math.max(.25,bound.width-RADIUS*Math.hypot(1,taper)-Math.max(0,sign*shift,drift));
   if(Math.abs(b.x)<=limit+1e-6)return;
-  const open=bound.escape&&bound.open>=.94;
+  const open=bound.escape&&bound.open>=(strict?.18:.94);
   const clears=this.track.advanced&&b.air&&ballCenter(t,b)[1]-RADIUS>=t.point(b.s,sign*bound.width,t.tunnelAt(b.s)?5:WALL_HEIGHT)[1]-.002;
   if(open||clears){
-   if(this.retire&&this.mode==='race'){if(Math.abs(b.x)+sign*shift>=bound.width-RADIUS*.22)this.beginFall(b,clears?'jumped':'fell');return}
+   if(this.retire&&this.mode==='race'){
+    if(strict&&open&&!clears){
+     const outward=sign*b.vx;if(outward<1.2&&Math.abs(b.v)<cornerSpeed(p,b.grip)*.8){b.x=sign*limit;b.vx=0;b.v*=.72;return}
+    }
+    if(Math.abs(b.x)+sign*shift>=bound.width-RADIUS*.22)this.beginFall(b,clears?'jumped':strict&&b.runoffOverspeed?'overspeed':'fell');return
+   }
    b.x=sign*limit;b.vx=-sign*Math.max(1.5,Math.abs(b.vx)*.45);b.v*=.88;return;
   }
   b.x=sign*limit;
@@ -564,26 +593,91 @@ export class Race{
    const idx=b.nextSensor++,target=idx*spacing;
    const crossing=this.time-dt+dt*clamp((target-old)/(b.s-old),0,1);
    b.sensorTimes[idx]=crossing;
-   if(idx===0){b.lapStart=crossing;b.sectorStart=crossing;continue}
+   if(idx===0){b.lapStart=crossing;b.sectorStart=crossing;b.lapReference=b.personalBestSectors.slice();b.splitLap=1;continue}
    const within=idx%N,split=within===Math.round(N/3)?0:within===Math.round(2*N/3)?1:within===0?2:-1;
    if(split>=0){
     const t0=b.sectorStart??b.lapStart;
     if(Number.isFinite(t0)){
      const value=crossing-t0;b.lastSector[split]=value;b.bestSector[split]=Math.min(value,b.bestSector[split]);b.sectorTimes.push({lap:Math.ceil(idx/N),sector:split+1,time:value});
+     b.splitLap=Math.ceil(idx/N);b.lapSplits[split]=value;
+     const ref=b.lapReference.slice(0,split+1),measured=b.lapSplits.slice(0,split+1);
+     b.lapDelta[split]=ref.every(Number.isFinite)&&measured.every(Number.isFinite)?measured.reduce((a,v)=>a+v,0)-ref.reduce((a,v)=>a+v,0):null;
     }
     b.sectorStart=crossing;
    }
    if(idx%N!==0)continue;
    const lap=idx/N,elapsed=crossing-(b.lapStart??crossing);
-   b.laps=lap;b.last=elapsed;b.best=Math.min(b.best,elapsed);b.lapTimes.push(elapsed);b.lapStart=crossing;
+   b.laps=lap;b.last=elapsed;
+   if(elapsed<b.best){b.best=elapsed;b.personalBestSectors=b.lapSplits.slice()}
+   b.lastLapSplits=b.lapSplits.slice();b.lastLapDelta=b.lapDelta.slice();b.lapTimes.push(elapsed);b.lapStart=crossing;
+   b.lapReference=b.personalBestSectors.slice();b.lapSplits=[null,null,null];b.lapDelta=[null,null,null];
    this.emit('lap',b.name+' completou a volta '+lap,b,{lap,lapTime:elapsed,best:b.best});
-   if(lap>=(this.mode==='test'?1:this.mode==='qual'?this.qualLaps:this.laps)){b.status='finished';b.finish=crossing;this.finishOrder.push(b.id);this.emit('finish',b.name+' concluiu a '+(this.mode==='qual'?'classificação':'corrida'),b);break}
+   if(!this.combat&&lap>=(this.mode==='test'?1:this.mode==='qual'?this.qualLaps:this.laps)){
+    this.finishBall(b,crossing);break
+   }
+   if(!this.combat&&this.mode==='race'&&this.finishGrace>0&&this.firstFinish!==null&&crossing>=this.firstFinish){
+    this.finishBall(b,crossing);break
+   }
+  }
+ }
+ finishBall(b,time=this.time,reason=null){
+  if(b.status==='finished')return;
+  b.status='finished';b.finish=time;b.v=0;b.vx=0;b.stranded=false;
+  if(reason)b.finishReason=reason;
+  this.finishOrder.push(b.id);
+  if(this.mode==='race'&&(this.firstFinish===null||time<this.firstFinish)){this.firstFinish=time;this.winnerId=b.id}
+  this.emit('finish',b.name+(reason?' venceu por sobrevivência':' concluiu a '+(this.mode==='qual'?'classificação':'corrida')),b,{reason});
+ }
+ eliminate(b,lap){
+  if(b.status!=='active')return;
+  b.status='eliminated';b.eliminatedLap=lap;b.eliminatedAt=this.time;b.v=0;b.vx=0;b.stranded=false;
+  this.exitOrder.push(b.id);this.emit('elimination',b.name+' eliminado na volta '+lap,b,{lap});
+ }
+ processRaceRules(){
+  if(this.mode!=='race'||!this.combat&&this.finishGrace<=0)return;
+  let active=this.balls.filter(b=>b.status==='active');
+  const falling=this.balls.filter(b=>b.status==='falling');
+  if(this.combat){
+   // Todos os sensores do passo já foram registrados. A classificação do
+   // instante da passagem do líder decide quem sai; não a ordem do array.
+   while(active.length>1&&Math.max(...active.map(b=>b.laps))>this.combatRound){
+    this.combatRound++;const last=[...active].sort((a,b)=>a.s-b.s||b.id-a.id)[0];this.eliminate(last,this.combatRound);
+    active=active.filter(b=>b!==last);
+   }
+  }
+  const survival=this.combat||this.finishGrace>0;
+  if(survival&&this.balls.length>1&&!this.finishOrder.length&&active.length<=1&&this.balls.every(b=>['active','retired','falling','eliminated'].includes(b.status))){
+   if(active.length===1){
+    this.winBySurvival=true;this.finishBall(active[0],this.time,this.combat?'sobrevivente do combate':'última esfera em prova');
+   }else if(!falling.length&&this.exitOrder.length){
+    const last=this.balls.find(b=>b.id===this.exitOrder.at(-1));
+    if(last){this.winBySurvival=true;this.finishBall(last,this.time,'última sobrevivente')}
+   }
+  }
+  if(this.finishGrace<=0&&!this.combat)return;
+  active=this.balls.filter(b=>b.status==='active');
+  // Regra de segurança: sem progresso de qualquer competidor não há
+  // espera infinita. Esferas em movimento continuam com a física integral.
+  const quiet=active.length>0&&active.every(b=>b.stuck>12||b.stranded&&Math.hypot(b.v,b.vx)<.45);
+  this.allQuietSince=quiet?(this.allQuietSince??this.time):null;
+  const limit=this.finishGrace||45;
+  if(this.allQuietSince!==null&&this.time-this.allQuietSince>=limit&&!falling.length){
+   const ordered=active.slice().sort((a,b)=>a.s-b.s||b.id-a.id);
+   for(const b of ordered)this.retireBall(b,b.escapeTime>0?'imobilizada na área de escape':'imobilizada em pista sem resgate natural','stuck');
+   if(survival&&this.balls.length>1&&!this.finishOrder.length&&ordered.length){this.winBySurvival=true;this.finishBall(ordered.at(-1),this.time,'última sobrevivente')}
+   return;
+  }
+  if(this.firstFinish!==null&&active.length&&this.finishGrace>0&&!this.combat&&this.time-this.firstFinish>=this.finishGrace){
+   if(!this.catchup){this.catchup=true;this.catchupAt=this.time;this.emit('info','Encerrando retardatários com simulação acelerada')}
+   // Até uma volta real adicional em ritmo lento, com limite absoluto.
+   const budget=clamp(this.track.length/3,60,600);
+   if(this.time-this.catchupAt>=budget)for(const b of active)this.retireBall(b,b.stranded?'imobilizada sem resgate até o encerramento':'não concluiu dentro do limite de encerramento','stuck');
   }
  }
  gap(ahead,behind){
-  if(!ahead||!behind||['retired','falling'].includes(behind.status))return null;
+  if(!ahead||!behind||['retired','falling','eliminated'].includes(behind.status))return null;
   if(this.mode==='qual')return Number.isFinite(ahead.best)&&Number.isFinite(behind.best)?{seconds:Math.max(0,behind.best-ahead.best)}:null;
-  if(ahead.finish!==null&&behind.finish!==null)return {seconds:Math.max(0,behind.finish-ahead.finish),sensor:'finish'};
+  if(ahead.finish!==null&&behind.finish!==null)return ahead.laps>behind.laps?{laps:ahead.laps-behind.laps}:{seconds:Math.max(0,behind.finish-ahead.finish),sensor:'finish'};
   if(ahead.s-behind.s>=this.track.length)return {laps:Math.floor((ahead.s-behind.s)/this.track.length)};
   const idx=Math.min(ahead.nextSensor,behind.nextSensor)-1;
   if(idx<0)return null;
@@ -640,11 +734,11 @@ export class Race{
    if(p.lift){b.v+=(10.5-b.v)*dt*5;b.vx*=Math.exp(-dt*4);b.vx+=-b.x*dt*.45}
    else {
     // Vácuo de uma esfera próxima à frente.
-    const draft=this.mode==='race'&&this.balls.some(a=>a.status==='active'&&a.s>b.s&&a.s-b.s<5&&Math.abs(a.x-b.x)<1.15);
-    let resistance=drag*(draft?.32:1)+roll+(runoff?1.5:0);let next=b.v+(grav+(t.config.id==="monaco"&&b.v<8?1.1:0)+(draft?.55:0)-Math.sign(b.v)*resistance)*dt;
-    if(Math.sign(next)!==Math.sign(b.v)&&Math.abs(grav)<resistance)next=0;b.v=next;
+    const draft=this.mode==='race'&&!runoff&&(!this.natural||b.v>2)&&this.balls.some(a=>a.status==='active'&&a.s>b.s&&a.s-b.s<5&&Math.abs(a.x-b.x)<1.15);
+    let resistance=drag*(draft?.32:1)+roll+(runoff?1.5:0);let next=b.v+(grav+(!this.natural&&!runoff&&t.config.id==="monaco"&&b.v<8?1.1:0)+(draft?.55:0)-Math.sign(b.v)*resistance)*dt;
+    if(Math.sign(next)!==Math.sign(b.v)&&Math.abs(grav)<resistance)next=0;if(this.natural&&Math.abs(b.v)<.06&&Math.abs(grav)<resistance)next=0;b.v=next;
     // Retomada progressiva após perda de embalo em circuitos equipados.
-    if(t.obstacles.length&&!runoff&&b.v<5)b.v+=Math.min(3,(5-b.v)*.85)*dt;
+    if(!this.natural&&t.obstacles.length&&!runoff&&b.v<5)b.v+=Math.min(3,(5-b.v)*.85)*dt;
     const gate=t.obstacleAt(b.s);
     if(gate?.type==='fork'&&Math.abs(p.t*t.length-gate.s)<gate.span*.75&&b.v>0){
      const fast=b.x*gate.fast>0;
@@ -652,11 +746,11 @@ export class Race{
      b.route=fast?'boost':'brake';
     }
     const effective=Math.max(.45,1-p.curve*b.x),outward=-p.curve*(b.v/effective)**2;
-    b.vx+=(outward+9.81*p.bank-b.vx*(1.1+b.grip*2.6*gripFactor)+(this.random()-.5)*.65)*dt;
-    if(runoff){b.vx+=-Math.sign(b.x)*dt*7;b.vx*=Math.exp(-dt*1.3);}
+    b.vx+=(outward+9.81*p.bank-b.vx*(1.1+b.grip*2.6*gripFactor)+(this.natural?0:(this.random()-.5)*.65))*dt;
+    if(runoff){if(!this.natural&&!this.strictEscape)b.vx+=-Math.sign(b.x)*dt*7;b.vx*=Math.exp(-dt*(this.strictEscape?3.2:1.3));if(this.strictEscape){b.v*=Math.exp(-dt*.85);if(Math.abs(b.v)<.15)b.v=0;if(Math.abs(b.vx)<.12&&Math.abs(9.81*p.bank)<.7)b.vx=0}}
    }
    // Reboque suave quando uma esfera fica parada, recua ou permanece bloqueada.
-   if(b.assist>0){
+   if(!this.natural&&!(this.strictEscape&&runoff)&&b.assist>0){
     b.assist-=dt;
     const piece=nearestPiece(t,b),lane=piece?clearLane(t,piece,b,this.time):0;
     const reverse=b.assists>1&&piece&&b.assist>2.1;
@@ -668,7 +762,7 @@ export class Race{
    }
    // O portão deixa uma faixa permanentemente livre; em baixa velocidade o
    // guia de recuperação encaminha a esfera para essa abertura.
-   if(t.advanced&&b.v<4.8){
+   if(!this.natural&&!(this.strictEscape&&runoff)&&t.advanced&&b.v<4.8){
     const piece=t.obstacleAt(b.s);
     if(['gate','sweeper','deflector','chicane'].includes(piece?.type)&&mod(b.s,t.length)<piece.s+.25){
      b.vx+=((clearLane(t,piece,b,this.time)-b.x)*1.9-b.vx)*dt*4;
@@ -696,7 +790,18 @@ export class Race{
    if(runoff&&b.escapeTime===0&&this.time-b.lastEscape>6){this.caution(b,5,'Esfera na área de escape','runoff');this.emit('yellow',b.name+' na área de escape',b);b.lastEscape=this.time}
    b.escapeTime=runoff?b.escapeTime+dt:0;
    if(b.s>b.progressMark+.85){b.progressMark=b.s;b.stuck=0;}else b.stuck+=dt;
-   if(b.stuck>3.8&&b.assist<=0){
+   const inGravel=Math.abs(b.x)>edge&&t.boundary(b.s).escape;
+   if(!inGravel)b.runoffOverspeed=false;
+   const naturalStop=this.natural||(this.strictEscape&&inGravel);
+   if(naturalStop){
+    if((b.stuck>3.8&&Math.hypot(b.v,b.vx)<.55||b.stuck>10)&&!b.stranded){
+     b.stranded=true;b.immobileSince=this.time;
+     this.caution(b,6,inGravel?'Esfera imobilizada na área de escape':'Esfera bloqueada na pista','stuck');
+     this.emit('yellow',b.name+(inGravel?' parada na área de escape':' bloqueada na pista'),b);
+    }
+    if(b.stranded&&b.stuck===0&&Math.hypot(b.v,b.vx)>.65){b.stranded=false;b.immobileSince=null;this.emit('info',b.name+' retomou a corrida naturalmente',b)}
+    if(this.flagsEnabled&&t.advanced&&b.stranded&&this.time-(b.immobileSince??this.time)>6)this.yellowUntil[this.sector(b.s)]=Math.max(this.yellowUntil[this.sector(b.s)],this.time+1);
+   }else if(b.stuck>3.8&&b.assist<=0){
     if(this.retire&&this.mode==='race'&&b.assists>=2&&Math.abs(b.x)>edge){this.retireBall(b,'imobilizada na área de escape');continue}
     b.assist=b.assists?2.8:1.8;b.assists++;b.stuck=0;b.progressMark=b.s;b.v=Math.max(b.v,1.8);b.vx=-b.x*.5;
     this.emit('info',b.name+' recebeu assistência mecânica automática',b);
@@ -709,8 +814,9 @@ export class Race{
    if(!b.air)b.omega=b.omega.map((w,i)=>w+(desired[i]-w)*blend);
    b.q=integrateOrientation(b.q,b.omega,dt);this.recordCrossings(b,previous.get(b.id),dt);
   }
+  this.processRaceRules();
   if(this.finishOrder.length>1)this.finishOrder.sort((a,b)=>this.balls.find(x=>x.id===a).finish-this.balls.find(x=>x.id===b).finish);
-  if(this.balls.every(b=>['finished','retired'].includes(b.status))){
+  if(this.balls.every(b=>['finished','retired','eliminated'].includes(b.status))){
    this.state='finished';if(this.mode==='qual'){
     this.grid=this.standings().map(b=>b.id);this.qualifiedResults=this.standings().map(b=>({id:b.id,name:b.name,color:b.color,best:b.best}));
     if(this.autoRace){this.state='intermission';this.intermission=8;this.emit('finish','Grid definido · largada automática em instantes');return}
@@ -753,8 +859,13 @@ export class Race{
  standings(){
   if(this.mode==='qual')return [...this.balls].sort((a,b)=>a.best-b.best||b.s-a.s||a.id-b.id);
   return [...this.balls].sort((a,b)=>{
-   if(['retired','falling'].includes(a.status)!==['retired','falling'].includes(b.status))return ['retired','falling'].includes(a.status)?1:-1;
-   if(a.finish!==null||b.finish!==null)return (a.finish??Infinity)-(b.finish??Infinity);
+   const out=b=>['retired','falling','eliminated'].includes(b.status);
+   if(out(a)!==out(b))return out(a)?1:-1;
+   if(out(a)&&out(b)&&this.combat)return this.exitOrder.lastIndexOf(b.id)-this.exitOrder.lastIndexOf(a.id)||b.s-a.s||a.id-b.id;
+   if(a.finish!==null||b.finish!==null){
+    if(a.finish!==null&&b.finish!==null&&this.finishGrace>0&&!this.combat&&a.laps!==b.laps)return b.laps-a.laps;
+    return (a.finish??Infinity)-(b.finish??Infinity)
+   }
    return b.s-a.s||a.id-b.id;
   });
  }

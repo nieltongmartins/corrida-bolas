@@ -485,3 +485,22 @@ button.tv-lap-clock{border:0;border-radius:0;background:transparent;box-shadow:n
 }
 @media(max-width:365px){.transmission-footer{grid-template-columns:minmax(0,1fr) 65px}.tv-status{grid-template-columns:minmax(0,1fr) minmax(118px,auto)}.tv-clock-line strong{font-size:13px}.tv-lap-clock strong{font-size:12px}}
 @media(max-height:500px) and (orientation:landscape){.immersive .transmission-footer{min-height:0;padding:4px 8px}.immersive .tv-information{min-height:0;gap:3px}.immersive .transmission-footer .mini-map canvas{height:52px}.immersive .tv-status{grid-template-columns:minmax(0,1fr) minmax(142px,auto)}.immersive .screen-tools button{min-height:27px}}
+
+/* V1.1.0 · telemetria pessoal de três setores no rodapé, fora da imagem. */
+.tv-timing-driver{font-size:11px;font-weight:750;color:#dfeaf5;line-height:1.3;border-left:3px solid var(--timing-color,#61dac7);padding-left:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.tv-sector-timing{display:flex;align-items:stretch;gap:5px;min-width:0;padding:4px;border:1px solid #293a4e;border-radius:7px;background:#0a1420}
+.tv-sector-label{display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:64px;padding:0 3px;color:#a8becf;font-size:9px;font-weight:750;letter-spacing:.03em}
+.tv-sector-label small{font-size:8px;font-weight:500;letter-spacing:0;color:#7e96ac}
+.tv-sector-cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:1;gap:4px;min-width:0}
+.tv-sector-cells>div{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px 4px;padding:3px 4px;border-radius:4px;background:#182639;border:1px solid #2b3b4d;min-width:0;font-variant-numeric:tabular-nums}
+.tv-sector-cells span{font-size:9px;font-weight:700;color:#aac0d2}
+.tv-sector-cells b{font-size:11px;color:#9cb1c4;text-align:right;white-space:nowrap}
+.tv-sector-cells small{grid-column:1/-1;text-align:right;font-size:9px;color:#a1b6c7;white-space:nowrap}
+.tv-sector-cells [data-delta=gain]{background:#112e28;border-color:#276857}.tv-sector-cells [data-delta=gain] b{color:#70edb0}
+.tv-sector-cells [data-delta=loss]{background:#33272a;border-color:#79454b}.tv-sector-cells [data-delta=loss] b{color:#ffadb0}
+.tv-clock-line:first-child strong{color:#dbbdff}
+.race-rules{border-top:1px solid #2a3c50;padding-top:10px}.race-rules p{flex-basis:100%;font-size:12px;margin:0}
+.result-lap-summary{margin:8px 0;font-size:12px}.lap-times>div small:last-child{grid-column:1/-1}
+@media(max-width:500px){.tv-sector-label{display:none}.tv-sector-timing{padding:3px;gap:3px}.tv-sector-cells{gap:3px}.tv-sector-cells>div{padding:3px}.tv-sector-cells b{font-size:10px}.tv-sector-cells small{font-size:8px}.tv-timing-driver{font-size:10px}}
+@media(max-height:500px) and (orientation:landscape){.immersive .tv-sector-cells small{display:none}.immersive .tv-sector-label small{display:none}.immersive .tv-sector-timing{padding:2px}}
+@media(max-width:500px){.tv-sector-timing{flex-direction:column;gap:2px}.tv-sector-label{display:flex;flex-direction:row;justify-content:space-between;align-items:center;padding:0 2px;line-height:1}}

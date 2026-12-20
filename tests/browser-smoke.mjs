@@ -47,6 +47,10 @@ try{
  await page.locator('#catalogTabs button[data-group=custom]').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),0);await page.locator('#closeTrackCatalog').click();
  await page.setViewportSize({width:1440,height:960});await page.locator('#trackSelect').selectOption('serra');
  await page.locator('#driverCount').selectOption('6');assert.equal(await page.locator('#leaderboard tr').count(),6);
+ await page.locator('#raceFormat').selectOption('combat');assert.equal(await page.locator('#laps').inputValue(),'5');assert(await page.locator('#laps').isDisabled());
+ await page.locator('#driverCount').selectOption('5');assert.equal(await page.locator('#laps').inputValue(),'4');
+ await page.locator('#driverCount').selectOption('1');assert.equal(await page.locator('#driverCount').inputValue(),'2');assert.equal(await page.locator('#laps').inputValue(),'1');
+ await page.locator('#raceFormat').selectOption('classic');assert.equal(await page.locator('#laps').isDisabled(),false);await page.locator('#driverCount').selectOption('6');
  assert.equal(await page.locator('#selectedDriver option').count(),6);
  for(const circuit of ['interlagos','spa','monaco']){
   await page.locator('#trackSelect').selectOption(circuit);
@@ -92,7 +96,7 @@ try{
  const originalColor=await page.locator('#driverConfig tr').first().locator('input[type=color]').first().inputValue();
  await page.locator('#randomizeBtn').click();assert.notEqual(await page.locator('#driverConfig tr').first().locator('input[type=color]').first().inputValue(),originalColor);
  await page.locator('#driverConfig tr').first().locator('input[type=text]').fill('Piloto X');
- assert.equal(await page.locator('#basePace').inputValue(),'1.65');await page.locator('#qualLaps').fill('1');await page.locator('#autoReplayToggle').uncheck();await page.locator('#settingsForm button[type=submit]').click();
+ assert.equal(await page.locator('#basePace').inputValue(),'1.65');assert(await page.locator('#assistanceToggle').isChecked());assert(await page.locator('#escapeRiskToggle').isChecked());assert.equal(await page.locator('#finishGrace').inputValue(),'45');await page.locator('#qualLaps').fill('1');await page.locator('#autoReplayToggle').uncheck();await page.locator('#settingsForm button[type=submit]').click();
  await page.locator('#startRace').click();await page.locator('#speed').selectOption('1');
  await page.waitForFunction(()=>document.querySelector('#statusText').textContent==='EM PROVA',{},{timeout:20000});
  // No pelotão inicial, as duas primeiras esferas devem disputar a liderança.
@@ -134,7 +138,7 @@ try{
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert(await page.locator('#tvBody .tv-row b').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=11));
  await page.locator('.broadcast').screenshot({path:'screenshots/tv-footer-mobile.png'});
- const clocks=await page.evaluate(()=>({total:document.querySelector('#tvClock').getBoundingClientRect().top,lap:document.querySelector('#tvLapClock').getBoundingClientRect().top}));assert(clocks.lap>clocks.total);
+ const clocks=await page.evaluate(()=>({total:document.querySelector('#tvClock').getBoundingClientRect().top,lap:document.querySelector('#tvLapClock').getBoundingClientRect().top}));assert(clocks.lap>clocks.total);assert.equal(await page.locator('#tvSectorCells>div').count(),3);assert.match(await page.locator('#tvTimingDriver').textContent(),/^P\d+ · /);
  assert.match(await page.locator('#tvLapClock').textContent(),/^\d+:\d{2}\.\d{3}$/);
  await page.locator('#tvLapClockButton').click();
  const history=page.locator('#lapHistoryPanel');await history.waitFor({state:'visible'});
@@ -320,8 +324,10 @@ try{
  const origin='http://127.0.0.1:'+server.address().port;
  await updatePage.goto(origin);await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===22);
  await updatePage.locator('#driverCount').selectOption('5');
- await updatePage.locator('#settingsBtn').click();
- const fake={version:'1.0.10',revision:'1.0.10-test-new-release'};
+ await updatePage.locator('#settingsBtn').click();await updatePage.locator('#assistanceToggle').uncheck();await updatePage.locator('#finishGrace').fill('60');await updatePage.locator('#settingsForm button[type=submit]').click();
+ await updatePage.locator('#raceFormat').selectOption('combat');await updatePage.reload();await updatePage.waitForFunction(()=>document.querySelector('#raceFormat').value==='combat');assert.equal(await updatePage.locator('#laps').inputValue(),'4');
+ await updatePage.locator('#settingsBtn').click();assert.equal(await updatePage.locator('#assistanceToggle').isChecked(),false);assert.equal(await updatePage.locator('#finishGrace').inputValue(),'60');
+ const fake={version:'1.1.1',revision:'1.1.1-test-new-release'};
  await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
  await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});
