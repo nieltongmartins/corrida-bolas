@@ -54,9 +54,9 @@ try{
   assert.match(await page.locator('#trackMeta').textContent(),/25 obstáculos/);
  }
  await page.locator('#yellowFlagsBtn').click();
- await page.locator('#flagDialog').waitFor({state:'visible'});
+ await page.locator('#flagPanel').waitFor({state:'visible'});
  assert.match(await page.locator('#flagStatus').textContent(),/Nenhuma bandeira/);
- await page.locator('#closeFlagDialog').click();
+ await page.locator('#closeFlagPanel').click();
  await page.locator('#toggleCameras').click();assert.equal(await page.locator('#cameraDeck').isVisible(),false);
  await page.locator('#toggleCameras').click();assert.equal(await page.locator('#cameraDeck').isVisible(),true);
  await page.locator('#toggleManagement').click();assert.equal(await page.locator('#managementTools').isVisible(),false);
@@ -107,11 +107,23 @@ try{
  assert((await page.locator('#liveBadge').boundingBox()).height<22);
  await page.locator('#tvGraphic').waitFor({state:'visible',timeout:20000});
  await page.locator('#lastReplay').click();
+ await page.locator('#replayLibrary').waitFor({state:'visible'});
+ assert(await page.evaluate(()=>document.querySelector('#replayLibrary').getBoundingClientRect().top>=document.querySelector('#stage').getBoundingClientRect().bottom));
+ assert.equal(await page.locator('dialog[open]').count(),0);
+ await page.locator('#playLatest').click();
+ await page.locator('#tvWipe[data-direction=replay]').waitFor({state:'visible',timeout:5000});
  await page.locator('#replayBadge').waitFor({state:'visible'});
+ await page.waitForFunction(()=>document.querySelector('#cameraCaption').dataset.kind==='replay');
+
  let frozen=await page.locator('#clock').textContent();await page.waitForTimeout(700);assert.equal(await page.locator('#clock').textContent(),frozen);
  assert.equal(await page.locator('#cameraCaption').getAttribute('data-kind'),'replay');
  await page.locator('#stage').screenshot({path:'screenshots/replay.png'});
- await page.locator('#skipReplay').click();await page.locator('#replayBadge').waitFor({state:'hidden'});
+ await page.locator('#skipReplay').click();
+ await page.locator('#tvWipe[data-direction=live]').waitFor({state:'visible',timeout:5000});
+ await page.locator('#replayBadge').waitFor({state:'hidden'});
+ await page.waitForFunction(()=>document.querySelector('#cameraCaption').dataset.kind!=='replay');
+ await page.locator('#closeReplayLibrary').click();
+
  await page.locator('#tvGraphic').waitFor({state:'visible',timeout:20000});
  const {stage,graphic,map}=await tvGeometry(page);
  assert(graphic.y>=stage.y+stage.height-1);assert(map.y>=stage.y+stage.height-1);
@@ -143,16 +155,34 @@ try{
  await flagCard.locator('button:not([disabled])').waitFor({state:'visible',timeout:15000});
  await page.setViewportSize({width:390,height:844});
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.locator('#flagDialog').screenshot({path:'screenshots/flags-mobile.png'});
+ assert.equal(await page.locator('dialog[open]').count(),0);
+ assert(await page.evaluate(()=>document.querySelector('#flagPanel').getBoundingClientRect().top>=document.querySelector('#stage').getBoundingClientRect().bottom));
+ await page.locator('#flagPanel').screenshot({path:'screenshots/flags-mobile.png'});
  await flagCard.locator('button').click();
  await page.locator('#replayBadge').waitFor({state:'visible'});
  assert.match(await page.locator('#replayDetail').textContent(),/Impacto de validação da bandeira/);
  await page.locator('#skipReplay').click();
+ await page.locator('#closeFlagPanel').click();
  await page.setViewportSize({width:1440,height:960});
  await page.locator('#speed').selectOption('8');
  await page.locator('#tvGraphic').waitFor({state:'hidden',timeout:20000});assert.equal(await page.locator('#miniMap').isVisible(),true);
  for(let mode of ['broadcast','fixed','onboard','chase','cinema','overview']){await page.locator('[data-mode='+mode+']').click();await page.waitForTimeout(250);assert(await page.locator('#cameraCaption').textContent());}
- await page.locator('[data-mode=onboard]').click();await page.locator('#graphicsMode').selectOption('clean');await page.waitForTimeout(350);assert.equal(await page.locator('#tvGraphic').isVisible(),false);await page.screenshot({path:'screenshots/onboard.png'});
+ await page.locator('#speed').selectOption('1');
+ await page.locator('[data-mode=overview]').click();await page.locator('#aerialControls').waitFor({state:'visible'});
+ await page.locator('#zoomIn').click();assert.equal(await page.locator('#aerialZoom').inputValue(),'1.2');
+ await page.locator('#aerialZoom').fill('2.4');assert.equal(await page.locator('#zoomIn').isDisabled(),true);
+ await page.locator('#stage').screenshot({path:'screenshots/aerial-near.png'});
+ await page.locator('#aerialZoom').fill('0.6');assert.equal(await page.locator('#zoomOut').isDisabled(),true);
+ await page.locator('#stage').screenshot({path:'screenshots/aerial-wide.png'});
+ await page.locator('#fullscreenBtn').click();await page.locator('#screenExit').waitFor({state:'visible'});
+ assert.equal(await page.locator('#aerialControls').isVisible(),true);await page.locator('#zoomReset').click();
+ assert.equal(await page.locator('#aerialZoom').inputValue(),'1');await page.locator('#screenExit').click();await page.locator('#screenExit').waitFor({state:'hidden'});
+ await page.locator('[data-mode=onboard]').click();await page.locator('#onboardControls').waitFor({state:'visible'});
+ await page.locator('#onboardRear').click();assert.equal(await page.locator('#onboardRear').getAttribute('aria-pressed'),'true');
+ await page.waitForFunction(()=>document.querySelector('#cameraCaption').textContent.includes('Trás'));
+ await page.locator('#stage').screenshot({path:'screenshots/onboard-rear.png'});
+ await page.locator('#onboardFront').click();await page.waitForFunction(()=>document.querySelector('#cameraCaption').textContent.includes('Frente'));
+ await page.locator('#graphicsMode').selectOption('clean');await page.waitForTimeout(350);assert.equal(await page.locator('#tvGraphic').isVisible(),false);await page.screenshot({path:'screenshots/onboard.png'});
  await page.locator('#graphicsMode').selectOption('panel');assert.equal(await page.locator('.timing-panel').isVisible(),true);
  await page.locator('#pauseBtn').click();let clock=await page.locator('#clock').textContent();await page.waitForTimeout(400);assert.equal(await page.locator('#clock').textContent(),clock);
  await page.locator('#resetBtn').click();await page.locator('#trackSelect').selectOption('canyon');await page.locator('[data-mode=overview]').click();
@@ -282,7 +312,7 @@ try{
  await updatePage.goto(origin);await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===22);
  await updatePage.locator('#driverCount').selectOption('5');
  await updatePage.locator('#settingsBtn').click();
- const fake={version:'1.0.8',revision:'1.0.8-test-new-release'};
+ const fake={version:'1.0.9',revision:'1.0.9-test-new-release'};
  await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
  await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});

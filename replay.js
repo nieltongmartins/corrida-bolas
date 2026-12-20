@@ -185,6 +185,12 @@ export class ReplayDirector{
   const incident=this.incidentClips.find(c=>c.incidentId===flag.driverId&&Math.abs(c.time-flag.time)<.5);
   return incident||this.flagClips.get(flag.id);
  }
+ // Reprodução curta de um lance já arquivado, sem iniciar o modo pós-prova.
+ startArchived(clip){
+  if(!this.highlights.clips.includes(clip)&&clip!==this.latest&&!this.incidentClips.includes(clip))return false;
+  if(clip.frames.length<2)return false;
+  clip.shown=true;this.playing={clip,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
+ }
  startFlag(flag){
   const clip=this.flagClip(flag);
   if(!clip||clip.frames.length<2)return false;

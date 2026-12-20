@@ -5,16 +5,16 @@
 <title>Arena Marble Racing · Corrida de Esferas</title>
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
-<meta name="app-version" content="1.0.7">
-<meta name="app-revision" content="1.0.7-5eb58a91f751">
-<link rel="stylesheet" href="style.css?v=1.0.7-5eb58a91f751">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.7-5eb58a91f751","./physics.js":"./physics.js?v=1.0.7-5eb58a91f751","./renderer.js":"./renderer.js?v=1.0.7-5eb58a91f751","./broadcast.js":"./broadcast.js?v=1.0.7-5eb58a91f751","./playback.js":"./playback.js?v=1.0.7-5eb58a91f751","./updates.js":"./updates.js?v=1.0.7-5eb58a91f751","./replay.js":"./replay.js?v=1.0.7-5eb58a91f751","./championship.js":"./championship.js?v=1.0.7-5eb58a91f751","./circuits.js":"./circuits.js?v=1.0.7-5eb58a91f751","./grand-prix.js":"./grand-prix.js?v=1.0.7-5eb58a91f751"}}</script>
+<meta name="app-version" content="1.0.8">
+<meta name="app-revision" content="1.0.8-ae0a329320d6">
+<link rel="stylesheet" href="style.css?v=1.0.8-ae0a329320d6">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.0.8-ae0a329320d6","./physics.js":"./physics.js?v=1.0.8-ae0a329320d6","./renderer.js":"./renderer.js?v=1.0.8-ae0a329320d6","./broadcast.js":"./broadcast.js?v=1.0.8-ae0a329320d6","./playback.js":"./playback.js?v=1.0.8-ae0a329320d6","./updates.js":"./updates.js?v=1.0.8-ae0a329320d6","./replay.js":"./replay.js?v=1.0.8-ae0a329320d6","./championship.js":"./championship.js?v=1.0.8-ae0a329320d6","./circuits.js":"./circuits.js?v=1.0.8-ae0a329320d6","./grand-prix.js":"./grand-prix.js?v=1.0.8-ae0a329320d6"}}</script>
 <!-- release:end -->
 </head>
 <body>
 <header class="topbar">
  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ARENA <b>MARBLE</b><small>RACING SIMULATOR</small></span></a>
- <div class="header-right"><span class="build">V1.0.7</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Modo imersivo em tela cheia" title="Modo imersivo">⛶</button></div>
+ <div class="header-right"><span class="build">V1.0.8</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Modo imersivo em tela cheia" title="Modo imersivo">⛶</button></div>
 </header>
 <main id="main">
  <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 class="track-title"><span id="trackFlag" aria-hidden="true" hidden></span><span id="trackName">Serra do Vento</span></h1><p id="trackMeta"></p><p id="courseInfo"></p><p id="routeKey"><span>» Acelera</span> · <span>═ Reduz</span> · <span>↔ Pino móvel</span></p></div><div class="track-picker"><label for="trackSelect">Circuito</label><div class="track-picker-controls"><select id="trackSelect" aria-label="Selecionar circuito"></select><button type="button" class="button secondary" id="trackCatalogBtn">▦ Catálogo</button></div></div></div>
@@ -34,11 +34,12 @@
     <div class="stage-top"><div class="live-tag" id="liveBadge"><span></span><b id="liveText">SIMULAÇÃO</b></div></div>
     <div class="countdown" id="countdown" hidden></div>
     <div id="replayBadge" class="replay-badge" hidden><span>REPLAY · CÂMERA LENTA</span><button id="skipReplay" type="button">Voltar à prova</button></div>
+    <div id="tvWipe" class="tv-wipe" aria-hidden="true" hidden><div class="tv-wipe-mark"><span class="brand-icon"><i></i><i></i><i></i></span><strong id="tvWipeLabel">REPLAY</strong></div></div>
     <div class="error-overlay" id="renderError" hidden></div>
    </div>
    <div class="transmission-footer" id="transmissionFooter" aria-label="Rodapé da transmissão">
     <div class="tv-information">
-     <div class="tv-status"><span id="tvLap">PRÉ-LARGADA</span><button id="sectorFlag" type="button" title="Consultar motivo da bandeira amarela" hidden></button><span id="tvClock">0:00.000</span></div>
+     <div class="tv-status"><span id="tvLap">PRÉ-LARGADA</span><button id="sectorFlag" type="button" aria-expanded="false" aria-controls="flagPanel" title="Consultar motivo da bandeira amarela" hidden></button><span id="tvClock">0:00.000</span></div>
      <div class="tv-idle" id="tvIdle"><div class="on-screen-card" id="onScreen"><span class="driver-ball" id="selectedBall"></span><div><small id="focusLabel">ESFERA SELECIONADA</small><strong id="selectedName">01 · Rubro</strong></div><div class="speed"><b id="selectedSpeed">0.0</b><small>km/h</small></div></div><div class="tv-leader" id="tvLeader" hidden><span class="ball-dot" id="tvLeaderBall"></span><span id="tvLeaderName"></span></div><div id="tvBattle" class="tv-battle" hidden><span id="tvBattleTitle"></span><div id="tvBattleDrivers"></div></div></div>
      <div id="finishTicker" class="finish-ticker" aria-label="Tempos de chegada" hidden></div>
      <div class="replay-detail" id="replayDetail" hidden></div><div class="tv-graphic" id="tvGraphic" hidden><div class="tv-graphic-head"><h2 id="tvTitle"></h2><span id="tvRound" class="sr-only"></span><span id="tvKicker" class="sr-only"></span></div><div id="tvBody"></div><div class="tv-meter" id="tvMeter"></div></div>
@@ -54,9 +55,24 @@
     <div id="highlightList" class="highlight-list" aria-label="Lista de melhores momentos"></div>
    </section>
    <div class="broadcast-actions" aria-label="Controles da transmissão">
-    <button id="lastReplay" type="button" disabled>↶ Replay</button><button id="yellowFlagsBtn" type="button" aria-haspopup="dialog"><span class="flag-icon" aria-hidden="true">⚑</span> Bandeiras <span id="yellowCount" class="flag-count" hidden></span></button>
+    <button id="lastReplay" type="button" aria-expanded="false" aria-controls="replayLibrary">↶ Replay</button><button id="yellowFlagsBtn" type="button" aria-expanded="false" aria-controls="flagPanel"><span class="flag-icon" aria-hidden="true">⚑</span> Bandeiras <span id="yellowCount" class="flag-count" hidden></span></button>
     <span class="action-spacer"></span><button id="toggleCameras" type="button" aria-expanded="true" aria-controls="cameraDeck">Câmeras <span aria-hidden="true">⌄</span></button><button id="immersiveBtn" type="button" title="Expandir transmissão sem outros painéis">⛶ <span>Imersão</span></button>
    </div>
+   <div class="live-camera-tools" id="liveCameraTools" hidden>
+    <div id="aerialControls" class="camera-extra" hidden><label for="aerialZoom">Zoom aéreo</label><button type="button" id="zoomOut" aria-label="Diminuir zoom">−</button><input id="aerialZoom" type="range" min="0.6" max="2.4" step="0.1" value="1" aria-label="Zoom da câmera aérea"><button type="button" id="zoomIn" aria-label="Aumentar zoom">+</button><button type="button" id="zoomReset" title="Restaurar zoom padrão" aria-label="Restaurar zoom padrão">1,0×</button></div>
+    <div id="onboardControls" class="camera-extra" hidden><span>Visão onboard</span><div class="view-segments" role="group" aria-label="Direção da câmera onboard"><button type="button" id="onboardFront" aria-pressed="true">↑ Frente</button><button type="button" id="onboardRear" aria-pressed="false">↓ Trás</button></div></div>
+   </div>
+   <section id="replayLibrary" class="replay-library" aria-labelledby="replayLibraryTitle" hidden>
+    <div class="replay-library-head"><div><h2 id="replayLibraryTitle">Replays da prova</h2><p id="replayLibraryStatus" class="muted"></p></div><button type="button" class="button secondary" id="closeReplayLibrary">Recolher</button></div>
+    <div class="replay-library-tools"><button id="playLatest" class="button primary" type="button" disabled>▶ Último replay</button><label>Tipo <select id="replayFilter" aria-label="Filtrar replays"><option value="all">Todos</option><option value="overtake">Ultrapassagens</option><option value="incident">Incidentes</option><option value="impact">Impactos</option><option value="finish">Chegadas</option></select></label></div>
+    <div id="replayList" class="replay-list"></div>
+   </section>
+<section id="flagPanel" class="replay-library" aria-labelledby="flagTitle" hidden>
+ <div class="replay-library-head"><div><h2 id="flagTitle">Bandeiras amarelas</h2></div><button id="closeFlagPanel" class="button secondary" aria-label="Recolher bandeiras">Recolher</button></div>
+ <div id="flagStatus" class="flag-status" role="status"></div>
+ <div class="flag-filters"><label>Ocorrências <select id="flagFilter" aria-label="Filtrar bandeiras"><option value="all">Todas</option><option value="active">Em vigor</option><option value="cleared">Encerradas</option></select></label><label>Setor <select id="flagSector" aria-label="Filtrar setor"><option value="all">Todos</option><option value="1">S1</option><option value="2">S2</option><option value="3">S3</option></select></label></div>
+ <div id="flagList" class="flag-list"></div>
+</section>
    <div class="camera-deck" id="cameraDeck"><div class="camera-heading"><span>Direção de câmera</span><span id="cameraCaption" class="sr-only">Vista aérea</span><div class="camera-toggles"><label class="toggle"><input type="checkbox" id="labelsToggle" checked>Números</label><label class="toggle"><input type="checkbox" id="mapToggle" checked>Mapa</label></div></div>
     <div class="camera-buttons" id="cameraButtons"><button data-mode="broadcast" class="active">▣ TV automática</button><button data-mode="overview">◈ Aérea</button><button data-mode="fixed">◎ Fixa</button><button data-mode="onboard">◉ Onboard</button><button data-mode="chase">➜ Perseguição</button><button data-mode="cinema">✦ Cinema</button></div>
     <div class="picks" id="picks" aria-label="Seguir esfera por posição"></div>
@@ -78,12 +94,7 @@
  </section>
  <footer>Arena Marble Racing · Simulação física experimental · Circuitos originais</footer>
 </main>
-<dialog id="flagDialog" class="flag-dialog" aria-labelledby="flagTitle">
- <div class="dialog-title"><div><small>CONTROLE DE PROVA</small><h2 id="flagTitle">Bandeiras amarelas</h2></div><button id="closeFlagDialog" class="button icon-button" aria-label="Fechar bandeiras">✕</button></div>
- <div id="flagStatus" class="flag-status" role="status"></div>
- <div class="flag-filters"><label>Ocorrências <select id="flagFilter" aria-label="Filtrar bandeiras"><option value="all">Todas</option><option value="active">Em vigor</option><option value="cleared">Encerradas</option></select></label><label>Setor <select id="flagSector" aria-label="Filtrar setor"><option value="all">Todos</option><option value="1">S1</option><option value="2">S2</option><option value="3">S3</option></select></label></div>
- <div id="flagList" class="flag-list"></div>
-</dialog>
+
 <dialog id="trackCatalog" class="wide-dialog circuit-catalog"><div class="dialog-title"><div><h2>Escolher circuito</h2><p class="catalog-subtitle">Grandes Prêmios de 2025 · adaptações para corrida de esferas</p></div><button id="closeTrackCatalog" class="button icon-button" aria-label="Fechar catálogo">✕</button></div>
  <div class="catalog-controls"><div id="catalogTabs" class="catalog-tabs" aria-label="Categoria de circuito"><button type="button" data-group="all" aria-pressed="true">Todas</button><button type="button" data-group="gp" aria-pressed="false">Grandes Prêmios</button><button type="button" data-group="original" aria-pressed="false">Originais</button><button type="button" data-group="custom" aria-pressed="false">Personalizadas</button></div><input id="catalogSearch" type="search" placeholder="Buscar pista, país ou GP…" aria-label="Buscar circuito"></div>
  <div id="catalogStatus" class="muted catalog-status" role="status"></div><div id="catalogGroups"></div>
@@ -146,6 +157,6 @@
  <div class="dialog-actions"><button id="exportTrack" type="button">Exportar circuito</button><label class="button secondary file-label">Importar circuito<input id="importTrack" type="file" accept=".json,application/json"></label><button id="saveTrack" class="button primary" type="button">Salvar e pilotar</button></div>
  </dialog>
  <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=1.0.7-5eb58a91f751"></script>
+<script type="module" src="app.js?v=1.0.8-ae0a329320d6"></script>
 </body>
 </html>
