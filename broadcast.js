@@ -64,49 +64,88 @@ export function detectBattles(order,previous=[]){
  return battles; // ordem de classificação, da disputa mais à frente para trás
 }
 
+// Tempos de exibição em segundos reais, independentes da velocidade da simulação.
+export const TV_TIMING=Object.freeze({battle:12,leader:8,qual:10,angle:9,confirm:1.2,aftermath:4,incident:3.5,winner:4,arrival:2.5});
 export class BroadcastDirector{
- reset(){this.race=null;this.serial=-1;this.current=null;this.elapsed=0;this.shot=0;this.seenFinish=new Set();this.finishHold=null}
+ reset(){
+  this.race=null;this.serial=-1;this.current=null;this.elapsed=0;this.angleElapsed=0;this.shot=0;
+  this.candidate=null;this.separation=0;this.seenFinish=new Set();this.seenIncident=new Set();this.arrival=null;
+ }
  constructor(){this.reset()}
+ canInterrupt(priority=0){
+  // Replay automático é uma decisão editorial; não interrompe um lance ao vivo.
+  return !this.current||(!['battle','follow','incident','finish','grid'].includes(this.current.kind)&&this.elapsed>=TV_TIMING.leader)||
+   (priority>=5&&this.current.kind==='leader'&&this.elapsed>=4);
+ }
  update(race,dt){
-  if(this.race!==race||this.serial!==race.serial){
-   this.reset();this.race=race;this.serial=race.serial;
-  }
+  if(this.race!==race||this.serial!==race.serial){this.reset();this.race=race;this.serial=race.serial}
   if(race.state==='paused'&&this.current)return this.current;
-  const order=race.standings(),active=order.filter(b=>b.status==='active');
-  const phase=race.state==='paused'?race.previousState:race.state;
-  let choice;
-  if(race.mode==='race'&&['running','finished'].includes(phase)){
-   const arrivals=order.filter(b=>b.status==='finished'&&Number.isFinite(b.finish)&&!this.seenFinish.has(b.id)&&race.time>=b.finish&&race.time-b.finish<2);
-   for(const b of arrivals)this.seenFinish.add(b.id);
-   if(arrivals.length&&(!this.finishHold||arrivals[0].id===order[0].id))this.finishHold={id:arrivals[0].id,remaining:1.05};
-   const falling=order.find(b=>b.status==='falling');
-   if(this.finishHold&&this.finishHold.remaining>0){
-    const b=order.find(b=>b.id===this.finishHold.id);
-    if(b){choice={kind:'finish',ids:[b.id],positions:[order.indexOf(b)+1],key:'finish:'+b.id};this.finishHold.remaining-=limit(dt,0,.5)}
-   }else this.finishHold=null;
-   if(!choice&&falling)choice={kind:'incident',ids:[falling.id],positions:[order.indexOf(falling)+1],key:'incident:'+falling.id};
-   if(!choice&&phase==='running')choice=detectBattles(order,this.current?.kind==='battle'?this.current.ids:[])[0];
-  }
-  if(!choice){
-   let b=active[0]||order[0],kind='leader';
-   if(race.mode==='qual'){
-    kind='qual';
-    const old=active.find(b=>b.id===this.current?.ids[0]);
-    if(old&&this.current.kind==='qual'&&this.elapsed<5.5)b=old;
-    else if(old&&active.length>1)b=active[(active.indexOf(old)+1)%active.length];
-   }else if(race.mode==='test')kind='test';
-   else if(phase==='ready'||phase==='countdown'||phase==='intermission')kind='grid';
-   else if(!active.length)kind='finish';
-   choice={kind,ids:b?[b.id]:[],positions:b?[order.indexOf(b)+1]:[],key:kind+':'+(b?.id??0)};
-  }
-  if(this.current?.key!==choice.key){this.elapsed=0;this.shot=0}
-  else if(phase==='running'){
-   this.elapsed+=limit(dt,0,.5);
-   // Planos longos durante a disputa; a troca de prioridade sempre vence o temporizador.
-   if(this.elapsed>=(choice.kind==='battle'?6.5:5.5)&&choice.kind!=='qual'){
-    this.elapsed=0;this.shot=(this.shot+1)%4;
+  const step=limit(dt,0,.5),order=race.standings(),active=order.filter(b=>b.status==='active');
+  const phase=race.state==='paused'?race.previousState:race.state,live=phase==='running';
+  const make=(kind,b)=>({kind,ids:b?[b.id]:[],positions:b?[order.indexOf(b)+1]:[],key:kind+':'+(b?.id??0)});
+  const cut=choice=>{this.elapsed=0;this.angleElapsed=0;this.shot=0;this.separation=0;this.candidate=null;this.current={...choice,shot:0};return this.current};
+  const keep=choice=>{
+   this.angleElapsed+=step;
+   if(live&&this.angleElapsed>=TV_TIMING.angle&&!['incident','finish','grid'].includes(choice.kind)){
+    this.angleElapsed=0;this.shot=(this.shot+1)%4;
    }
+   this.current={...choice,shot:this.shot};return this.current;
+  };
+  if(this.current)this.elapsed+=step;
+  if(!['running','finished'].includes(phase)){
+   const goal=make('grid',order[0]);return this.current?.key===goal.key?keep(goal):cut(goal);
   }
-  this.current={...choice,shot:this.shot};return this.current;
+  if(race.mode==='test'){const goal=make('test',active[0]||order[0]);return this.current?.key===goal.key?keep(goal):cut(goal)}
+  if(race.mode==='qual'){
+   const old=active.find(b=>b.id===this.current?.ids[0]),b=old?(this.elapsed>=TV_TIMING.qual&&active.length>1?active[(active.indexOf(old)+1)%active.length]:old):active[0]||order[0];
+   const goal=make('qual',b);return this.current?.key===goal.key?keep(goal):cut(goal);
+  }
+  const arrivals=order.filter(b=>b.status==='finished'&&Number.isFinite(b.finish)&&!this.seenFinish.has(b.id)&&race.time>=b.finish);
+  for(const b of arrivals)this.seenFinish.add(b.id);
+  // A vitória tem prioridade sobre qualquer corte. As chegadas seguintes não
+  // interrompem tomadas existentes e só entram se houver espaço editorial.
+  const winner=arrivals.find(b=>order[0]===b);
+  if(winner){this.arrival=winner.id;return cut(make('finish',winner))}
+  if(this.current?.kind==='finish'&&this.arrival!==null){
+   const arrival=order.find(b=>b.id===this.arrival);
+   if(arrival&&this.elapsed<(order[0]===arrival?TV_TIMING.winner:TV_TIMING.arrival))return keep(make('finish',arrival));
+   this.arrival=null;
+  }
+  const falling=order.find(b=>b.status==='falling'&&!this.seenIncident.has(b.id));
+  if(this.current?.kind==='incident'){
+   const b=order.find(b=>b.id===this.current.ids[0]);
+   if(b&&(b.status==='falling'||this.elapsed<TV_TIMING.incident))return keep(make('incident',b));
+  }
+  if(falling){this.seenIncident.add(falling.id);return cut(make('incident',falling))}
+  if(!live||!active.length){const goal=make('finish',order[0]);return this.current?.key===goal.key?keep(goal):cut(goal)}
+  const current=this.current,held=current?.kind==='battle'||current?.kind==='follow';
+  const battles=detectBattles(order,held?(current.pair||current.ids):[]),best=battles[0];
+  if(best&&best.key!==current?.key){
+   if(this.candidate?.key===best.key)this.candidate.age+=step;
+   else this.candidate={key:best.key,age:step};
+  }else this.candidate=null;
+  const confirmed=this.candidate?.age>=TV_TIMING.confirm;
+  if(held){
+   const ids=current.pair||current.ids,match=battles.find(b=>b.key==='battle:'+pairKey(ids));
+   const participants=order.filter(b=>ids.includes(b.id)&&b.status==='active');
+   const position=participants.length?order.indexOf(participants[0])+1:Infinity;
+   if(match)this.separation=0;else this.separation+=step;
+   if(confirmed&&this.elapsed>=TV_TIMING.battle&&best.positions[0]<position)return cut(best);
+   if(participants.length&& (match||this.elapsed<TV_TIMING.battle||this.separation<TV_TIMING.aftermath)){
+    if(match)return keep(match);
+    // No desfecho siga o protagonista, sem afastar a câmera para reunir esferas distantes.
+    const gap=participants.length===2?participants[0].s-participants[1].s:Infinity;
+    if(gap<=14)return keep({kind:'battle',ids:participants.map(b=>b.id),positions:participants.map(b=>order.indexOf(b)+1),gap,key:current.key,pair:ids,resolving:true});
+    return keep({...make('follow',participants[0]),key:current.key,pair:ids,resolving:true});
+   }
+   if(best)return cut(best);
+   return cut(make('leader',active[0]));
+  }
+  if(!current||!['leader'].includes(current.kind))return cut(best||make('leader',active[0]));
+  if(best&&confirmed&&this.elapsed>=4)return cut(best);
+  const subject=active.find(b=>b.id===current.ids[0]);
+  if(arrivals.length&&this.elapsed>=TV_TIMING.leader&&!best){this.arrival=arrivals[0].id;return cut(make('finish',arrivals[0]))}
+  if(subject&&this.elapsed<TV_TIMING.leader)return keep(make('leader',subject));
+  const goal=make('leader',active[0]);return current.key===goal.key?keep(goal):cut(goal);
  }
 }
