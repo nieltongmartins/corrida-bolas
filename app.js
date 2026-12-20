@@ -348,6 +348,19 @@ $('toggleCameras').onclick=()=>setCameraDeck(root.classList.contains('immersive'
 $('toggleManagement').onclick=()=>{
  const show=$('managementTools').hidden;$('managementTools').hidden=!show;$('toggleManagement').setAttribute('aria-expanded',String(show));
 };
+// Cada painel mantém seu próprio estado ao atualizar a corrida, o grid ou os incidentes.
+for(const toggle of document.querySelectorAll('.panel-disclosure')){
+ const body=$(toggle.getAttribute('aria-controls')),panel=toggle.closest('.collapsible-panel');
+ toggle.onclick=()=>{
+  const open=body.hidden;
+  body.hidden=!open;panel.classList.toggle('is-collapsed',!open);
+  toggle.setAttribute('aria-expanded',String(open));
+  const label=(open?'Recolher ':'Expandir ')+toggle.dataset.panelName;
+  toggle.setAttribute('aria-label',label);toggle.title=label;
+  if(toggle.id==='toggleRaceControl')$('toggleManagement').hidden=!open;
+ };
+}
+
 $('immersiveBtn').onclick=()=>root.classList.contains('immersive')?leaveScreen():$('fullscreenBtn').click();
 function leaveScreen(){
  root.classList.remove('immersive','show-cams');$('immersiveBtn').setAttribute('aria-pressed','false');$('toggleCameras').setAttribute('aria-expanded',String(!$('cameraDeck').hidden));
