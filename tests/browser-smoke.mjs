@@ -191,6 +191,7 @@ try{
  await observeLiveWipe(page);await flagCard.locator('button').click();
  await page.locator('#replayBadge').waitFor({state:'visible'});
  assert.match(await page.locator('#replayDetail').textContent(),/Impacto de validação da bandeira/);
+ await page.waitForFunction(()=>document.querySelector('#cameraCaption').dataset.kind==='replay');
  await returnFromReplay(page);
  await page.locator('#closeFlagPanel').click();
  await page.setViewportSize({width:1440,height:960});
