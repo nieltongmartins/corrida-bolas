@@ -35,7 +35,7 @@ try{
  assert.equal(await page.locator('#trackSelect optgroup[data-group=gp] option').count(),24);
  assert.equal(await page.locator('#trackSelect optgroup[data-group=original] option').count(),4);
  assert.match(await page.locator('#trackSelect option[value=interlagos]').textContent(),/🇧🇷.*Brasil/);
- await page.locator('#trackCatalogBtn').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),28);
+ await page.locator('#trackCatalogBtn').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),28);assert.equal(await page.locator('#catalogGroups .catalog-card[data-track=sakhir]').getAttribute('data-direction'),'CW');assert.match(await page.locator('#catalogGroups .catalog-card[data-track=sakhir]').textContent(),/Horário · 15 curvas/);assert.match(await page.locator('#catalogGroups .catalog-card[data-track=interlagos]').textContent(),/Anti-horário · 15 curvas/);
  await page.locator('#trackCatalog').screenshot({path:'screenshots/catalog-desktop.png'});
  await page.setViewportSize({width:390,height:844});await page.locator('#catalogSearch').fill('Monte Carlo');assert.equal(await page.locator('#catalogGroups .catalog-card[data-track=monaco]').count(),1);await page.locator('#catalogSearch').fill('japao');assert.equal(await page.locator('#catalogGroups .catalog-card').count(),1);
  await page.locator('#trackCatalog').screenshot({path:'screenshots/catalog-mobile.png'});
@@ -251,7 +251,7 @@ try{
  await updatePage.goto(origin);await updatePage.waitForFunction(()=>document.querySelectorAll('#picks button').length===22);
  await updatePage.locator('#driverCount').selectOption('5');
  await updatePage.locator('#settingsBtn').click();
- const fake={version:'1.0.6',revision:'1.0.6-test-new-release'};
+ const fake={version:'1.0.7',revision:'1.0.7-test-new-release'};
  await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
  await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});

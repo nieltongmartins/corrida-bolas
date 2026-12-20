@@ -1,6 +1,13 @@
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.0.5**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.0.6**.
+
+## Novidades da V1.0.6
+
+- Revisão dos 24 circuitos da temporada de 2025 com coordenadas geográficas, sentido e linha de cronometragem conferidos contra voltas reais de referência. Ajuste dos raios para preservar os cotovelos e as chicanes sem deformar a pista. Em Suzuka, o retorno para 130R cruza por cima da passagem após Degner; em Mônaco, o túnel mantém a curva 9 e termina antes da Nouvelle Chicane.
+- Catálogo e minimapa indicam a linha quadriculada e a seta na direção real; catálogo também apresenta sentido e quantidade de curvas de referência.
+- Etapas oficiais pendentes dos campeonatos existentes recebem os traçados revistos; resultados e circuitos personalizados permanecem. Histórico mostra a versão do recorde para diferenciar geometrias.
+- Fontes, atribuição MIT, metodologia e tabela dos 24 circuitos em [docs/gp2025-reference.md](docs/gp2025-reference.md). A revisão usa a geometria real em planta, com escala e infraestrutura de rolagem adaptadas; não é uma pista homologada.
 
 ## Novidades da V1.0.5
 

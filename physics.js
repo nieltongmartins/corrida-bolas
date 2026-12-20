@@ -1,22 +1,14 @@
-import {GP_LAYOUTS,GP_METADATA,GP_CALENDAR} from './grand-prix.js';
+import {GP_LAYOUTS,GP_CALENDAR} from './grand-prix.js';
 // Motor de corrida em coordenadas curvilíneas (metros, segundos, gramas).
 export const RADIUS=.60, WIDTH=7.2, STEP=1/120, WALL_HEIGHT=.82, MAX_DRIVERS=22;
-// Seis traçados anteriores: IDs, geometria e compatibilidade dos recordes preservados.
+// IDs históricos: originais preservados e os três GPs usam geometria revisada.
 export const TRACKS=[
  {id:'serra',name:'Serra do Vento',tag:'Montanha · 8 curvas',theme:'mountain',points:[[0,-34],[39,-35],[53,-14],[39,7],[7,0],[-10,13],[23,30],[-32,35],[-51,15],[-47,-21]],height:21,liftStart:.83,escape:[[.18,.29],[.58,.70]],cameras:[.025,.17,.30,.49,.66,.84]},
  {id:'porto',name:'Porto Aurora',tag:'Urbano · 10 curvas',theme:'city',points:[[-36,-30],[12,-30],[46,-28],[51,-3],[25,5],[34,25],[3,36],[-4,12],[-29,16],[-52,30],[-59,-4]],height:18,liftStart:.80,escape:[[.14,.22],[.40,.49],[.65,.73]],cameras:[.025,.16,.33,.47,.68,.84]},
  {id:'canyon',name:'Cânion Rubro',tag:'Deserto · 9 curvas',theme:'desert',points:[[-40,-29],[2,-39],[42,-26],[53,-3],[32,16],[3,7],[-15,25],[8,37],[-40,40],[-56,14],[-53,-9]],height:25,liftStart:.82,midLift:[.46,.53],escape:[[.16,.27],[.52,.62],[.72,.79]],cameras:[.025,.20,.36,.52,.69,.86]},
- {id:'monaco',name:'Mônaco',tag:'Porto · 19 curvas',theme:'city',
- points:[[193,136],[235,103],[270,127],[363,185],[410,209],[462,235],[487,216],[500,172],[575,155],[610,155],[585,204],[582,222],[600,219],[620,195],[641,209],[569,260],[497,272],[430,255],[370,217],[341,225],[320,196],[244,143],[196,178],[192,201],[169,231],[147,234],[135,294],[140,337],[98,300],[112,238],[155,174]].map(([x,z])=>[(x-364)*.51,(z-218)*.51]),
- tunnel:[.43,.535],height:34,liftStart:.84,midLift:[.19,.25],escape:[[.11,.16],[.51,.56],[.74,.78]],cameras:Array.from({length:24},(_,i)=>(i+.3)/24)},
- {id:'interlagos',name:'Interlagos',tag:'Brasil · 1990',theme:'mountain',
- points:[[414,380],[510,330],[541,302],[534,285],[509,269],[514,213],[485,168],[429,155],[159,155],[132,166],[137,231],[169,263],[318,324],[337,353],[321,392],[254,422],[251,375],[227,359],[188,409],[139,431],[166,359],[148,315],[55,283],[38,338],[80,423],[133,452],[267,449],[314,433]].map(([x,z])=>[(x-288)*.44,(z-303)*.44]),
- height:39,liftStart:.83,midLift:[.39,.45],escape:[[.12,.16],[.32,.37],[.68,.73]],cameras:Array.from({length:20},(_,i)=>(i+.5)/20)},
- {id:'spa',name:'Spa-Francorchamps',tag:'Bélgica · Ardenas',theme:'mountain',
- points:[[104,256],[10,316],[15,280],[43,235],[97,181],[124,150],[159,138],[230,87],[433,10],[459,24],[495,15],[552,77],[557,96],[538,101],[505,67],[444,86],[369,111],[369,168],[479,211],[485,258],[547,300],[517,346],[429,307],[365,233],[285,205],[218,235],[145,250],[136,230]].map(([x,z])=>[(x-280)*.46,(z-178)*.46]),
- height:46,liftStart:.85,midLift:[.13,.19],escape:[[.24,.3],[.44,.50],[.69,.74]],cameras:Array.from({length:24},(_,i)=>(i+.5)/24)}
-].map(c=>GP_METADATA[c.id]?{...c,...GP_METADATA[c.id],tag:GP_METADATA[c.id].grandPrix+' · '+GP_METADATA[c.id].country}:c);
-export const ALL_TRACKS=[...TRACKS,...GP_LAYOUTS];
+ ...['monaco','interlagos','spa'].map(id=>GP_LAYOUTS.find(c=>c.id===id))
+];
+export const ALL_TRACKS=[...TRACKS,...GP_LAYOUTS.filter(c=>!TRACKS.some(t=>t.id===c.id))];
 export const GP_TRACKS=GP_CALENDAR.map(c=>ALL_TRACKS.find(t=>t.id===c.id));
 const mod=(x,n)=>((x%n)+n)%n, clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=x=>x*x*(3-2*x);
@@ -42,10 +34,10 @@ function level(t,c){
  if(t>=end)return H;
  if(t>=c.liftStart)return low+(H-low)*smooth((t-c.liftStart)/(end-c.liftStart));
  if(c.midLift){
-  let [a,b]=c.midLift;
-  if(t<a)return H-(H*.63)*t/a;
-  if(t<b)return H*.37+H*.25*smooth((t-a)/(b-a));
-  return H*.62-(H*.62-low)*(t-b)/(c.liftStart-b);
+  let [a,b]=c.midLift;const [bottom,top]=c.midLiftProfile||[.37,.62];
+  if(t<a)return H-H*(1-bottom)*t/a;
+  if(t<b)return H*(bottom+(top-bottom)*smooth((t-a)/(b-a)));
+  return H*top-(H*top-low)*(t-b)/(c.liftStart-b);
  }
  return H-(H-low)*(.80*t/c.liftStart+.20*smooth(t/c.liftStart));
 }

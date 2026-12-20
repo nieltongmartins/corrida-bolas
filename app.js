@@ -5,8 +5,8 @@ import {advancePlayback,sanitizePace} from './playback.js';
 import {createUpdateController} from './updates.js';
 import {ReplayDirector} from './replay.js';
 import {VIADUCT,validateCircuit,draftConfig,defaultFeatures,worldPoints,ELEMENTS,EDITOR_LIMITS,inspectFeatures,suggestPlacement,autoPieces} from './circuits.js';
-import {GP_METADATA,trackGroups,trackLabel} from './grand-prix.js';
-import {DEFAULT_POINTS,MAX_ROUNDS,parsePoints,makeSeason,summarizeRace,scoreRound,seasonStandings,emptyArchive,archiveResult} from './championship.js';
+import {GP_METADATA,trackGroups,trackLabel,directionLabel} from './grand-prix.js';
+import {DEFAULT_POINTS,MAX_ROUNDS,parsePoints,makeSeason,summarizeRace,scoreRound,seasonStandings,emptyArchive,archiveResult,refreshPendingGPLayouts} from './championship.js';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), STORAGE='arena-marble-racing-v1';
 const CUSTOM_KEY='arena-marble-tracks-v1',ARCHIVE_KEY='arena-marble-archive-v1';
 function readJSON(key,fallback){try{const x=JSON.parse(localStorage.getItem(key)||'null');return x??fallback}catch{return fallback}}
@@ -19,6 +19,7 @@ const catalog=()=>[...ALL_TRACKS,VIADUCT,...customTracks];
 let archive=readJSON(ARCHIVE_KEY,emptyArchive());
 if(!archive||!Array.isArray(archive.history)||!Array.isArray(archive.records)||!Array.isArray(archive.previous))archive=emptyArchive();
 const persistArchive=()=>writeJSON(ARCHIVE_KEY,archive);
+if(refreshPendingGPLayouts(archive.season,GP_TRACKS))persistArchive();
 const replay=new ReplayDirector();
 function readPrefs(){try{return JSON.parse(localStorage.getItem(STORAGE)||'{}')}catch{return {}}}
 function settingsFrom(raw={}){
@@ -126,13 +127,21 @@ function trackPreview(c){
  const bounds=samples.reduce((b,p)=>[Math.min(b[0],p.x),Math.max(b[1],p.x),Math.min(b[2],p.z),Math.max(b[3],p.z)],[Infinity,-Infinity,Infinity,-Infinity]);
  const scale=Math.min(206/Math.max(1,bounds[1]-bounds[0]),91/Math.max(1,bounds[3]-bounds[2]));
  const points=samples.map(p=>[110+(p.x-(bounds[0]+bounds[1])/2)*scale,55+(p.z-(bounds[2]+bounds[3])/2)*scale]);
- const result={points,length:Math.round(t.length),tunnel:t.tunnels.length>0};catalogPreviews.set(c,result);return result;
+ const start=t.at(0),arrow=t.at(t.length*.035);
+ const result={points,length:Math.round(t.length),tunnel:t.tunnels.length>0,start:[points[0][0],points[0][1],start.tx,start.tz],arrow:[110+(arrow.x-(bounds[0]+bounds[1])/2)*scale,55+(arrow.z-(bounds[2]+bounds[3])/2)*scale,arrow.tx,arrow.tz]};catalogPreviews.set(c,result);return result;
+}
+// Bandeirada e seta usam a tangente real do motor; nunca uma direção estimada pela imagem.
+function courseMarker(ctx,x,y,tx,tz,arrow=false){
+ ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(tz,tx));
+ if(arrow){ctx.fillStyle='#35dfb2';ctx.strokeStyle='#0c1725';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(6,0);ctx.lineTo(-4,-4.2);ctx.lineTo(-1,0);ctx.lineTo(-4,4.2);ctx.closePath();ctx.stroke();ctx.fill()}
+ else {for(let col=0;col<2;col++)for(let row=0;row<4;row++){ctx.fillStyle=(col+row)%2?'#152338':'#fff';ctx.fillRect(-2+col*2,-4+row*2,2,2)}}
+ ctx.restore()
 }
 function previewCanvas(c,data){
  const el=document.createElement('canvas');el.width=440;el.height=220;el.setAttribute('aria-hidden','true');const ctx=el.getContext('2d');
  if(!ctx||!data)return el;ctx.scale(2,2);ctx.beginPath();data.points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.lineJoin='round';ctx.lineCap='round';
  ctx.strokeStyle='#43596a';ctx.lineWidth=6;ctx.stroke();ctx.strokeStyle='#d8e6ed';ctx.lineWidth=2.5;ctx.stroke();
- const [x,y]=data.points[0];ctx.fillStyle='#35dfb2';ctx.beginPath();ctx.arc(x,y,3.4,0,Math.PI*2);ctx.fill();return el;
+ courseMarker(ctx,...data.start);courseMarker(ctx,...data.arrow,true);return el;
 }
 function renderTrackCatalog(){
  const root=$('catalogGroups'),query=normalizeQuery($('catalogSearch').value),groups=trackGroups(catalog());root.replaceChildren();let total=0;
@@ -142,11 +151,11 @@ function renderTrackCatalog(){
   if(!items.length)continue;
   total+=items.length;const section=document.createElement('section'),title=document.createElement('h3'),grid=document.createElement('div');section.className='catalog-section';title.textContent=g.label+' ('+items.length+')';grid.className='catalog-grid';
   for(const c of items){
-   const m=GP_METADATA[c.id],btn=document.createElement('button');btn.type='button';btn.className='catalog-card';btn.dataset.track=c.id;btn.setAttribute('aria-pressed',c.id===track.config.id);
+   const m=GP_METADATA[c.id],btn=document.createElement('button');btn.type='button';btn.className='catalog-card';btn.dataset.track=c.id;if(c.direction)btn.dataset.direction=c.direction;btn.setAttribute('aria-pressed',c.id===track.config.id);
    let data;try{data=trackPreview(c)}catch{}
    const head=document.createElement('span'),flag=document.createElement('span'),label=document.createElement('strong'),detail=document.createElement('small');
    head.className='catalog-card-head';flag.className='catalog-flag';flag.textContent=m?.flag||'◈';flag.setAttribute('aria-hidden','true');label.textContent=c.name;head.append(flag,label);
-   detail.textContent=(m?String(m.round).padStart(2,'0')+' · '+m.country:c.id.startsWith('custom-')?'Personalizado':'Arena original')+(data?' · '+data.length+' m':'');
+   detail.textContent=(m?String(m.round).padStart(2,'0')+' · '+m.country:c.id.startsWith('custom-')?'Personalizado':'Arena original')+(data?' · '+data.length+' m':'')+(m&&directionLabel(c)?' · '+directionLabel(c)+' · '+c.turns.length+' curvas':'');
    btn.append(head,previewCanvas(c,data),detail);btn.onclick=()=>{if(chooseTrack(c.id))$('trackCatalog').close();else $('catalogStatus').textContent='Não foi possível carregar esta pista com a configuração atual.'};grid.append(btn)
   }
   section.append(title,grid);root.append(section)
@@ -492,7 +501,7 @@ function drawMap(picture=race){
   for(const o of track.obstacles){
    const fork=track.at(o.s);g.fillStyle=ELEMENTS[o.type]?.color||'#35dfb2';const size=['fork','jump','chicane'].includes(o.type)?5:3;g.fillRect(x(fork)-size/2,y(fork)-size/2,size,size);
   }
-  const p=track.at(0);g.fillStyle='#fff';g.fillRect(x(p)-3.5,y(p)-3.5,7,7);mapCache={track,bg,x,y};
+  const p=track.at(0),a=track.at(track.length*.035);courseMarker(g,x(p),y(p),p.tx,p.tz);courseMarker(g,x(a),y(a),a.tx,a.tz,true);mapCache={track,bg,x,y};
  }
  ctx.clearRect(0,0,w,h);ctx.drawImage(mapCache.bg,0,0);
  const {x,y}=mapCache,leader=picture.standings()[0],active=picture.balls.filter(b=>!['waiting','retired','finished'].includes(b.status));
@@ -577,7 +586,7 @@ function renderRecords(){
  const body=$('recordRows'),filter=$('recordFilter').value;body.replaceChildren();
  const rows=archive.records.filter(r=>!filter||r.trackId===filter).sort((a,b)=>a.trackName.localeCompare(b.trackName)||a.best-b.best);
  if(!rows.length){const tr=document.createElement('tr');td(tr,'Nenhum tempo registrado').colSpan=4;body.append(tr)}
- rows.forEach(r=>{const tr=document.createElement('tr');td(tr,trackLabel({id:r.trackId,name:r.trackName}));td(tr,r.name);td(tr,formatTime(r.best));td(tr,r.obstacles+' peças · '+r.seed+(r.advanced?' · 3D':' · Clássica'));body.append(tr)})
+ rows.forEach(r=>{const tr=document.createElement('tr');td(tr,trackLabel({id:r.trackId,name:r.trackName}));td(tr,r.name);td(tr,formatTime(r.best));td(tr,r.obstacles+' peças · '+r.seed+(r.advanced?' · 3D':' · Clássica')+(r.revision||r.key?.split('|')[0]?' · V'+(r.revision||r.key.split('|')[0]):''));body.append(tr)})
 }
 function openHistory(){
  const s=$('historyStats'),body=$('historyRows'),previous=$('seasonArchive'),filter=$('recordFilter');s.replaceChildren();body.replaceChildren();previous.replaceChildren();filter.replaceChildren();
@@ -596,15 +605,15 @@ $('historyBtn').onclick=openHistory;$('closeHistory').onclick=()=>$('history').c
 $('backupArchive').onclick=()=>downloadJSON({version:1,...archive},'arena-marble-resultados.json');
 
 // Studio: coordenadas em metros independentes do zoom, peças ancoradas ao progresso da volta.
-let editorPoints=[],editorFeatures=[],editorValidated=null,editorGeometry=null,editorBaseMidLift,selectedElement=-1,editorTool='draw',pendingStart=null,historyEditor=[],editorProfiles=[],editorIssues=[],selectedPoint=-1,placingElement=false,movingElement=false,previewRenderer=null,previewTrack=null,previewTimer=null,previewAngle=.8;
+let editorPoints=[],editorFeatures=[],editorValidated=null,editorGeometry=null,editorBaseMidLift,editorBaseMidLiftProfile,selectedElement=-1,editorTool='draw',pendingStart=null,historyEditor=[],editorProfiles=[],editorIssues=[],selectedPoint=-1,placingElement=false,movingElement=false,previewRenderer=null,previewTrack=null,previewTimer=null,previewAngle=.8;
 const editor=$('editorCanvas'),ec=editor.getContext('2d'),EW=editor.width,EH=editor.height;
 const view={x:0,z:0,zoom:2};let gesture=null,touches=new Map();
 const zoomLimit=v=>clamp(v,.018,16),toScreen=([x,z])=>[EW/2+(x-view.x)*view.zoom,EH/2+(z-view.z)*view.zoom];
 const fromScreen=(x,y)=>[view.x+(x-EW/2)/view.zoom,view.z+(y-EH/2)/view.zoom].map(v=>Math.round(v*1000)/1000);
 const note=m=>$('editorNote').textContent=m;
 const clone=v=>JSON.parse(JSON.stringify(v));
-function snapshot(){historyEditor.push({points:clone(editorPoints),profiles:clone(editorProfiles),features:clone(editorFeatures),midLift:editorBaseMidLift,width:$('editorWidth').value});if(historyEditor.length>50)historyEditor.shift()}
-function editorInput(){return {name:$('editorName').value,points:editorPoints,pointProfiles:editorProfiles,roadWidth:+$('editorWidth').value,coordinateScale:1,height:+$('editorHeight').value,theme:$('editorTheme').value,liftStart:+$('editorLiftStart').value/100,midLift:editorBaseMidLift,features:editorFeatures,randomObstacles:clamp(Math.round(+$('editorObstacles').value)||0,0,25)}}
+function snapshot(){historyEditor.push({points:clone(editorPoints),profiles:clone(editorProfiles),features:clone(editorFeatures),midLift:editorBaseMidLift,midLiftProfile:editorBaseMidLiftProfile,width:$('editorWidth').value});if(historyEditor.length>50)historyEditor.shift()}
+function editorInput(){return {name:$('editorName').value,points:editorPoints,pointProfiles:editorProfiles,roadWidth:+$('editorWidth').value,coordinateScale:1,height:+$('editorHeight').value,theme:$('editorTheme').value,liftStart:+$('editorLiftStart').value/100,midLift:editorBaseMidLift,midLiftProfile:editorBaseMidLiftProfile,features:editorFeatures,randomObstacles:clamp(Math.round(+$('editorObstacles').value)||0,0,25)}}
 function buildGeometry(){
  editorValidated=null;
  try{const result=inspectFeatures({...editorInput(),name:$('editorName').value||'Rascunho'});editorGeometry=result.track;editorIssues=result.issues}
@@ -773,7 +782,7 @@ function validateDraft(){
 }
 function safeValidate(){try{return validateDraft()}catch(e){editorValidated=null;drawEditor();note(e.message);return null}}
 function loadEditor(config,copyName=true){
- editorPoints=worldPoints(config);editorProfiles=editorPoints.map((_,i)=>({...config.pointProfiles?.[i]}));selectedPoint=-1;editorFeatures=defaultFeatures(config);editorBaseMidLift=config.midLift;selectedElement=-1;historyEditor=[];pendingStart=null;
+ editorPoints=worldPoints(config);editorProfiles=editorPoints.map((_,i)=>({...config.pointProfiles?.[i]}));selectedPoint=-1;editorFeatures=defaultFeatures(config);editorBaseMidLift=config.midLift;editorBaseMidLiftProfile=config.midLiftProfile;selectedElement=-1;historyEditor=[];pendingStart=null;
  $('editorName').value=(config.name+(copyName?' (cópia)':'')).slice(0,36);$('editorWidth').value=config.roadWidth??7.2;$('editorHeight').value=config.height;$('editorTheme').value=config.theme;$('editorLiftStart').value=(config.liftStart??.83)*100;
  $('editorObstacles').value=config.randomObstacles??prefs.obstacles;buildGeometry();setEditorTool('draw');fitEditor();renderElements();pointFields();queuePreview();note('Edite o traçado e os elementos. Valide antes de salvar.')
 }
@@ -867,8 +876,8 @@ function pointerEnd(e,cancel=false){
  if(editorTool==='draw'&&i<0){if(editorPoints.length>=EDITOR_LIMITS.points){note('Limite de pontos atingido.');return}snapshot();editorPoints.push(fromScreen(x,y));editorProfiles.push({});selectedPoint=editorPoints.length-1;changed()}
 }
 editor.onpointerup=e=>pointerEnd(e);editor.onpointercancel=e=>pointerEnd(e,true);
-$('undoPoint').onclick=()=>{const v=historyEditor.pop();if(!v)return;editorPoints=v.points;editorProfiles=v.profiles||editorPoints.map(()=>({}));$('editorWidth').value=v.width||7.2;selectedPoint=-1;editorFeatures=v.features;editorBaseMidLift=v.midLift;selectedElement=-1;changed('Última alteração desfeita.')};
-$('clearPoints').onclick=()=>{snapshot();editorPoints=[];editorProfiles=[];selectedPoint=-1;editorFeatures=[];selectedElement=-1;editorBaseMidLift=undefined;changed('Planta limpa. Toque para construir um novo circuito.');setEditorTool('draw');fitEditor()};
+$('undoPoint').onclick=()=>{const v=historyEditor.pop();if(!v)return;editorPoints=v.points;editorProfiles=v.profiles||editorPoints.map(()=>({}));$('editorWidth').value=v.width||7.2;selectedPoint=-1;editorFeatures=v.features;editorBaseMidLift=v.midLift;editorBaseMidLiftProfile=v.midLiftProfile;selectedElement=-1;changed('Última alteração desfeita.')};
+$('clearPoints').onclick=()=>{snapshot();editorPoints=[];editorProfiles=[];selectedPoint=-1;editorFeatures=[];selectedElement=-1;editorBaseMidLift=undefined;editorBaseMidLiftProfile=undefined;changed('Planta limpa. Toque para construir um novo circuito.');setEditorTool('draw');fitEditor()};
 $('scaleTrack').onclick=()=>{const f=Number($('editorScale').value);if(!Number.isFinite(f)||f<.1||f>20||!editorPoints.length){note('Informe um multiplicador entre 0,1 e 20.');return}snapshot();const x=editorPoints.reduce((s,p)=>s+p[0],0)/editorPoints.length,z=editorPoints.reduce((s,p)=>s+p[1],0)/editorPoints.length;editorPoints=editorPoints.map(p=>[x+(p[0]-x)*f,z+(p[1]-z)*f]);changed('Dimensões alteradas. Os elementos mantêm suas posições relativas.');fitEditor()};
 $('validateTrack').onclick=safeValidate;
 for(const id of ['editorHeight','editorWidth','editorTheme','editorLiftStart','editorObstacles','editorName'])$(id).onchange=()=>changed('Configuração alterada. Valide antes de salvar.');
