@@ -168,3 +168,13 @@ export class ReplayWipe{
   return {hold:elapsed<WIPE_SWITCH,active:true,started,changed,target:wanted};
  }
 }
+
+// Relógio da volta do líder: a largada real ocorre no sensor da linha,
+// e cruzar a chegada final congela a última volta em vez de mostrar zero.
+export function lapClockState(ball,time,length){
+ const complete=ball?.status==='finished',stopped=complete||ball?.status==='retired';
+ const measured=Number.isFinite(ball?.lapStart);
+ const elapsed=stopped?(Number.isFinite(ball?.last)?ball.last:Infinity):measured&&Number.isFinite(time)?Math.max(0,time-ball.lapStart):Infinity;
+ const progress=complete?1:measured&&Number.isFinite(ball?.s)&&length>0?Math.max(0,Math.min(1,((ball.s%length)+length)%length/length)):0;
+ return {elapsed,progress,completed:stopped,lap:complete?ball.laps:Math.max(1,(ball?.laps||0)+1)};
+}

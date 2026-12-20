@@ -31,7 +31,7 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;uniform vec3 uEye;uniform vec3 uTint,uSecond,uThird,uFourth;uniform float uStops;uniform vec3 uFog;uniform float uBall;uniform float uUnlit;
+varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;uniform vec3 uEye;uniform vec3 uTint,uSecond,uThird,uFourth;uniform float uStops;uniform vec3 uFog;uniform vec2 uFogRange;uniform float uBall;uniform float uUnlit;
 void main(){vec3 n=normalize(vN);vec3 l=normalize(vec3(-.45,.85,.34));vec3 view=normalize(uEye-vWorld);float diff=max(dot(n,l),0.);vec3 base=vCol*uTint;
 if(uBall>.5){
  float g=clamp(.5+.49*vLocal.y+.18*sin(3.*vLocal.x+vLocal.z*2.),0.,1.)*uStops;
@@ -39,7 +39,7 @@ if(uBall>.5){
  base=mix(base,uThird,smoothstep(1.,2.,g));
  base=mix(base,uFourth,smoothstep(2.,3.,g));
  float stripe=smoothstep(.25,.37,abs(vLocal.x+.24*sin(vLocal.z*5.)));base=mix(base,base*.34+vec3(.12),stripe*.38);float ring=1.-smoothstep(.045,.085,abs(vLocal.x));base=mix(base,vec3(.94),ring*.27);float swirl=1.-smoothstep(.035,.09,abs(vLocal.z+.28*sin(vLocal.y*5.)));base=mix(base,base*.5+vec3(.25),swirl*.65);}
-float spec=pow(max(dot(reflect(-l,n),view),0.),uBall>.5?36.:16.)*(uBall>.5?.85:.06);vec3 col=base*(.54+.55*diff)+spec;if(uBall>.5)col+=.12*pow(1.-max(dot(n,view),0.),2.);col=mix(col,base,uUnlit);float fog=smoothstep(130.,420.,length(vWorld-uEye));gl_FragColor=vec4(mix(col,uFog,fog),1.);}`;
+float spec=pow(max(dot(reflect(-l,n),view),0.),uBall>.5?36.:16.)*(uBall>.5?.85:.06);vec3 col=base*(.54+.55*diff)+spec;if(uBall>.5)col+=.12*pow(1.-max(dot(n,view),0.),2.);col=mix(col,base,uUnlit);float fog=smoothstep(uFogRange.x,uFogRange.y,length(vWorld-uEye));gl_FragColor=vec4(mix(col,uFog,fog),1.);}`;
 function sphereMesh(){let m=new Mesh(),p=(a,b)=>[Math.sin(a)*Math.cos(b),Math.cos(a),Math.sin(a)*Math.sin(b)],white=[1,1,1];
  for(let i=0;i<20;i++)for(let j=0;j<28;j++){let a=i/20*PI,b=(i+1)/20*PI,c=j/28*TAU,d=(j+1)/28*TAU;let v=[p(a,c),p(b,c),p(b,d),p(a,d)];m.tri(v[0],v[2],v[1],white,[v[0],v[2],v[1]]);m.tri(v[0],v[3],v[2],white,[v[0],v[3],v[2]])}return m}
 function discMesh(){let m=new Mesh();for(let i=0;i<28;i++){let a=i/28*TAU,b=(i+1)/28*TAU;m.tri([0,0,0],[Math.cos(b),0,Math.sin(b)],[Math.cos(a),0,Math.sin(a)],[1,1,1])}return m}
@@ -271,9 +271,30 @@ function tunnelView(t,balls,points,target,aspect){
  return {...best,fov:Math.min(105,best.fov)};
 }
 // Controles de câmera não alteram a posição ou orientação física da esfera.
-export function aerialView(track,b,zoom=1){
- const z=clamp(Number(zoom)||1,.6,2.4),center=ballCenter(track,b);
- return {eye:[center[0]-5/z,center[1]+19/z,center[2]+7/z],target:track.point(b.s+2,b.x*.5,.6),fov:43};
+export const AERIAL_ZOOM_MIN=.1,AERIAL_ZOOM_MAX=4;
+export function aerialBounds(track){
+ const bounds=track.samples.reduce((a,p)=>[Math.min(a[0],p.x),Math.min(a[1],p.y),Math.min(a[2],p.z),Math.max(a[3],p.x),Math.max(a[4],p.y),Math.max(a[5],p.z)],[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]);
+ const center=bounds.slice(0,3).map((v,i)=>(v+bounds[i+3])/2);
+ const radius=Math.hypot(...bounds.slice(0,3).map((v,i)=>(bounds[i+3]-v)/2))+Math.max(8,track.widthAt(0)/2+5);
+ return {center,radius};
+}
+export function aerialView(track,b,zoom=1,aspect=1,bounds=null){
+ const z=clamp(Number(zoom)||1,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX),center=ballCenter(track,b);
+ const follow={eye:[center[0]-5/z,center[1]+19/z,center[2]+7/z],target:track.point(b.s+2,b.x*.5,.6),fov:43};
+ if(z>=.35)return follow;
+ // Ao reduzir o zoom, deixe de seguir a esfera gradualmente e enquadre o
+ // circuito inteiro. A esfera envolvente considera a razão de aspecto móvel.
+ const {center:target,radius}=bounds||aerialBounds(track),angle=Math.atan(Math.tan(43*PI/360)*Math.min(1,Math.max(.2,aspect)));
+ const dist=Math.max(210,1.12*radius/Math.sin(angle)),direction=norm([-.13,1,.16]),eye=target.map((v,i)=>v+direction[i]*dist);
+ const blend=clamp((.35-z)/(.35-AERIAL_ZOOM_MIN),0,1);
+ return {eye:follow.eye.map((v,i)=>mix(v,eye[i],blend)),target:follow.target.map((v,i)=>mix(v,target[i],blend)),fov:43};
+}
+export function cameraRange(mode,eye,target){
+ const distance=Math.hypot(...sub(eye,target)),wide=mode==='overview';
+ // Ajustar a profundidade, os objetos distantes e a névoa juntos. Uma
+ // câmera alta não deve apagar a pista nem perder partes do cenário.
+ const visibility=wide?Math.max(530,distance*2.8):530;
+ return {near:wide?Math.max(.2,distance*.002):.2,far:Math.max(650,visibility*1.3),visibility,fogStart:wide?Math.max(130,distance*1.65):130,fogEnd:wide?Math.max(420,distance*3):420};
 }
 export function onboardView(track,b,rear=false,tunnel=false){
  const sign=rear?-1:1,center=ballCenter(track,b),p=track.at(b.s);
@@ -346,7 +367,7 @@ export class Renderer{
  constructor(canvas,labels){this.canvas=canvas;this.labels=labels;let gl=this.gl=canvas.getContext('webgl',{antialias:true,alpha:false,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL indisponível neste navegador.');
  const compile=(type,src)=>{let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
  let p=this.program=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,VERT));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,FRAG));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
- this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uVP','uOffset','uScale','uAngle','uSpin','uQuat','uEye','uTint','uSecond','uThird','uFourth','uStops','uFog','uBall','uUnlit'])this.u[x]=gl.getUniformLocation(p,x);
+ this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uVP','uOffset','uScale','uAngle','uSpin','uQuat','uEye','uTint','uSecond','uThird','uFourth','uStops','uFog','uFogRange','uBall','uUnlit'])this.u[x]=gl.getUniformLocation(p,x);
  gl.enable(gl.DEPTH_TEST);this.sphere=this.buffer(sphereMesh());
  const post=new Mesh();
  for(const [y,h,r,v] of [[0,.15,1,.28],[.15,.52,1,1],[.67,.17,1,.32],[.84,.28,1,1],[1.12,POST_HEIGHT-1.12,1,.72]])
@@ -354,7 +375,7 @@ export class Renderer{
  this.post=this.buffer(post);const beam=new Mesh();beam.box([0,0,0],[1,1,1],[1,1,1]);this.beam=this.buffer(beam);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;this.director=new BroadcastDirector();this.tvDirection=null;
  }
  buffer(m){let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
- setTrack(t){this.track=t;for(const b of this.static||[])this.gl.deleteBuffer(b.b);
+ setTrack(t){this.track=t;this.aerialBounds=aerialBounds(t);for(const b of this.static||[])this.gl.deleteBuffer(b.b);
   const mesh=terrain(t);this.static=[this.buffer(mesh),...[...mesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z}))];
   this.eye=null;this.target=null;this.fixedState=null;this.director.reset();this.tvDirection=null}
  dispose(){for(const b of [...(this.static||[]),this.sphere,this.post,this.beam,this.disc,this.ring])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
@@ -369,11 +390,11 @@ export class Renderer{
    target=t.point(s,0,.4);eye=[q.x+Math.cos(a)*dist,q.y+dist*.85,q.z+Math.sin(a)*dist];name='Prévia 3D';
   }
   else if(mode==='broadcast'||mode==='replay')return this.broadcastCamera(race,dt,aspect);
-  else if(b.status==='falling'||b.fallPos&&mode==='cinema'){
+  else if(mode!=='overview'&&(b.status==='falling'||b.fallPos&&mode==='cinema')){
    eye=[center[0]+9,center[1]+4,center[2]+9];target=center;name='Incidente · '+b.name;
   }
   else if(mode==='overview'){
-   ({eye,target}=aerialView(t,b,this.aerialZoom));name='Aérea móvel'
+   ({eye,target}=aerialView(t,b,this.aerialZoom,aspect,this.aerialBounds));name=(this.aerialZoom??1)<=.1?'Aérea · circuito inteiro':'Aérea móvel'
   }
   else if(mode==='onboard'){({eye,target}=onboardView(t,b,this.onboardRear));name='Onboard · '+(this.onboardRear?'Trás · ':'Frente · ')+b.name}
   else if(mode==='cinema'&&Math.floor(race.time/7)%3===1){const shot=fixedShot(t,b,this.fixedState,dt,-1,race.serial);this.fixedState=shot;this.eye=shot.eye;this.target=shot.target;this.camName='Cinema · '+shot.name;return shot.fov}
@@ -383,7 +404,7 @@ export class Renderer{
    const shot=fixedShot(t,b,this.fixedState,dt,manual,race.serial);
    this.fixedState=shot;this.eye=shot.eye;this.target=shot.target;this.camName=shot.name;return shot.fov;
   }
-  const inside=t.tunnelAt(b.s,10);
+  const inside=!(mode==='overview'&&(this.aerialZoom??1)<.35)&&t.tunnelAt(b.s,10);
   if(inside&&mode!=='preview'&&b.status!=='falling'&&!b.fallPos){
    const onboard=mode==='onboard';
    if(onboard){({eye,target}=onboardView(t,b,this.onboardRear,true));name='Túnel · Onboard '+(this.onboardRear?'Trás':'Frente')+' · '+b.name}
@@ -413,11 +434,11 @@ export class Renderer{
   const ratio=Math.max(.75,targetRatio*this.resolutionScale),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}if(this.labels.width!==w||this.labels.height!==h){this.labels.width=w;this.labels.height=h}let ctx=this.labels.getContext('2d');ctx.clearRect(0,0,w,h);
   gl.viewport(0,0,w,h);let sky=this.track.config.theme==='desert'?[.53,.65,.72]:[.38,.52,.60];gl.clearColor(...sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  let fov=this.camera(race,mode,selected,manual,dt,w/h),vp=mul(perspective(fov/180*PI,w/h,.2,650),look(this.eye,this.target));
-  gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);for(const m of this.static)if(m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<530)this.draw(m);
+  let fov=this.camera(race,mode,selected,manual,dt,w/h),range=cameraRange(mode,this.eye,this.target),vp=mul(perspective(fov/180*PI,w/h,range.near,range.far),look(this.eye,this.target));
+  gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);gl.uniform2f(this.u.uFogRange,range.fogStart,range.fogEnd);for(const m of this.static)if(m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<range.visibility)this.draw(m);
   // Belt slats move uphill independently of camera and paused time.
   const t=this.track;let belts=t.belts;
-  for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*10.5)%2.5;s<end;s+=2.5){let p=t.at(s);if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>400)continue;this.draw(this.disc,t.point(s,0,.065),[.16,1,Math.max(2.5,p.width/2-.6)],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
+  for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*10.5)%2.5;s<end;s+=2.5){let p=t.at(s);if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>Math.max(400,range.visibility-130))continue;this.draw(this.disc,t.point(s,0,.065),[.16,1,Math.max(2.5,p.width/2-.6)],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
   for(const o of t.obstacles){
    const posts=obstaclePosts(o,race.time);
    const tint=o.type==='moving'?[1,.31,.93]:o.type==='rotor'?[.98,.45,.08]:o.type==='gate'?[.16,.68,1]:o.type==='bumpers'?[.72,.32,.94]:o.type==='sweeper'?[.98,.22,.19]:[1,.72,.12];

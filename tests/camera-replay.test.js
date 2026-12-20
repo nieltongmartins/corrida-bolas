@@ -1,8 +1,8 @@
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {ReplayWipe,WIPE_SWITCH,WIPE_DURATION} from '../broadcast.js';
-import {aerialView,onboardView} from '../renderer.js';
+import {ReplayWipe,WIPE_SWITCH,WIPE_DURATION,lapClockState} from '../broadcast.js';
+import {aerialView,onboardView,aerialBounds,cameraRange,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX} from '../renderer.js';
 import {ALL_TRACKS,makeTrack,Race,defaultDrivers} from '../physics.js';
 import {ReplayDirector} from '../replay.js';
 
@@ -25,10 +25,11 @@ test('cancelamento de replay antes da troca e preferência de movimento reduzido
 });
 test('zoom aéreo aproxima e afasta fisicamente a câmera, limitado ao intervalo seguro',()=>{
  const t=makeTrack(ALL_TRACKS[0],2026,0,true),b={s:t.length*.35,x:1,h:0};
- const near=aerialView(t,b,2.4),normal=aerialView(t,b,1),wide=aerialView(t,b,.6);
+ const near=aerialView(t,b,AERIAL_ZOOM_MAX),normal=aerialView(t,b,1),wide=aerialView(t,b,.6),full=aerialView(t,b,AERIAL_ZOOM_MIN);
  assert(near.eye[1]<normal.eye[1]&&normal.eye[1]<wide.eye[1]);
  assert.deepEqual(near.target,wide.target);
- assert.deepEqual(aerialView(t,b,40),near);assert.deepEqual(aerialView(t,b,.001),wide);
+ assert.deepEqual(aerialView(t,b,40),near);assert.deepEqual(aerialView(t,b,.001),full);
+ assert(full.eye[1]-full.target[1]>190);assert(full.eye[1]>wide.eye[1]*4);
 });
 test('onboard traseiro efetivamente olha na direção oposta, com enquadramento válido nos túneis',()=>{
  const configs=[ALL_TRACKS[0],ALL_TRACKS.find(t=>t.id==='monaco')];
@@ -68,4 +69,40 @@ test('controles de zoom da transmissão e editor têm IDs independentes',()=>{
  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8'),ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
  assert.equal(new Set(ids).size,ids.length);
  for(const id of ['aerialZoomIn','aerialZoomOut','aerialZoomReset','zoomIn','zoomOut'])assert(ids.includes(id),id);
+});
+
+test('visão geral enquadra o circuito e mantém a geometria visível em retrato e paisagem',()=>{
+ const dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0),sub=(a,b)=>a.map((v,i)=>v-b[i]),norm=a=>a.map(v=>v/Math.hypot(...a));
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ for(const config of ALL_TRACKS){
+  const t=makeTrack(config,2026,0,true),bounds=aerialBounds(t),ball={s:t.length*.73,x:0,h:0};
+  for(const aspect of [.45,1.78]){
+   const v=aerialView(t,ball,.1,aspect,bounds),range=cameraRange('overview',v.eye,v.target),front=norm(sub(v.target,v.eye)),right=norm(cross(front,[0,1,0])),up=cross(right,front),tan=Math.tan(v.fov*Math.PI/360);
+   for(let i=0;i<t.samples.length;i+=Math.max(1,Math.floor(t.samples.length/90))){
+    const q=t.samples[i],delta=sub([q.x,q.y,q.z],v.eye),depth=dot(delta,front);
+    assert(depth>range.near&&depth<range.far,config.id);
+    assert(Math.abs(dot(delta,right))<depth*tan*aspect,config.id+' largura');
+    assert(Math.abs(dot(delta,up))<depth*tan,config.id+' altura');
+    assert(Math.hypot(...delta)<range.fogStart,config.id+' névoa');
+   }
+  }
+ }
+});
+test('relógio da volta inicia no sensor, zera na próxima passagem e congela o tempo final',()=>{
+ const b={status:'grid',s:-2,laps:0,lapStart:null,last:null};
+ assert.equal(lapClockState(b,9,100).elapsed,Infinity);assert.equal(lapClockState(b,9,100).progress,0);
+ Object.assign(b,{status:'active',s:40,lapStart:2.5});
+ assert.equal(lapClockState(b,17.5,100).elapsed,15);assert.equal(lapClockState(b,17.5,100).progress,.4);
+ Object.assign(b,{s:100,laps:1,lapStart:25,last:22.5});
+ assert.equal(lapClockState(b,25,100).elapsed,0);assert.equal(lapClockState(b,26,100).lap,2);
+ Object.assign(b,{status:'finished',s:200,laps:2,lapStart:49,last:24});
+ const final=lapClockState(b,90,100);assert.equal(final.elapsed,24);assert.equal(final.progress,1);assert.equal(final.lap,2);assert(final.completed);
+});
+test('replay preserva a passagem que iniciou a volta de cada esfera',()=>{
+ const t=makeTrack(ALL_TRACKS[0],2026,0,true),r=new Race(t,defaultDrivers(),{driverCount:1,laps:2}),d=new ReplayDirector();
+ r.state='running';const b=r.balls[0];b.status='active';b.lapStart=.25;
+ for(let i=1;i<=80;i++){r.time=i*.05;b.s=10+r.time*10;d.capture(r)}
+ assert(d.start(false));const picture=d.tick(.1,r);
+ assert.equal(picture.balls[0].lapStart,.25);
+ assert.equal(lapClockState(picture.balls[0],picture.time,t.length).elapsed,Math.max(0,picture.time-.25));
 });

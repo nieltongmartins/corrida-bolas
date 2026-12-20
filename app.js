@@ -1,6 +1,6 @@
 import {TRACKS,ALL_TRACKS,GP_TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,countDrivers,formatTime,formatGap,STEP,MAX_DRIVERS,PIECE_SPANS} from './physics.js';
-import {Renderer} from './renderer.js';
-import {BroadcastGraphics,ReplayWipe} from './broadcast.js';
+import {Renderer,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX} from './renderer.js';
+import {BroadcastGraphics,ReplayWipe,lapClockState} from './broadcast.js';
 import {advancePlayback,sanitizePace} from './playback.js';
 import {createUpdateController} from './updates.js';
 import {ReplayDirector} from './replay.js';
@@ -182,15 +182,16 @@ $('pauseBtn').onclick=()=>{replay.stop();if(race.state==='paused'){race.start();
 $('resetBtn').onclick=()=>{if(reviewOpen)return;setReplayPanel();incidentSignature='';resultReplay=false;if(race.roundToken){delete race.roundToken;toast('Etapa interrompida. Reinicie pelo campeonato.')}replay.reset();race.reset(race.mode==="test"?"race":race.mode);accum=0;shownResults=false;finishAt=0;graphics.reset(-1,performance.now());updateUI()};
 $('skipReplay').onclick=()=>{replay.stop();accum=0;updateUI()};
 let flagSignature='',librarySignature='';
-function panelOpen(){return !$('flagPanel').hidden||!$('replayLibrary').hidden}
+function panelOpen(){return !$('flagPanel').hidden||!$('replayLibrary').hidden||!$('lapHistoryPanel').hidden}
 function setReplayPanel(which='none'){
  if(reviewOpen&&which!=='none')return;
- $('flagPanel').hidden=which!=='flags';$('replayLibrary').hidden=which!=='replays';
+ $('flagPanel').hidden=which!=='flags';$('replayLibrary').hidden=which!=='replays';$('lapHistoryPanel').hidden=which!=='laps';$('tvLapClockButton').setAttribute('aria-expanded',String(which==='laps'));
  $('yellowFlagsBtn').setAttribute('aria-expanded',String(which==='flags'));
  $('sectorFlag').setAttribute('aria-expanded',String(which==='flags'));
  $('lastReplay').setAttribute('aria-expanded',String(which==='replays'));
  if(which==='flags'){flagSignature='';renderFlags()}
  if(which==='replays'){librarySignature='';renderReplayLibrary()}
+ if(which==='laps')renderLapHistory(race.standings()[0]);
  // Em tela cheia, apenas um painel inferior pode estar expandido por vez.
  if(which!=='none'&&document.documentElement.classList.contains('immersive')){
   document.documentElement.classList.remove('show-cams');$('toggleCameras').setAttribute('aria-expanded','false');
@@ -201,6 +202,38 @@ $('yellowFlagsBtn').onclick=()=>setReplayPanel($('flagPanel').hidden?'flags':'no
 $('sectorFlag').onclick=()=>setReplayPanel('flags');
 $('closeFlagPanel').onclick=()=>{setReplayPanel();$('yellowFlagsBtn').focus({preventScroll:true})};
 $('closeReplayLibrary').onclick=()=>{setReplayPanel();$('lastReplay').focus({preventScroll:true})};
+$('tvLapClockButton').onclick=()=>setReplayPanel($('lapHistoryPanel').hidden?'laps':'none');
+$('closeLapHistory').onclick=()=>{setReplayPanel();$('tvLapClockButton').focus({preventScroll:true})};
+function renderLapHistory(leader){
+ if($('lapHistoryPanel').hidden||!leader)return;
+ const times=leader.lapTimes||[],clock=lapClockState(leader,race.time,track.length),list=$('lapHistoryList');
+ $('lapHistoryDriver').textContent='P1 · '+leader.name+' · '+times.length+' volta'+(times.length===1?'':'s')+' concluída'+(times.length===1?'':'s');
+ const signature=[race.serial,leader.id,times.join(','),clock.completed,clock.lap].join('|');
+ if(list.dataset.signature!==signature){
+  list.dataset.signature=signature;list.replaceChildren();
+  const best=times.length?Math.min(...times):Infinity;
+  for(const [i,time] of times.entries()){
+   const item=document.createElement('div'),label=document.createElement('small'),value=document.createElement('strong');item.className='lap-history-item';
+   label.textContent='VOLTA '+(i+1);value.textContent=formatTime(time);if(Math.abs(time-best)<.000001){item.classList.add('lap-best');label.textContent+=' · MELHOR'}
+   item.append(label,value);list.append(item);
+  }
+  if(!clock.completed){
+   const item=document.createElement('div'),label=document.createElement('small'),value=document.createElement('strong');item.className='lap-history-item lap-current';label.textContent='VOLTA '+clock.lap+' · EM CURSO';value.id='lapHistoryCurrent';item.append(label,value);list.append(item);
+  }
+ }
+ const current=$('lapHistoryCurrent');if(current)current.textContent=formatTime(clock.elapsed);
+}
+function updateTVClocks(leader){
+ const p=replay.playing,frame=p?.clip?.frames?.[p.index],recorded=frame?.balls?.find(b=>b.id===frame.order[0]);
+ const timingBall=recorded||leader,now=recorded?p.cursor:race.time,clock=lapClockState(timingBall,now,track.length);
+ $('tvClock').textContent=formatTime(now);
+ $('tvLapClock').textContent=formatTime(clock.elapsed);
+ $('tvLapClockLabel').textContent=clock.completed?'ÚLTIMA VOLTA':'VOLTA P1';
+ $('tvLapClockButton').disabled=!!p||reviewOpen;
+ $('tvLapProgress').style.transform='scaleX('+clock.progress+')';
+ $('tvLapProgress').parentElement.classList.toggle('lap-complete',clock.completed);
+ renderLapHistory(leader);
+}
 $('resultFlags').onclick=()=>{$('results').close();setReplayPanel('flags');$('stage').scrollIntoView({block:'start',behavior:'smooth'})};
 function showInlineReplay(){
  resultReplay=false;accum=0;updateUI();$('stage').scrollIntoView({block:'start',behavior:'smooth'});
@@ -242,13 +275,13 @@ function updateCameraTools(){
  $('liveCameraTools').hidden=!active;$('aerialControls').hidden=mode!=='overview';$('onboardControls').hidden=mode!=='onboard';
 }
 function setAerialZoom(value){
- aerialZoom=Math.round(clamp(Number(value)||1,.6,2.4)*10)/10;
+ aerialZoom=Math.round(clamp(Number(value)||1,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX)*10)/10;
  $('aerialZoom').value=aerialZoom;$('aerialZoom').setAttribute('aria-valuetext',aerialZoom.toFixed(1).replace('.',',')+' vezes');
- $('aerialZoomReset').textContent=aerialZoom.toFixed(1).replace('.',',')+'×';$('aerialZoomOut').disabled=aerialZoom<=.6;$('aerialZoomIn').disabled=aerialZoom>=2.4;
+ $('aerialZoomReset').textContent=aerialZoom.toFixed(1).replace('.',',')+'×';$('aerialZoomOut').disabled=aerialZoom<=AERIAL_ZOOM_MIN;$('aerialZoomIn').disabled=aerialZoom>=AERIAL_ZOOM_MAX;$('aerialFit').setAttribute('aria-pressed',String(aerialZoom===AERIAL_ZOOM_MIN));
  if(renderer)renderer.aerialZoom=aerialZoom;
 }
 $('aerialZoom').oninput=e=>setAerialZoom(e.target.value);
-$('aerialZoomOut').onclick=()=>setAerialZoom(aerialZoom-.2);$('aerialZoomIn').onclick=()=>setAerialZoom(aerialZoom+.2);$('aerialZoomReset').onclick=()=>setAerialZoom(1);
+$('aerialZoomOut').onclick=()=>setAerialZoom(aerialZoom-.2);$('aerialZoomIn').onclick=()=>setAerialZoom(aerialZoom+.2);$('aerialZoomReset').onclick=()=>setAerialZoom(1);$('aerialFit').onclick=()=>setAerialZoom(AERIAL_ZOOM_MIN);
 function setOnboardRear(rear){
  onboardRear=!!rear;$('onboardFront').setAttribute('aria-pressed',String(!rear));$('onboardRear').setAttribute('aria-pressed',String(rear));
  if(renderer){renderer.onboardRear=rear;renderer.eye=null}
@@ -313,7 +346,7 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]'))leaveScreen()});
 $('screenExit').onclick=leaveScreen;
 $('screenCams').onclick=()=>setCameraDeck(!root.classList.contains('show-cams'));
-$('screenPlay').onclick=()=>{if(reviewOpen){toggleHighlight();return}if($('pauseBtn').disabled)startSession('race');else $('pauseBtn').click()};
+$('screenPlay').onclick=()=>{if(!reviewOpen&&race.state==='ready')startSession('race')};
 function td(row,value,cls){let t=document.createElement('td');if(cls)t.className=cls;if(value instanceof Node)t.append(value);else t.textContent=value;row.append(t);return t}
 function driverCell(b){let el=document.createElement('div');el.className='driver-cell';let icon=document.createElement('span');icon.className='ball-dot';paintBall(icon,b);let name=document.createElement('span');name.textContent=String(b.id).padStart(2,'0')+' '+b.name;el.append(icon,name);return el}
 function gapToLeader(order,b){
@@ -338,7 +371,7 @@ function updateUI(){
  $('statusText').textContent=status;$('statusDot').className='status-dot '+race.state;$('sessionText').textContent=qual?'CLASSIFICAÇÃO':'CORRIDA';$('lapText').textContent=Math.min((qual?race.qualLaps:race.laps),leader.laps+(race.state==='ready'||race.state==='finished'?0:1))+' / '+(qual?race.qualLaps:race.laps);$('clock').textContent=formatTime(race.time);
  $('activeCount').textContent=race.balls.filter(b=>!['retired','finished'].includes(b.status)).length+' / '+race.driverCount;$('bestTime').textContent=formatTime(best);
  $('champBtn').disabled=busy||!!replay.playing;$('editorBtn').disabled=busy||!!replay.playing;$('historyBtn').disabled=busy||!!replay.playing;$('lastReplay').disabled=reviewOpen;updateCameraTools();renderReplayLibrary();
- $('trackSelect').disabled=busy;$('trackCatalogBtn').disabled=busy;$('laps').disabled=busy;$('driverCount').disabled=busy;$('settingsBtn').disabled=busy;$('shuffle').disabled=busy;$('solo').disabled=busy;$('obstacles').disabled=busy;$('screenPlay').textContent=busy?(race.state==='paused'?'Retomar':'Pausar'):'Iniciar';$('startQual').disabled=busy;$('startRace').disabled=busy;$('pauseBtn').disabled=!busy||reviewOpen;$('resetBtn').disabled=reviewOpen;$('pauseBtn').textContent=race.state==='paused'?'▶ Retomar':'Ⅱ Pausar';
+ $('trackSelect').disabled=busy;$('trackCatalogBtn').disabled=busy;$('laps').disabled=busy;$('driverCount').disabled=busy;$('settingsBtn').disabled=busy;$('shuffle').disabled=busy;$('solo').disabled=busy;$('obstacles').disabled=busy;$('screenPlay').hidden=busy||race.state!=='ready';$('startQual').disabled=busy;$('startRace').disabled=busy;$('pauseBtn').disabled=!busy||reviewOpen;$('resetBtn').disabled=reviewOpen;$('pauseBtn').textContent=race.state==='paused'?'▶ Retomar':'Ⅱ Pausar';
  $('startQual').textContent=prefs.autoRace?'Classificar + corrida':'Classificar';$('startRace').textContent=race.grid.length?'▶ Corrida (grid)':'▶ Iniciar corrida';$('liveText').textContent={running:'AO VIVO',paused:'PAUSA',ready:'PRÉ-LARGADA',countdown:'LARGADA',intermission:'GRID',finished:'FINAL'}[race.state];$('liveBadge').dataset.state=race.state;
  $('timingMetric').textContent='DIF. P1';$('timingMode').textContent=qual?'TEMPO':'POSIÇÃO';$('gridStatus').textContent=race.grid.length?'Grid da classificação definido':qual?'Melhor volta define o grid':'Grid inicial por numeração';
  $('countdown').hidden=race.state!=='countdown';$('countdown').textContent=String(Math.max(1,Math.ceil(race.countdown)));
@@ -353,7 +386,7 @@ function updateUI(){
  }
  $('main').classList.toggle('tv-clean',busy&&prefs.graphicsMode!=='panel');
  $('tvLap').textContent=race.state==='intermission'?'GRID DE LARGADA':qual?'CLASSIF. '+Math.min(race.qualLaps,leader.laps+1)+'/'+race.qualLaps:race.state==='ready'?'PRÉ-LARGADA':'VOLTA '+Math.min(race.laps,leader.laps+1)+'/'+race.laps;
- $('tvClock').textContent=formatTime(race.time);
+ updateTVClocks(leader);
  const flags=(race.yellowUntil||[]).map((end,i)=>end>race.time?'S'+(i+1):null).filter(Boolean);
  $('sectorFlag').hidden=!flags.length||race.state!=='running'||!!replay.playing;
  $('sectorFlag').textContent=flags.length?'⚑ AMARELA '+flags.join(' / '):'';renderFlags();
@@ -362,7 +395,7 @@ function updateUI(){
  if(replay.playing){$('liveText').textContent='REPLAY';$('liveBadge').dataset.state='replay';const p=replay.playing;
   $('replayDetail').textContent=reviewOpen?p.clip.label:p.clip.label+' · prova temporariamente suspensa';
   $('tvLap').textContent=reviewOpen?'REPLAY · VOLTA '+p.clip.lap+'/'+race.laps:'REPLAY';
-  if(reviewOpen)$('tvClock').textContent=formatTime(p.cursor);
+
  }
 
  const tvSubject=mode==='broadcast'&&race.state==='running'&&!replay.playing?renderer?.tvPlan:null;
@@ -390,7 +423,7 @@ function updateUI(){
   $('sessionText').textContent='TESTE';$('lapText').textContent='1 / 1';
   $('activeCount').textContent=(b.status==='finished'?0:1)+' / 1';
   $('tvLap').textContent=phase+' · '+b.name;
-  $('tvClock').textContent=$('clock').textContent=formatTime(b.last??(b.lapStart===null?0:race.time-b.lapStart));
+  $('clock').textContent=formatTime(b.last??(b.lapStart===null?0:race.time-b.lapStart));
  }
  updateIncidents();finishTicker(order);
  if(replay.playing||reviewOpen){$('tvGraphic').hidden=true;$('tvIdle').hidden=true}else renderGraphics(order,b,performance.now());
@@ -492,7 +525,7 @@ function openHighlights(){
 function closeHighlights(showResult=true){
  if(!reviewOpen)return;
  reviewOpen=false;reviewList=[];reviewIndex=-1;reviewEndedAt=0;replay.stop();accum=0;
- $('highlightPanel').hidden=true;$('screenPlay').disabled=false;$('main').classList.remove('review-active');$('highlightList').replaceChildren();
+ $('highlightPanel').hidden=true;$('main').classList.remove('review-active');$('highlightList').replaceChildren();
  if(renderer)renderer.eye=null;
  if(showResult){leaveScreen();updateUI();if(!$('results').open)$('results').showModal()}
 }
@@ -535,9 +568,9 @@ function updateHighlightPlayback(){
  if(!reviewOpen)return;
  const p=replay.playing,clip=p?.clip,valid=!!p?.review;
  $('highlightPrev').disabled=reviewIndex<=0;$('highlightNext').disabled=reviewIndex<0||reviewIndex>=reviewList.length-1;
- $('highlightPlay').disabled=!valid;$('highlightSeek').disabled=!valid;$('screenPlay').disabled=!valid;
+ $('highlightPlay').disabled=!valid;$('highlightSeek').disabled=!valid;
  const label=valid?(p.ended?'↻ Repetir':p.paused?'▶ Reproduzir':'Ⅱ Pausar'):'▶ Reproduzir';
- if($('highlightPlay').textContent!==label){$('highlightPlay').textContent=label;$('highlightPlay').setAttribute('aria-label',label)}if($('screenPlay').textContent!==label)$('screenPlay').textContent=label;
+ if($('highlightPlay').textContent!==label){$('highlightPlay').textContent=label;$('highlightPlay').setAttribute('aria-label',label)}
  $('highlightSeek').value=valid?Math.round(1000*(p.cursor-clip.frames[0].time)/Math.max(.001,clip.end-clip.frames[0].time)):0;
  const time=valid?formatTime(p.cursor-clip.frames[0].time).slice(0,-4)+' / '+formatTime(clip.end-clip.frames[0].time).slice(0,-4):'0:00 / 0:00';if($('highlightTime').textContent!==time)$('highlightTime').textContent=time;
 }
