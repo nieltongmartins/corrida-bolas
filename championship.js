@@ -17,7 +17,19 @@ export function makeSeason({name,rounds,drivers,rules,points=DEFAULT_POINTS,team
  const constructors=Array.from({length:Math.ceil(roster.length/2)},(_,i)=>String(teams[i]||'Equipe '+(i+1)).trim().slice(0,28)||'Equipe '+(i+1));
  return {id,name:String(name).trim().slice(0,48),rounds:copy(rounds),roster,rules:copy(rules),points,teams:constructors,fastestBonus:!!fastestBonus,results:[]};
 }
-export function summarizeRace(race,{seed=0,seasonId=null,round=null,date=new Date().toISOString(),revision='1.0.5'}={}){
+// Atualiza somente etapas ainda não disputadas de GPs oficiais. Pontos,
+ // resultados, regras, circuitos originais/personalizados e temporadas encerradas ficam intactos.
+export function refreshPendingGPLayouts(season,gps){
+ if(!Array.isArray(season?.rounds)||!Array.isArray(season.results))return false;
+ const byId=new Map(gps.filter(c=>c.geometryRevision).map(c=>[c.id,c]));let changed=false;
+ season.rounds=season.rounds.map((c,i)=>{
+  const next=byId.get(c?.id);
+  if(i<season.results.length||!next||c.geometryRevision===next.geometryRevision)return c;
+  changed=true;return copy(next)
+ });
+ return changed;
+}
+export function summarizeRace(race,{seed=0,seasonId=null,round=null,date=new Date().toISOString(),revision='1.0.6'}={}){
  const rows=race.standings().map((b,i)=>({id:b.id,name:b.name,color:b.color,position:i+1,status:b.status,laps:b.laps,
   best:finite(b.best),finish:finite(b.finish),lapTimes:(b.lapTimes||[]).map(finite),retireReason:b.retireReason||null,sectors:b.bestSector?.map(finite)||[],jumps:b.jumps||0,impacts:(b.wallHits||0)+(b.ballHits||0),assists:b.assists||0}));
  const measured=[...rows,...(race.qualifiedResults||[]).map(b=>({id:b.id,name:b.name,best:finite(b.best)}))].filter(b=>b.best!==null&&Number.isFinite(b.best)).sort((a,b)=>a.best-b.best);
@@ -59,7 +71,7 @@ export function archiveResult(store,result){
   const key=[result.revision,result.trackId,result.seed,result.obstacles,result.advanced,result.ruleKey].join('|');
   const old=store.records.findIndex(x=>x.key===key);
   if(old<0||result.record.best<store.records[old].best){
-   const entry={key,trackId:result.trackId,trackName:result.trackName,seed:result.seed,obstacles:result.obstacles,advanced:result.advanced,name:result.record.name,best:result.record.best,date:result.date};
+   const entry={key,revision:result.revision,trackId:result.trackId,trackName:result.trackName,seed:result.seed,obstacles:result.obstacles,advanced:result.advanced,name:result.record.name,best:result.record.best,date:result.date};
    if(old<0)store.records.unshift(entry);else store.records[old]=entry;
    store.records.length=Math.min(500,store.records.length);
   }
