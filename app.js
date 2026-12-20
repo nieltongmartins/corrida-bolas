@@ -218,10 +218,10 @@ function renderLapHistory(leader){
    item.append(label,value);list.append(item);
   }
   if(!clock.completed){
-   const item=document.createElement('div'),label=document.createElement('small'),value=document.createElement('strong');item.className='lap-history-item lap-current';label.textContent='VOLTA '+clock.lap+' · EM CURSO';value.id='lapHistoryCurrent';item.append(label,value);list.append(item);
+   const item=document.createElement('div'),label=document.createElement('small'),value=document.createElement('strong');item.className='lap-history-item lap-current';label.textContent='VOLTA '+clock.lap+' · EM CURSO';item.append(label,value);list.append(item);
   }
  }
- const current=$('lapHistoryCurrent');if(current)current.textContent=formatTime(clock.elapsed);
+ const current=list.querySelector('.lap-current strong');if(current)current.textContent=formatTime(clock.elapsed);
 }
 function updateTVClocks(leader){
  const p=replay.playing,frame=p?.clip?.frames?.[p.index],recorded=frame?.balls?.find(b=>b.id===frame.order[0]);
