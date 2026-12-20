@@ -28,7 +28,9 @@ const metadata=[
  ['lusail','Lusail','Catar','🇶🇦','GP do Catar'],
  ['yas-marina','Yas Marina','Emirados Árabes Unidos','🇦🇪','GP de Abu Dhabi']
 ];
-export const GP_CALENDAR=metadata.map(([id,name,country,flag,grandPrix],i)=>({id,name,country,flag,grandPrix,series:'gp2025',round:i+1}));
+const ALIASES={melbourne:'Albert Park Australia',shanghai:'Xangai Shanghai',sakhir:'Bahrain',jeddah:'Saudi Arabia Jidá',monaco:'Monte Carlo Monte-Carlo',montreal:'Montréal Canadá Canada',spielberg:'Red Bull Ring Austria',silverstone:'Great Britain UK England Inglaterra',spa:'Belgium Bélgica Francorchamps',hungaroring:'Budapeste Hungary',zandvoort:'Holanda Netherlands',baku:'Azerbaijan',
+ 'marina-bay':'Singapore Singapura',austin:'COTA Estados Unidos USA Texas', 'mexico-city':'Mexico City CDMX Autódromo Hermanos Rodríguez',interlagos:'São Paulo Brazil Autódromo José Carlos Pace', 'las-vegas':'Las Vegas Strip USA',lusail:'Losail Qatar', 'yas-marina':'Abu Dhabi United Arab Emirates UAE'};
+export const GP_CALENDAR=metadata.map(([id,name,country,flag,grandPrix],i)=>({id,name,country,flag,grandPrix,series:'gp2025',round:i+1,aliases:ALIASES[id]||''}));
 export const GP_METADATA=Object.fromEntries(GP_CALENDAR.map(c=>[c.id,c]));
 // Pontos em coordenadas locais (eixo Z para baixo). O primeiro ponto está
 // em uma reta de cronometragem; as curvas são arredondadas pelo motor.

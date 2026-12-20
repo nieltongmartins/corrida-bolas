@@ -138,7 +138,7 @@ function renderTrackCatalog(){
  const root=$('catalogGroups'),query=normalizeQuery($('catalogSearch').value),groups=trackGroups(catalog());root.replaceChildren();let total=0;
  for(const g of groups){
   if(catalogGroup!=='all'&&g.id!==catalogGroup)continue;
-  const items=g.tracks.filter(c=>{const m=GP_METADATA[c.id];return normalizeQuery([c.name,c.id,c.tag,m?.country,m?.grandPrix].filter(Boolean).join(' ')).includes(query)});
+  const items=g.tracks.filter(c=>{const m=GP_METADATA[c.id];return normalizeQuery([c.name,c.id,c.tag,m?.country,m?.grandPrix,m?.aliases].filter(Boolean).join(' ')).includes(query)});
   if(!items.length)continue;
   total+=items.length;const section=document.createElement('section'),title=document.createElement('h3'),grid=document.createElement('div');section.className='catalog-section';title.textContent=g.label+' ('+items.length+')';grid.className='catalog-grid';
   for(const c of items){

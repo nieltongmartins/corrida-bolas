@@ -6,6 +6,16 @@ import { resolve,extname } from 'node:path';
 import assert from 'node:assert/strict';
 import {VIADUCT,worldPoints} from '../circuits.js';
 import {makeTrack} from '../physics.js';
+// O gráfico é temporário: medir todos os retângulos no mesmo quadro visível
+// evita que o temporizador encerre a tarja entre três chamadas assíncronas.
+async function tvGeometry(page){
+ const handle=await page.waitForFunction(()=>{
+  const rect=id=>{const r=document.querySelector('#'+id).getBoundingClientRect();return {y:r.y,height:r.height,width:r.width}};
+  const stage=rect('stage'),graphic=rect('tvGraphic'),map=rect('miniMap');
+  return stage.height>0&&graphic.height>0&&map.height>0?{stage,graphic,map}:null;
+ },null,{timeout:20000});
+ const geometry=await handle.jsonValue();await handle.dispose();return geometry;
+}
 const root=process.cwd(), mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json'};
 const server=createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://localhost').pathname;if(pathname==='/favicon.ico'){res.writeHead(204);res.end();return}const file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!file.startsWith(root+'/')){res.writeHead(403);res.end();return}res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404);res.end()}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
@@ -27,7 +37,7 @@ try{
  assert.match(await page.locator('#trackSelect option[value=interlagos]').textContent(),/🇧🇷.*Brasil/);
  await page.locator('#trackCatalogBtn').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),28);
  await page.locator('#trackCatalog').screenshot({path:'screenshots/catalog-desktop.png'});
- await page.setViewportSize({width:390,height:844});await page.locator('#catalogSearch').fill('japao');assert.equal(await page.locator('#catalogGroups .catalog-card').count(),1);
+ await page.setViewportSize({width:390,height:844});await page.locator('#catalogSearch').fill('Monte Carlo');assert.equal(await page.locator('#catalogGroups .catalog-card[data-track=monaco]').count(),1);await page.locator('#catalogSearch').fill('japao');assert.equal(await page.locator('#catalogGroups .catalog-card').count(),1);
  await page.locator('#trackCatalog').screenshot({path:'screenshots/catalog-mobile.png'});
  await page.locator('#catalogGroups .catalog-card[data-track=suzuka]').click();
  assert.equal(await page.locator('#trackSelect').inputValue(),'suzuka');assert.equal(await page.locator('#trackFlag').textContent(),'🇯🇵');assert.equal(await page.locator('#renderError').isVisible(),false);
@@ -95,11 +105,11 @@ try{
  await page.locator('#stage').screenshot({path:'screenshots/replay.png'});
  await page.locator('#skipReplay').click();await page.locator('#replayBadge').waitFor({state:'hidden'});
  await page.locator('#tvGraphic').waitFor({state:'visible',timeout:20000});
- const stage=await page.locator('#stage').boundingBox(),graphic=await page.locator('#tvGraphic').boundingBox(),map=await page.locator('#miniMap').boundingBox();
+ const {stage,graphic,map}=await tvGeometry(page);
  assert(graphic.y>=stage.y+stage.height-1);assert(map.y>=stage.y+stage.height-1);
  await page.locator('.broadcast').screenshot({path:'screenshots/tv-footer-desktop.png'});
  await page.setViewportSize({width:390,height:844});await page.locator('#tvGraphic').waitFor({state:'visible',timeout:20000});
- const smStage=await page.locator('#stage').boundingBox(),smGraphic=await page.locator('#tvGraphic').boundingBox(),smMap=await page.locator('#miniMap').boundingBox();
+ const {stage:smStage,graphic:smGraphic,map:smMap}=await tvGeometry(page);
  assert(smGraphic.y>=smStage.y+smStage.height-1);assert(smMap.y>=smStage.y+smStage.height-1);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert(await page.locator('#tvBody .tv-row b').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=11));
