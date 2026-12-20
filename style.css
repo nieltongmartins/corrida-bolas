@@ -504,3 +504,28 @@ button.tv-lap-clock{border:0;border-radius:0;background:transparent;box-shadow:n
 @media(max-width:500px){.tv-sector-label{display:none}.tv-sector-timing{padding:3px;gap:3px}.tv-sector-cells{gap:3px}.tv-sector-cells>div{padding:3px}.tv-sector-cells b{font-size:10px}.tv-sector-cells small{font-size:8px}.tv-timing-driver{font-size:10px}}
 @media(max-height:500px) and (orientation:landscape){.immersive .tv-sector-cells small{display:none}.immersive .tv-sector-label small{display:none}.immersive .tv-sector-timing{padding:2px}}
 @media(max-width:500px){.tv-sector-timing{flex-direction:column;gap:2px}.tv-sector-label{display:flex;flex-direction:row;justify-content:space-between;align-items:center;padding:0 2px;line-height:1}}
+
+/* V1.1.1 — painéis recolhíveis, sem interromper a prova. */
+.panel-head-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex:none}
+.panel-title>div:first-child,.console-head h2{min-width:0;overflow-wrap:anywhere}
+.panel-disclosure,.console-head .panel-disclosure{
+ display:inline-flex;align-items:center;justify-content:center;flex:none;
+ width:38px;height:36px;padding:0;background:#162333;border:1px solid #2b3b50;
+ border-radius:7px;color:#b9cddd
+}
+.panel-disclosure:hover{border-color:#59b6a5;color:#eefcf8}
+.panel-chevron{display:inline-block;width:8px;height:8px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:translateY(-2px) rotate(45deg);flex:none;vertical-align:middle}
+button[aria-expanded=true]>.panel-chevron{transform:translateY(2px) rotate(225deg)}
+.broadcast-actions .panel-chevron,.console-head button:not(.panel-disclosure) .panel-chevron{margin-left:3px}
+.panel-disclosure[aria-expanded=false]{color:#92a7bc}
+.timing-body{display:flex;flex:1;flex-direction:column;min-height:0}
+.collapsible-panel.is-collapsed{align-self:start}
+.collapsible-panel.is-collapsed>.panel-title,.collapsible-panel.is-collapsed>.console-head{border-bottom:0}
+.bottom-grid{align-items:start}
+@media(max-width:760px){
+ .panel-head-actions{gap:5px}
+ .panel-disclosure,.console-head .panel-disclosure{width:42px;height:40px}
+ .panel-title{padding:8px 10px}
+ .panel-title h2{font-size:16px}
+ .broadcast-actions .panel-chevron{margin-left:1px;width:7px;height:7px}
+}

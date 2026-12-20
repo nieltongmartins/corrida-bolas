@@ -1,3 +1,7 @@
+## V1.1.1 — Painéis recolhíveis
+
+- Classificação/grid, controle de prova, telemetria, ocorrências e incidentes têm controles independentes para recolher/expandir, com título sempre visível enquanto o painel existir. A gestão conserva seu próprio estado ao recolher o controle de prova. Os controles de câmeras, replay e bandeiras exibem a mesma seta de estado. Recolher não pausa a simulação, não altera os dados e não interfere no modo de tela cheia.
+
 ## V1.1.0 — Combate, sobrevivência e telemetria de setores
 
 - O rodapé mostra a melhor volta pessoal da esfera exibida pela câmera, o relógio da volta corrente e os três setores. Cada parcial acumula a diferença para os mesmos setores da **melhor volta completa anterior**, em verde (ganho) ou vermelho (perda); a primeira volta não tem referência. Após o cruzamento, S3 da última volta permanece visível por três segundos. Os tempos totais e voltas individuais continuam nos resultados.
@@ -9,7 +13,7 @@
 
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.0.9**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.1.1**.
 
 ## Novidades da V1.0.9
 
