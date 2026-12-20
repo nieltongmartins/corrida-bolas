@@ -10,7 +10,9 @@ export function advancePlayback(race,elapsed,multiplier=1,pace=DEFAULT_PACE,carr
   race.step(real);return 0;
  }
  if(race.state!=='running')return 0;
- let acc=Math.min(4,Math.max(0,carry)+real*Math.max(.25,Math.min(8,Number(multiplier)||1))*sanitizePace(pace));
+ // Encerramento em bastidores: não muda o seletor de velocidade nem os passos físicos.
+ const rate=race.catchup?10:Math.max(.25,Math.min(8,Number(multiplier)||1))*sanitizePace(pace);
+ let acc=Math.min(4,Math.max(0,carry)+real*rate);
  let steps=0;
  while(acc+1e-10>=STEP&&steps++<144&&race.state==='running'){race.step(STEP);onStep?.(race);acc=Math.max(0,acc-STEP)}
  return race.state==='running'?acc:0;

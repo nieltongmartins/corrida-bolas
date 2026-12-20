@@ -316,7 +316,7 @@ export function televisionView(t,race,plan,aspect=1,previousDirection=null,dt=0)
  if(front.fallPos||front.status==='falling'){
   const center=ballCenter(t,front);return {eye:[center[0]+10,center[1]+5,center[2]+11],target:center,direction:null,fov:53,zone:'incident',name:'Incidente · '+front.name};
  }
- if(plan.kind==='finish'){
+ if(plan.kind==='finish'&&!front.finishReason){
   const s=front.laps*t.length,eye=t.point(s+3,t.widthAt(s)/2+6,4.5);
   return {eye,target:t.point(s,front.x||0,.8),direction:null,fov:53,zone:'finish',name:'Bandeirada · '+front.name};
  }
@@ -451,7 +451,7 @@ export class Renderer{
    for(const p of posts)this.draw(this.post,t.point(p.s,p.x,.018),[p.r,1,p.r],tint,0,0,0,.45);
   }
   const markers=[];
-  for(let b of race.balls){if(b.status==='waiting'||b.status==='finished'&&!race.replayPlan?.ids.includes(b.id)&&!(mode==='broadcast'&&this.tvPlan?.kind==='finish'&&this.tvPlan.ids.includes(b.id)))continue;let p=t.at(b.s),pos=ballCenter(t,b),surface=t.frame(b.s,b.x),tilt=upQuat(surface.up);
+  for(let b of race.balls){if(b.status==='waiting'||b.status==='eliminated'||b.status==='finished'&&!race.replayPlan?.ids.includes(b.id)&&!(mode==='broadcast'&&this.tvPlan?.kind==='finish'&&this.tvPlan.ids.includes(b.id)))continue;let p=t.at(b.s),pos=ballCenter(t,b),surface=t.frame(b.s,b.x),tilt=upQuat(surface.up);
    if(!b.fallPos)this.draw(this.disc,t.point(b.s,b.x,.055+t.ramp(b.s,b.x)),[.75,1,.72],[.09,.10,.11],0,0,0,1,tilt);
    const stops=b.extra||[];
    gl.uniform1f(this.u.uStops,stops.length);
