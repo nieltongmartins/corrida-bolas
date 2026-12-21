@@ -23,6 +23,22 @@ try{
  await page.goto('http://127.0.0.1:'+server.address().port);
  await page.waitForFunction(()=>document.querySelectorAll('#leaderboard tr').length===22);
  assert.equal(await page.locator('#renderError').isVisible(),false);
+ // Migração para Arcade e persistência da escolha entre configuração e atalho.
+ await page.evaluate(()=>localStorage.setItem('arena-marble-racing-v1',JSON.stringify({driverCount:22,retire:true,assistance:false,realisticEscape:true,seed:2026})));
+ await page.reload();await page.waitForFunction(()=>document.querySelectorAll('#leaderboard tr').length===22);
+ assert.equal(await page.locator('#competitionQuick').inputValue(),'arcade');
+ await page.locator('#settingsBtn').click();
+ const preset=page.locator('#competitionSelect'),assistance=page.locator('#assistanceToggle'),retire=page.locator('#retireToggle'),escape=page.locator('#escapeRiskToggle');
+ assert.equal(await preset.inputValue(),'arcade');assert(await assistance.isChecked());assert.equal(await retire.isChecked(),false);assert.equal(await escape.isChecked(),false);
+ await preset.selectOption('competitive');assert(await assistance.isChecked());assert(await retire.isChecked());assert(await escape.isChecked());assert.match(await page.locator('#competitionHelp').textContent(),/7,5/);
+ await page.locator('#settingsForm button[type=submit]').click();assert.equal(await page.locator('#competitionQuick').inputValue(),'competitive');
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#competitionQuick').value==='competitive');
+ await page.locator('#competitionQuick').selectOption('extreme');
+ await page.locator('#settingsBtn').click();assert.equal(await preset.inputValue(),'extreme');assert.equal(await assistance.isChecked(),false);assert(await retire.isChecked());assert(await escape.isChecked());
+ await assistance.check();assert.equal(await preset.inputValue(),'custom');
+ await preset.selectOption('arcade');assert(await assistance.isChecked());assert.equal(await retire.isChecked(),false);assert.equal(await escape.isChecked(),false);
+ await page.locator('#settingsForm button[type=submit]').click();assert.equal(await page.locator('#competitionQuick').inputValue(),'arcade');
+
  const panels=['toggleTiming','toggleRaceControl','toggleTelemetry','toggleEvents'];
  const target=async id=>'#'+await page.locator('#'+id).getAttribute('aria-controls');
  async function expectState(id,expanded){

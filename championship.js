@@ -29,14 +29,14 @@ export function refreshPendingGPLayouts(season,gps){
  });
  return changed;
 }
-export function summarizeRace(race,{seed=0,seasonId=null,round=null,date=new Date().toISOString(),revision='1.1.0'}={}){
+export function summarizeRace(race,{seed=0,seasonId=null,round=null,date=new Date().toISOString(),revision='1.2.0'}={}){
  const rows=race.standings().map((b,i)=>({id:b.id,name:b.name,color:b.color,position:i+1,status:b.status,laps:b.laps,
   best:finite(b.best),finish:finite(b.finish),lapTimes:(b.lapTimes||[]).map(finite),retireReason:b.retireReason||null,finishReason:b.finishReason||null,eliminatedLap:b.eliminatedLap??null,eliminatedAt:finite(b.eliminatedAt),retiredAt:finite(b.retiredAt),sectorTimes:(b.sectorTimes||[]).map(x=>({...x})),personalBestSectors:b.personalBestSectors?.map(finite)||[],sectors:b.bestSector?.map(finite)||[],jumps:b.jumps||0,impacts:(b.wallHits||0)+(b.ballHits||0),assists:b.assists||0}));
  const measured=[...rows,...(race.qualifiedResults||[]).map(b=>({id:b.id,name:b.name,best:finite(b.best)}))].filter(b=>b.best!==null&&Number.isFinite(b.best)).sort((a,b)=>a.best-b.best);
  const quickest=rows.filter(b=>b.best!==null).sort((a,b)=>a.best-b.best)[0]||null;
  const a=rows[0],b=rows[1],photo=race.mode==='race'&&!race.winBySurvival&&a?.laps===b?.laps&&a?.finish!==null&&b?.finish!==null&&Number.isFinite(a?.finish)&&Number.isFinite(b?.finish)?Math.max(0,b.finish-a.finish):null;
  return {key:date+'-'+race.serial,revision,date,seasonId,round,trackId:race.track.config.id,trackName:race.track.config.name,seed,obstacles:race.track.obstacles.length,advanced:race.track.advanced,
-  ruleKey:[race.wallRestitution,race.ballRestitution,race.wallFriction,race.flagsEnabled,race.retire,race.assistance,race.realisticEscape,race.raceFormat,race.finishGrace].join('/'),mode:race.mode,raceFormat:race.raceFormat||'classic',winnerId:race.winnerId??null,winBySurvival:!!race.winBySurvival,catchupAt:finite(race.catchupAt),laps:race.mode==='test'?1:race.mode==='qual'?race.qualLaps:race.laps,
+  ruleKey:[race.wallRestitution,race.ballRestitution,race.wallFriction,race.flagsEnabled,race.retire,race.assistance,race.realisticEscape,race.raceFormat,race.finishGrace,race.competitionLevel||'custom'].join('/'),mode:race.mode,raceFormat:race.raceFormat||'classic',competitionLevel:race.competitionLevel||'custom',winnerId:race.winnerId??null,winBySurvival:!!race.winBySurvival,catchupAt:finite(race.catchupAt),laps:race.mode==='test'?1:race.mode==='qual'?race.qualLaps:race.laps,
   incidents:(race.incidents||[]).map(i=>({...i})),duration:race.time,pole:race.mode==='race'&&race.grid.length?race.grid[0]:null,rows,quickest,record:measured[0]||null,photo,overtakes:race.overtakes||0};
 }
 export function scoreRound(season,result,index=season.results.length){
@@ -71,7 +71,7 @@ export function archiveResult(store,result){
   const key=[result.revision,result.trackId,result.seed,result.obstacles,result.advanced,result.ruleKey].join('|');
   const old=store.records.findIndex(x=>x.key===key);
   if(old<0||result.record.best<store.records[old].best){
-   const entry={key,revision:result.revision,trackId:result.trackId,trackName:result.trackName,seed:result.seed,obstacles:result.obstacles,advanced:result.advanced,name:result.record.name,best:result.record.best,date:result.date};
+   const entry={key,revision:result.revision,trackId:result.trackId,trackName:result.trackName,seed:result.seed,obstacles:result.obstacles,advanced:result.advanced,competitionLevel:result.competitionLevel,name:result.record.name,best:result.record.best,date:result.date};
    if(old<0)store.records.unshift(entry);else store.records[old]=entry;
    store.records.length=Math.min(500,store.records.length);
   }

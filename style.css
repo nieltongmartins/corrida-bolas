@@ -529,3 +529,11 @@ button[aria-expanded=true]>.panel-chevron{transform:translateY(2px) rotate(225de
  .panel-title h2{font-size:16px}
  .broadcast-actions .panel-chevron{margin-left:1px;width:7px;height:7px}
 }
+
+/* V1.2.0 — escolha do equilíbrio de competição. */
+.competition-setting{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-bottom:14px;padding:12px;border:1px solid #33475a;border-radius:9px;background:#101b28}
+.competition-setting label{font-size:12px;font-weight:750;color:#bcd0e0}
+.competition-setting select{width:100%;max-width:370px;font-size:14px;font-weight:700}
+.competition-setting p{margin:0;line-height:1.45}
+.options #competitionQuick{width:auto;max-width:155px}
+@media(max-width:760px){.competition-setting{padding:9px}.competition-setting select{max-width:100%}.options #competitionQuick{max-width:135px}}

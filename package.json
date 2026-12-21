@@ -1,12 +1,13 @@
 {
   "name": "corrida-bolas",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "npm run check:assets && node --test tests/*.test.js",
     "start": "python3 -m http.server 8080",
     "release:assets": "node scripts/stamp-assets.mjs",
-    "check:assets": "node scripts/stamp-assets.mjs --check"
+    "check:assets": "node scripts/stamp-assets.mjs --check",
+    "audit:competition": "node scripts/audit-competition.mjs"
   }
 }

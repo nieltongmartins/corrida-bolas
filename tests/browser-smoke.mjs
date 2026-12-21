@@ -118,7 +118,7 @@ try{
  // de câmera/replay evita que a situação editorial dependa de sorte.
  await page.locator('#seed').fill('2026');
  for(const row of await page.locator('#driverConfig tr:visible').all()){await row.locator('input[type=number]').nth(0).fill('5');await row.locator('input[type=number]').nth(1).fill('50');}
- assert.equal(await page.locator('#basePace').inputValue(),'1.65');assert(await page.locator('#assistanceToggle').isChecked());assert(await page.locator('#escapeRiskToggle').isChecked());assert.equal(await page.locator('#finishGrace').inputValue(),'45');await page.locator('#qualLaps').fill('1');await page.locator('#autoReplayToggle').uncheck();await page.locator('#settingsForm button[type=submit]').click();
+ assert.equal(await page.locator('#basePace').inputValue(),'1.65');assert(await page.locator('#assistanceToggle').isChecked());assert.equal(await page.locator('#escapeRiskToggle').isChecked(),false);assert.equal(await page.locator('#competitionSelect').inputValue(),'arcade');assert.equal(await page.locator('#finishGrace').inputValue(),'45');await page.locator('#qualLaps').fill('1');await page.locator('#autoReplayToggle').uncheck();await page.locator('#settingsForm button[type=submit]').click();
  await page.locator('#startRace').click();await page.locator('#speed').selectOption('1');
  await page.waitForFunction(()=>document.querySelector('#statusText').textContent==='EM PROVA',{},{timeout:20000});
  // No pelotão inicial, as duas primeiras esferas devem disputar a liderança.
@@ -347,7 +347,7 @@ try{
  await updatePage.locator('#settingsBtn').click();await updatePage.locator('#assistanceToggle').uncheck();await updatePage.locator('#finishGrace').fill('60');await updatePage.locator('#settingsForm button[type=submit]').click();
  await updatePage.locator('#raceFormat').selectOption('combat');await updatePage.reload();await updatePage.waitForFunction(()=>document.querySelector('#raceFormat').value==='combat');assert.equal(await updatePage.locator('#laps').inputValue(),'4');
  await updatePage.locator('#settingsBtn').click();assert.equal(await updatePage.locator('#assistanceToggle').isChecked(),false);assert.equal(await updatePage.locator('#finishGrace').inputValue(),'60');
- const fake={version:'1.1.1',revision:'1.1.1-test-new-release'};
+ const fake={version:release.version,revision:release.version+'-test-new-release'};
  await updatePage.route('**/release.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fake)}));
  await updatePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await updatePage.locator('#toast').filter({hasText:'Versão '+fake.version}).waitFor({state:'visible'});
