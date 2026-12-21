@@ -1,3 +1,8 @@
+## V1.2.1 — Posicionamento da câmera aérea
+
+- Na vista aérea, arraste a imagem com um dedo ou com o mouse para deslocar o enquadramento. O botão Arrastar permite desativar o gesto para voltar a rolar a página normalmente. As quatro setas ajustam a posição em relação à tela, inclusive no modo imersivo.
+- O deslocamento é horizontal, preserva o zoom, a altura e a inclinação da câmera e mantém o acompanhamento normal da esfera com a posição ajustada. O ajuste é temporário: troque de câmera, use Centralizar (◎) ou enquadre o Circuito para restaurar a posição automática. O zoom continua independente.
+
 ## V1.2.0 — Níveis de competição
 
 - Arcade (padrão): assistência ligada, sem abandono por queda/saída de pista. Mantém as colisões e a simulação, inclusive a apuração real de chegada. Configurações anteriores sem um nível explícito iniciam em Arcade, preservando circuito, esferas e demais preferências.
@@ -21,7 +26,7 @@
 
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.2.0**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.2.1**.
 
 ## Novidades da V1.0.9
 

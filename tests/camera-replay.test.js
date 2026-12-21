@@ -2,7 +2,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {ReplayWipe,WIPE_SWITCH,WIPE_DURATION,lapClockState} from '../broadcast.js';
-import {aerialView,onboardView,aerialBounds,cameraRange,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX} from '../renderer.js';
+import {Renderer,aerialPanDelta,aerialView,onboardView,aerialBounds,cameraRange,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX} from '../renderer.js';
 import {ALL_TRACKS,makeTrack,Race,defaultDrivers} from '../physics.js';
 import {ReplayDirector} from '../replay.js';
 
@@ -30,6 +30,30 @@ test('zoom aéreo aproxima e afasta fisicamente a câmera, limitado ao intervalo
  assert.deepEqual(near.target,wide.target);
  assert.deepEqual(aerialView(t,b,40),near);assert.deepEqual(aerialView(t,b,.001),full);
  assert(full.eye[1]-full.target[1]>190);assert(full.eye[1]>wide.eye[1]*4);
+});
+test('deslocamento aéreo acompanha os eixos da tela sem componente vertical',()=>{
+ const eye=[-5,19,7],target=[0,0,0],right=aerialPanDelta(eye,target,60,0,400),up=aerialPanDelta(eye,target,0,-60,400);
+ assert.equal(right[1],0);assert.equal(up[1],0);
+ assert(right[0]>0&&right[2]>0);assert(up[0]>0&&up[2]<0);
+ assert(Math.abs(right[0]*up[0]+right[2]*up[2])<1e-9);
+ assert.deepEqual(aerialPanDelta(eye,target,-60,0,400).map(v=>Math.abs(v)),right.map(v=>Math.abs(v)));
+ assert(Math.hypot(...aerialPanDelta(eye.map(v=>v*2),target,60,0,400))>Math.hypot(...right));
+});
+test('câmera aérea translada olho e alvo juntos, respeita limites e reseta ao trocar de câmera',()=>{
+ const t=makeTrack(ALL_TRACKS[0],2026,0,true),r=new Race(t,defaultDrivers(),{driverCount:2,laps:2});
+ const cam=Object.assign(Object.create(Renderer.prototype),{track:t,aerialBounds:aerialBounds(t),aerialZoom:1.7,aerialPan:[0,0,0]});
+ const fov=cam.camera(r,'overview',1,-1,.016);
+ const eye=[...cam.eye],target=[...cam.target];
+ assert(cam.panAerial(50,-40,500));
+ const shift=cam.aerialPan;
+ assert.notDeepEqual(shift,[0,0,0]);assert.equal(shift[1],0);
+ assert.equal(cam.aerialZoom,1.7);assert.equal(cam.aerialFov,fov);
+ for(let i=0;i<3;i++){assert(Math.abs(cam.eye[i]-eye[i]-shift[i])<1e-9);assert(Math.abs(cam.target[i]-target[i]-shift[i])<1e-9)}
+ cam.camera(r,'overview',1,-1,.016);assert.deepEqual(cam.aerialPan,shift);
+ cam.resetAerialPan();assert.deepEqual(cam.aerialPan,[0,0,0]);assert(cam.eye.every((v,i)=>Math.abs(v-eye[i])<1e-9));
+ cam.panAerial(1e6,-1e6,500);assert(Math.hypot(...cam.aerialPan)<=cam.aerialBounds.radius*2+1e-8);
+ cam.camera(r,'chase',1,-1,.016);assert.deepEqual(cam.aerialPan,[0,0,0]);assert.equal(cam.panAerial(10,0,500),false);
+ cam.camera(r,'overview',1,-1,.016);assert.equal(cam.aerialZoom,1.7);assert.deepEqual(cam.eye,eye);assert.deepEqual(cam.target,target);
 });
 test('onboard traseiro efetivamente olha na direção oposta, com enquadramento válido nos túneis',()=>{
  const configs=[ALL_TRACKS[0],ALL_TRACKS.find(t=>t.id==='monaco')];
