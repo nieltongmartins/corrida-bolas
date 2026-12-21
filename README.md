@@ -1,3 +1,11 @@
+## V1.2.0 — Níveis de competição
+
+- Arcade (padrão): assistência ligada, sem abandono por queda/saída de pista. Mantém as colisões e a simulação, inclusive a apuração real de chegada. Configurações anteriores sem um nível explícito iniciam em Arcade, preservando circuito, esferas e demais preferências.
+- Competitivo: atrito progressivo ao aproximar-se das curvas, tolerância maior da zebra, retorno gradativo pela área de escape e abandono reservado à transposição violenta da contenção. Prioriza recuperação pelo movimento; assistência mecânica dedicada após 7,5 s sem avanço. Sem teleporte ou tempos fabricados. Sorteio prioriza trechos mais retos, corredor livre e maior espaçamento, reduzindo o número de peças aleatórias apenas se o limite seguro não comportar a quantidade solicitada; peças fixadas no editor são mantidas.
+- Simulação extrema: regras da V1.1.0 sem assistência, com risco de saídas e imobilizações sem resgate. Ajustes individuais levam a Personalizado, sem aplicar a calibração competitiva.
+- Seleção rápida no Controle de prova e seletor com explicações nas Configurações. A escolha é salva no navegador e exportada no JSON; campeonatos novos congelam o nível na criação e registros são separados por regulamento. Temporadas anteriores conservam regras manuais.
+- Auditoria de pistas sem renderização: `npm run audit:competition -- competitive 8 4 2026 all 1` (nível, peças solicitadas, esferas, sementes separadas por vírgula, IDs dos circuitos ou all, voltas). Mede cruzamentos reais, abandono, sobrevivência e assistência, com o mesmo passo físico de 1/120 s. Não promete que toda esfera terminará em todos os sorteios.
+
 ## V1.1.1 — Painéis recolhíveis
 
 - Classificação/grid, controle de prova, telemetria, ocorrências e incidentes têm controles independentes para recolher/expandir, com título sempre visível enquanto o painel existir. A gestão conserva seu próprio estado ao recolher o controle de prova. Os controles de câmeras, replay e bandeiras exibem a mesma seta de estado. Recolher não pausa a simulação, não altera os dados e não interfere no modo de tela cheia.
@@ -13,7 +21,7 @@
 
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.1.1**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.2.0**.
 
 ## Novidades da V1.0.9
 

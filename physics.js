@@ -15,6 +15,17 @@ const smooth=x=>x*x*(3-2*x);
 export const PIECE_SPANS={fork:5.1,deflector:3.9,jump:4.5,rotor:2.15,gate:1.45,pin:1.15,moving:1.15,chicane:4.2,bumpers:2.65,sweeper:2.45};
 export const POST_HEIGHT=1.18, BEAM_RADIUS=.14, BEAM_BOTTOM=.39, BEAM_TOP=.83, ISLAND_HEIGHT=.88;
 export const MIXED_PIECES=['fork','moving','pin','deflector','jump','rotor','gate','bumpers','chicane','sweeper'];
+// Presets determinísticos. Personalizado mantém os controles independentes.
+export const COMPETITION_LEVELS=Object.freeze({
+ arcade:Object.freeze({assistance:true,retire:false,realisticEscape:false}),
+ competitive:Object.freeze({assistance:true,retire:true,realisticEscape:true}),
+ extreme:Object.freeze({assistance:false,retire:true,realisticEscape:true})
+});
+export function competitionLevel(value){return ['arcade','competitive','extreme','custom'].includes(value)?value:'arcade'}
+export function competitionRules(raw={}){
+ const level=competitionLevel(raw.competitionLevel);
+ return {competitionLevel:level,...(COMPETITION_LEVELS[level]||{assistance:raw.assistance!==false,retire:raw.retire!==false,realisticEscape:raw.realisticEscape!==false})};
+}
 export function pieceIssue(t,f,others=[]){
  const span=PIECE_SPANS[f.type];if(!span)return '';
  const s=f.start*t.length;
@@ -41,7 +52,8 @@ function level(t,c){
  }
  return H-(H-low)*(.80*t/c.liftStart+.20*smooth(t/c.liftStart));
 }
-export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
+export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profileLevel='custom'){
+ const competitiveLayout=profileLevel==='competitive';
  // Arcos tangentes cabem entre as duas retas vizinhas, sem inverter a borda interna.
  const scale=config.coordinateScale===1?1:config.points.length<=12?1.22:1.09;
  const pts=config.points.map(([x,z])=>[x*scale,z*scale]),count=pts.length,raw=[],knots=[];
@@ -150,7 +162,8 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  const slots=[];
  for(let i=0;i<n;i++){
   const p=samples[i],s=p.s;
-  if(s<14||s>length-24||p.lift||p.escape||(Math.abs(p.curve)>.137||Math.abs(p.curve)*p.width/2>.57)||
+  if(s<14||s>length-24||p.lift||p.escape||(Math.abs(p.curve)>(competitiveLayout?.078:.137)||Math.abs(p.curve)*p.width/2>(competitiveLayout?.38:.57))||
+   (competitiveLayout&&(p.width<6.5||p.slope>.025))||
    inZone(tunnels,p.t))continue;
   slots.push(i);
  }
@@ -171,23 +184,31 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
   return {type:f.type,s,span,fast,halfWidth:widthAt(s)/2,x:f.type==='pin'?fast*1.55:f.type==='deflector'?fast*widthAt(s)/2:f.type==='fork'?fast*.28:0,
    radius:f.type==='fork'?.54:f.type==='deflector'?1.65:f.type==='rotor'?.33:.36,phase:(i*2.399)%6.283,rate:1.65*(f.power??1),power:f.power??1,manual:true};
  });
- const planned=[],fits=(s,span)=>fixed.every(o=>Math.abs(o.s-s)>=span+o.span+1.45)&&planned.every(o=>Math.abs(o.s-s)>=span+o.span+1.45);
+ const planned=[],buffer=competitiveLayout?3:1.45,fits=(s,span)=>fixed.every(o=>Math.abs(o.s-s)>=span+o.span+buffer)&&planned.every(o=>Math.abs(o.s-s)>=span+o.span+buffer);
  function place(type,span){
   let best,score=-Infinity;
   for(const c of candidates){
    if(c.space<span+.33||!fits(c.s,span))continue;
    const distance=planned.reduce((d,o)=>Math.min(d,Math.abs(c.s-o.s)),length);
-   const merit=c.key+Math.min(1,distance*total/length)*1.4+(type==='pin'?Math.min(.4,Math.abs(c.bend)*4):0);
-   if(merit>score){score=merit;best=c}
+   const merit=c.key+Math.min(1,distance*total/length)*1.4+(competitiveLayout?-Math.min(.8,Math.abs(c.bend)*7):type==='pin'?Math.min(.4,Math.abs(c.bend)*4):0);
+   if(merit>score){if(competitiveLayout&&pieceIssue({length,at,tunnelAt,widthAt},{type,start:c.s/length}))continue;score=merit;best=c}
   }
   if(best)planned.push({...best,span,type});
  }
- const types=advanced?MIXED_PIECES:['fork','moving','pin','deflector','pin'];
+ // No competitivo, preferir peças de passagem ampla; as peças manuais permanecem intactas.
+ const types=competitiveLayout?(advanced?['fork','moving','pin','deflector','jump','pin','moving','bumpers','pin','gate']:['fork','moving','pin','deflector','pin']):advanced?MIXED_PIECES:['fork','moving','pin','deflector','pin'];
  for(let i=0;i<total;i++){
   const type=types[i%types.length];
   place(type,spans[type]);
  }
- if(planned.length<total){
+ if(competitiveLayout){
+  // Completar com peças compactas apenas onde existe corredor suficiente.
+  // A quantidade solicitada é um teto: não sacrificar a segurança da passagem.
+  while(planned.length<total){
+   const count=planned.length;place(count%3?'pin':'moving',spans.pin);
+   if(planned.length===count)break;
+  }
+ }else if(planned.length<total){
   // Liberar os últimos espaços grandes até caber a quantidade solicitada.
   while(planned.length<total){
    const compact=[];
@@ -246,7 +267,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false){
  const cameraStations=[...config.cameras.map((u,i)=>({s:u*length,side:i%2?1:-1,kind:'sector',name:'Câmera '+String(i+1).padStart(2,'0')})),
   ...features.filter(f=>f.type==='camera').map((f,i)=>({s:f.start*length,side:f.side,kind:f.cameraStyle||'low',name:'Personalizada '+(i+1)})),
   ...obstacles.map((o,i)=>({s:o.s,side:o.fast===1?-1:1,kind:'obstacle',name:'Obstáculo '+(i+1)}))].sort((a,b)=>a.s-b.s);
- return {layoutSeed,advanced,obstacles,widthAt,knots,cameraStations,randomCount:total,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
+ return {layoutSeed,advanced,competitionLevel:profileLevel,obstacles,widthAt,knots,cameraStations,randomCount:total,placedRandomCount:planned.length,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
@@ -421,7 +442,10 @@ export function cornerSpeed(p,grip=.5){
 }
 export const combatLaps=count=>Math.max(1,countDrivers(count)-1);
 export class Race{
- constructor(track,drivers,{laps=5,qualLaps=2,seed=2026,retire=true,driverCount=MAX_DRIVERS,autoRace=false,wallRestitution=.64,ballRestitution=.72,wallFriction=.18,flags=true,assistance=true,realisticEscape=false,raceFormat='classic',finishGrace=0}={}){
+ constructor(track,drivers,{laps=5,qualLaps=2,seed=2026,retire=true,driverCount=MAX_DRIVERS,autoRace=false,wallRestitution=.64,ballRestitution=.72,wallFriction=.18,flags=true,assistance=true,realisticEscape=false,raceFormat='classic',finishGrace=0,competitionLevel:level='custom'}={}){
+  // Chamadores históricos sem preset conservam o comportamento anterior.
+  if(Object.hasOwn(COMPETITION_LEVELS,level))({assistance,retire,realisticEscape}=COMPETITION_LEVELS[level]);
+  this.competitionLevel=Object.hasOwn(COMPETITION_LEVELS,level)?level:'custom';
   this.raceFormat=raceFormat==='combat'?'combat':'classic';this.assistance=assistance!==false;this.realisticEscape=realisticEscape===true;this.finishGrace=clamp(Number(finishGrace)||0,0,120);this.track=track;this.flagsEnabled=flags!==false;this.driverCount=Math.max(this.raceFormat==='combat'?2:1,countDrivers(driverCount));this.drivers=sanitizeDrivers(drivers).slice(0,this.driverCount);this.laps=this.raceFormat==='combat'?combatLaps(this.driverCount):clamp(Math.floor(+laps)||5,1,30);this.qualLaps=clamp(Math.floor(+qualLaps)||2,1,5);this.seed=seed;this.retire=retire;this.autoRace=autoRace===true;this.wallRestitution=clamp(+wallRestitution||.64,.15,.95);this.ballRestitution=clamp(+ballRestitution||.72,.15,.95);this.wallFriction=clamp(+wallFriction||.18,.03,.6);this.grid=[];this.serial=0;this.reset('race');
  }
  reset(mode='race'){
@@ -444,6 +468,7 @@ export class Race{
  pause(){if(['running','countdown','intermission'].includes(this.state)){this.previousState=this.state;this.state='paused'}}
  emit(kind,message,ball,details={}){this.events.unshift({seq:++this.eventSequence,kind,message,id:ball?.id,time:this.time,...details});this.events.length=Math.min(48,this.events.length)}
  get natural(){return this.mode==='race'&&!this.assistance}
+ get competitive(){return this.mode==='race'&&this.competitionLevel==='competitive'}
  get strictEscape(){return this.mode==='race'&&this.retire&&this.realisticEscape}
  get combat(){return this.mode==='race'&&this.raceFormat==='combat'}
  sector(s){return Math.min(2,Math.floor(this.track.at(s).t*3))}
@@ -549,7 +574,7 @@ export class Race{
   if(strict&&bound.escape&&bound.open>.14&&!b.air){
    const lateral=sign*b.vx,fromRoad=previous?Math.abs(previous.x)<=edge+.035:Math.abs(b.x)<=edge+.16;
    const safe=cornerSpeed(p,b.grip),energy=Math.max(0,lateral)*Math.sqrt(b.mass/5);
-   const overspeed=Math.abs(b.v)>safe*1.18&&lateral>1.1||energy>4.6;
+   const overspeed=this.competitive?(Math.abs(b.v)>safe*1.32&&lateral>2||energy>6.5):(Math.abs(b.v)>safe*1.18&&lateral>1.1||energy>4.6);
    if(fromRoad&&Math.abs(b.x)>edge&&lateral>0&&!overspeed){
     b.x=sign*edge;b.vx=-sign*lateral*.25;b.v*=.96;return;
    }
@@ -565,6 +590,15 @@ export class Race{
   const clears=this.track.advanced&&b.air&&ballCenter(t,b)[1]-RADIUS>=t.point(b.s,sign*bound.width,t.tunnelAt(b.s)?5:WALL_HEIGHT)[1]-.002;
   if(open||clears){
    if(this.retire&&this.mode==='race'){
+    if(this.competitive){
+     const safe=cornerSpeed(p,b.grip),outward=sign*b.vx,energy=Math.max(0,outward)*Math.sqrt(b.mass/5);
+     // A brita tem uma contenção externa: apenas energia residual alta ou um
+     // salto realmente violento transpõe a proteção. Não confundir tocar a
+     // borda em baixa velocidade com uma queda.
+     const severe=clears?(energy>5.2||outward>2.5&&Math.abs(b.v)>safe*1.12):
+      bound.open>.48&&b.runoffOverspeed&&outward>2.5&&(energy>5.5||Math.abs(b.v)>safe*1.02);
+     if(!severe){b.x=sign*limit;b.vx=-sign*Math.max(.7,Math.abs(b.vx)*.38);b.v*=.86;return}
+    }
     if(strict&&open&&!clears){
      const outward=sign*b.vx;if(outward<1.2&&Math.abs(b.v)<cornerSpeed(p,b.grip)*.8){b.x=sign*limit;b.vx=0;b.v*=.72;return}
     }
@@ -738,7 +772,15 @@ export class Race{
     let resistance=drag*(draft?.32:1)+roll+(runoff?1.5:0);let next=b.v+(grav+(!this.natural&&!runoff&&t.config.id==="monaco"&&b.v<8?1.1:0)+(draft?.55:0)-Math.sign(b.v)*resistance)*dt;
     if(Math.sign(next)!==Math.sign(b.v)&&Math.abs(grav)<resistance)next=0;if(this.natural&&Math.abs(b.v)<.06&&Math.abs(grav)<resistance)next=0;b.v=next;
     // Retomada progressiva após perda de embalo em circuitos equipados.
-    if(!this.natural&&t.obstacles.length&&!runoff&&b.v<5)b.v+=Math.min(3,(5-b.v)*.85)*dt;
+    if(!this.natural&&t.obstacles.length&&!runoff&&b.v<5&&(!this.competitive||!t.contactAt(b.s).length||b.assist>0))b.v+=Math.min(3,(5-b.v)*.85)*dt;
+    // Atrito progressivo da curva, antecipando a entrada sem teletransportar
+    // nem limitar instantaneamente a velocidade. Esferas pesadas ainda podem
+    // exceder a tolerância em impactos e rampas.
+    if(this.competitive&&!runoff&&b.v>7){
+     const ahead=t.at(b.s+Math.min(8,Math.max(2,b.v*.5)));
+     const safe=Math.min(cornerSpeed(p,b.grip),cornerSpeed(ahead,b.grip))*1.03;
+     b.v-=Math.min(7.5,Math.max(0,b.v-safe)*2.4)*dt;
+    }
     const gate=t.obstacleAt(b.s);
     if(gate?.type==='fork'&&Math.abs(p.t*t.length-gate.s)<gate.span*.75&&b.v>0){
      const fast=b.x*gate.fast>0;
@@ -747,10 +789,19 @@ export class Race{
     }
     const effective=Math.max(.45,1-p.curve*b.x),outward=-p.curve*(b.v/effective)**2;
     b.vx+=(outward+9.81*p.bank-b.vx*(1.1+b.grip*2.6*gripFactor)+(this.natural?0:(this.random()-.5)*.65))*dt;
-    if(runoff){if(!this.natural&&!this.strictEscape)b.vx+=-Math.sign(b.x)*dt*7;b.vx*=Math.exp(-dt*(this.strictEscape?3.2:1.3));if(this.strictEscape){b.v*=Math.exp(-dt*.85);if(Math.abs(b.v)<.15)b.v=0;if(Math.abs(b.vx)<.12&&Math.abs(9.81*p.bank)<.7)b.vx=0}}
+    if(runoff){
+     if(this.competitive){
+      // Ombro de retorno inclinado: perde embalo na brita e tende a voltar
+      // à pista, em vez de ficar parado por toda a prova.
+      b.v*=Math.exp(-dt*.42);b.vx+=-Math.sign(b.x)*dt*4.6;b.vx*=Math.exp(-dt*2.2);
+     }else{
+      if(!this.natural&&!this.strictEscape)b.vx+=-Math.sign(b.x)*dt*7;
+      b.vx*=Math.exp(-dt*(this.strictEscape?3.2:1.3));if(this.strictEscape){b.v*=Math.exp(-dt*.85);if(Math.abs(b.v)<.15)b.v=0;if(Math.abs(b.vx)<.12&&Math.abs(9.81*p.bank)<.7)b.vx=0}
+     }
+    }
    }
    // Reboque suave quando uma esfera fica parada, recua ou permanece bloqueada.
-   if(!this.natural&&!(this.strictEscape&&runoff)&&b.assist>0){
+   if(!this.natural&&!(this.strictEscape&&runoff&&!this.competitive)&&b.assist>0){
     b.assist-=dt;
     const piece=nearestPiece(t,b),lane=piece?clearLane(t,piece,b,this.time):0;
     const reverse=b.assists>1&&piece&&b.assist>2.1;
@@ -762,7 +813,7 @@ export class Race{
    }
    // O portão deixa uma faixa permanentemente livre; em baixa velocidade o
    // guia de recuperação encaminha a esfera para essa abertura.
-   if(!this.natural&&!(this.strictEscape&&runoff)&&t.advanced&&b.v<4.8){
+   if(!this.natural&&!(this.strictEscape&&runoff&&!this.competitive)&&t.advanced&&b.v<4.8&&(!this.competitive||b.assist>0)){
     const piece=t.obstacleAt(b.s);
     if(['gate','sweeper','deflector','chicane'].includes(piece?.type)&&mod(b.s,t.length)<piece.s+.25){
      b.vx+=((clearLane(t,piece,b,this.time)-b.x)*1.9-b.vx)*dt*4;
@@ -792,7 +843,7 @@ export class Race{
    if(b.s>b.progressMark+.85){b.progressMark=b.s;b.stuck=0;}else b.stuck+=dt;
    const inGravel=Math.abs(b.x)>edge&&t.boundary(b.s).escape;
    if(!inGravel)b.runoffOverspeed=false;
-   const naturalStop=this.natural||(this.strictEscape&&inGravel);
+   const naturalStop=this.natural||(this.strictEscape&&inGravel&&!this.competitive);
    if(naturalStop){
     if((b.stuck>3.8&&Math.hypot(b.v,b.vx)<.55||b.stuck>10)&&!b.stranded){
      b.stranded=true;b.immobileSince=this.time;
@@ -801,9 +852,16 @@ export class Race{
     }
     if(b.stranded&&b.stuck===0&&Math.hypot(b.v,b.vx)>.65){b.stranded=false;b.immobileSince=null;this.emit('info',b.name+' retomou a corrida naturalmente',b)}
     if(this.flagsEnabled&&t.advanced&&b.stranded&&this.time-(b.immobileSince??this.time)>6)this.yellowUntil[this.sector(b.s)]=Math.max(this.yellowUntil[this.sector(b.s)],this.time+1);
-   }else if(b.stuck>3.8&&b.assist<=0){
-    if(this.retire&&this.mode==='race'&&b.assists>=2&&Math.abs(b.x)>edge){this.retireBall(b,'imobilizada na área de escape');continue}
-    b.assist=b.assists?2.8:1.8;b.assists++;b.stuck=0;b.progressMark=b.s;b.v=Math.max(b.v,1.8);b.vx=-b.x*.5;
+   }else if(b.stuck>(this.competitive?7.5:3.8)&&b.assist<=0){
+    if(this.retire&&this.mode==='race'&&!this.competitive&&b.assists>=2&&Math.abs(b.x)>edge){this.retireBall(b,'imobilizada na área de escape');continue}
+    b.assist=b.assists?2.8:1.8;b.assists++;b.stuck=0;b.progressMark=b.s;
+    if(this.competitive){
+     // Primeiro buscar a passagem livre; a assistência atua como mecanismo
+     // de pista temporário, mantendo colisões, posição e cronometragem.
+     b.assist=3.4;b.v=Math.max(b.v,.85);
+     const piece=nearestPiece(t,b),lane=piece?clearLane(t,piece,b,this.time):0;
+     b.vx=clamp((lane-b.x)*.6,-1.6,1.6);
+    }else{b.v=Math.max(b.v,1.8);b.vx=-b.x*.5;}
     this.emit('info',b.name+' recebeu assistência mecânica automática',b);
    }
   }
