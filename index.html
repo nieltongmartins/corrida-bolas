@@ -5,16 +5,16 @@
 <title>Arena Marble Racing · Corrida de Esferas</title>
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
-<meta name="app-version" content="1.2.0">
-<meta name="app-revision" content="1.2.0-4178b97a9ead">
-<link rel="stylesheet" href="style.css?v=1.2.0-4178b97a9ead">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.2.0-4178b97a9ead","./physics.js":"./physics.js?v=1.2.0-4178b97a9ead","./renderer.js":"./renderer.js?v=1.2.0-4178b97a9ead","./broadcast.js":"./broadcast.js?v=1.2.0-4178b97a9ead","./playback.js":"./playback.js?v=1.2.0-4178b97a9ead","./updates.js":"./updates.js?v=1.2.0-4178b97a9ead","./replay.js":"./replay.js?v=1.2.0-4178b97a9ead","./championship.js":"./championship.js?v=1.2.0-4178b97a9ead","./circuits.js":"./circuits.js?v=1.2.0-4178b97a9ead","./grand-prix.js":"./grand-prix.js?v=1.2.0-4178b97a9ead"}}</script>
+<meta name="app-version" content="1.2.1">
+<meta name="app-revision" content="1.2.1-74756771a373">
+<link rel="stylesheet" href="style.css?v=1.2.1-74756771a373">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.2.1-74756771a373","./physics.js":"./physics.js?v=1.2.1-74756771a373","./renderer.js":"./renderer.js?v=1.2.1-74756771a373","./broadcast.js":"./broadcast.js?v=1.2.1-74756771a373","./playback.js":"./playback.js?v=1.2.1-74756771a373","./updates.js":"./updates.js?v=1.2.1-74756771a373","./replay.js":"./replay.js?v=1.2.1-74756771a373","./championship.js":"./championship.js?v=1.2.1-74756771a373","./circuits.js":"./circuits.js?v=1.2.1-74756771a373","./grand-prix.js":"./grand-prix.js?v=1.2.1-74756771a373"}}</script>
 <!-- release:end -->
 </head>
 <body>
 <header class="topbar">
  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ARENA <b>MARBLE</b><small>RACING SIMULATOR</small></span></a>
- <div class="header-right"><span class="build">V1.2.0</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Modo imersivo em tela cheia" title="Modo imersivo">⛶</button></div>
+ <div class="header-right"><span class="build">V1.2.1</span><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Modo imersivo em tela cheia" title="Modo imersivo">⛶</button></div>
 </header>
 <main id="main">
  <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 class="track-title"><span id="trackFlag" aria-hidden="true" hidden></span><span id="trackName">Serra do Vento</span></h1><p id="trackMeta"></p><p id="courseInfo"></p><p id="routeKey"><span>» Acelera</span> · <span>═ Reduz</span> · <span>↔ Pino móvel</span></p></div><div class="track-picker"><label for="trackSelect">Circuito</label><div class="track-picker-controls"><select id="trackSelect" aria-label="Selecionar circuito"></select><button type="button" class="button secondary" id="trackCatalogBtn">▦ Catálogo</button></div></div></div>
@@ -63,7 +63,7 @@
     <span class="action-spacer"></span><button id="toggleCameras" type="button" aria-expanded="true" aria-controls="cameraDeck">Câmeras <span class="panel-chevron" aria-hidden="true"></span></button><button id="immersiveBtn" type="button" title="Expandir transmissão sem outros painéis">⛶ <span>Imersão</span></button>
    </div>
    <div class="live-camera-tools" id="liveCameraTools" hidden>
-    <div id="aerialControls" class="camera-extra" hidden><label for="aerialZoom">Zoom aéreo</label><button type="button" id="aerialZoomOut" aria-label="Diminuir zoom">−</button><input id="aerialZoom" type="range" min="0.1" max="4" step="0.1" value="1" aria-label="Zoom da câmera aérea"><button type="button" id="aerialZoomIn" aria-label="Aumentar zoom">+</button><button type="button" id="aerialZoomReset" title="Restaurar zoom padrão" aria-label="Restaurar zoom padrão">1,0×</button><button type="button" id="aerialFit" title="Enquadrar todo o circuito">Circuito</button></div>
+    <div id="aerialControls" class="camera-extra" hidden><label for="aerialZoom">Zoom aéreo</label><button type="button" id="aerialZoomOut" aria-label="Diminuir zoom">−</button><input id="aerialZoom" type="range" min="0.1" max="4" step="0.1" value="1" aria-label="Zoom da câmera aérea"><button type="button" id="aerialZoomIn" aria-label="Aumentar zoom">+</button><button type="button" id="aerialZoomReset" title="Restaurar zoom padrão" aria-label="Restaurar zoom padrão">1,0×</button><button type="button" id="aerialFit" title="Enquadrar todo o circuito">Circuito</button><div id="aerialMove" class="aerial-move" role="group" aria-label="Mover a visão aérea"><button type="button" id="aerialDragToggle" aria-pressed="true" title="Permitir arrastar a imagem com o dedo ou mouse">✥ Arrastar</button><div class="aerial-arrows"><button type="button" data-pan="-1,0" aria-label="Mover câmera para a esquerda" title="Esquerda">←</button><button type="button" data-pan="0,-1" aria-label="Mover câmera para frente" title="Frente">↑</button><button type="button" data-pan="0,1" aria-label="Mover câmera para trás" title="Trás">↓</button><button type="button" data-pan="1,0" aria-label="Mover câmera para a direita" title="Direita">→</button></div><button type="button" id="aerialRecenter" aria-label="Centralizar câmera aérea" title="Centralizar câmera sem alterar o zoom" disabled>◎</button></div></div>
     <div id="onboardControls" class="camera-extra" hidden><span>Visão onboard</span><div class="view-segments" role="group" aria-label="Direção da câmera onboard"><button type="button" id="onboardFront" aria-pressed="true">↑ Frente</button><button type="button" id="onboardRear" aria-pressed="false">↓ Trás</button></div></div>
    </div>
    <section id="lapHistoryPanel" class="replay-library lap-history-panel" aria-labelledby="lapHistoryTitle" hidden>
@@ -171,6 +171,6 @@
  <div class="dialog-actions"><button id="exportTrack" type="button">Exportar circuito</button><label class="button secondary file-label">Importar circuito<input id="importTrack" type="file" accept=".json,application/json"></label><button id="saveTrack" class="button primary" type="button">Salvar e pilotar</button></div>
  </dialog>
  <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=1.2.0-4178b97a9ead"></script>
+<script type="module" src="app.js?v=1.2.1-74756771a373"></script>
 </body>
 </html>

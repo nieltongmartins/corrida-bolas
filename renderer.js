@@ -289,6 +289,15 @@ export function aerialView(track,b,zoom=1,aspect=1,bounds=null){
  const blend=clamp((.35-z)/(.35-AERIAL_ZOOM_MIN),0,1);
  return {eye:follow.eye.map((v,i)=>mix(v,eye[i],blend)),target:follow.target.map((v,i)=>mix(v,target[i],blend)),fov:43};
 }
+// Converte deslocamento em pixels da tela em translação no plano XZ.
+// O eixo horizontal usa a orientação real da câmera, inclusive em túneis.
+export function aerialPanDelta(eye,target,dx,dy,height,fov=43){
+ const back=sub(eye,target),distance=Math.hypot(...back),flat=Math.hypot(back[0],back[2]);
+ if(!Number.isFinite(dx)||!Number.isFinite(dy)||!(height>0)||!(distance>0)||!(flat>1e-6))return [0,0,0];
+ const right=[back[2]/flat,0,-back[0]/flat],forward=[-back[0]/flat,0,-back[2]/flat];
+ const scale=2*distance*Math.tan(fov*PI/360)/height,vertical=scale/Math.max(.25,Math.abs(back[1])/distance);
+ return [right[0]*dx*scale-forward[0]*dy*vertical,0,right[2]*dx*scale-forward[2]*dy*vertical];
+}
 export function cameraRange(mode,eye,target){
  const distance=Math.hypot(...sub(eye,target)),wide=mode==='overview';
  // Ajustar a profundidade, os objetos distantes e a névoa juntos. Uma
@@ -372,17 +381,36 @@ export class Renderer{
  const post=new Mesh();
  for(const [y,h,r,v] of [[0,.15,1,.28],[.15,.52,1,1],[.67,.17,1,.32],[.84,.28,1,1],[1.12,POST_HEIGHT-1.12,1,.72]])
   post.cylinder([0,y,0],r,h,[v,v,v],20);
- this.post=this.buffer(post);const beam=new Mesh();beam.box([0,0,0],[1,1,1],[1,1,1]);this.beam=this.buffer(beam);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;this.director=new BroadcastDirector();this.tvDirection=null;
+ this.post=this.buffer(post);const beam=new Mesh();beam.box([0,0,0],[1,1,1],[1,1,1]);this.beam=this.buffer(beam);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.director=new BroadcastDirector();this.tvDirection=null;
  }
  buffer(m){let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
  setTrack(t){this.track=t;this.aerialBounds=aerialBounds(t);for(const b of this.static||[])this.gl.deleteBuffer(b.b);
   const mesh=terrain(t);this.static=[this.buffer(mesh),...[...mesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z}))];
-  this.eye=null;this.target=null;this.fixedState=null;this.director.reset();this.tvDirection=null}
+  this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.fixedState=null;this.director.reset();this.tvDirection=null}
  dispose(){for(const b of [...(this.static||[]),this.sphere,this.post,this.beam,this.disc,this.ring])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
  draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0,quat=[0,0,0,1]){let gl=this.gl,u=this.u;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);
  Object.values(this.a).forEach((loc,i)=>{gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12)});
  gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
+ // Desloca olho e alvo pelo mesmo vetor horizontal: não muda altura,
+ // inclinação, distância ao alvo nem campo de visão.
+ panAerial(dx,dy,height){
+  if(this.cameraMode!=='overview'||!this.eye||!this.target)return false;
+  const previous=this.aerialPan,delta=aerialPanDelta(this.eye,this.target,dx,dy,height,this.aerialFov);
+  const next=previous.map((v,i)=>v+delta[i]),length=Math.hypot(...next),limit=Math.max(40,this.aerialBounds.radius*2);
+  this.aerialPan=length<1e-8?[0,0,0]:length>limit?next.map(v=>v*limit/length):next;
+  const shift=this.aerialPan.map((v,i)=>v-previous[i]);
+  this.eye=this.eye.map((v,i)=>v+shift[i]);this.target=this.target.map((v,i)=>v+shift[i]);
+  return shift.some(v=>v!==0);
+ }
+ resetAerialPan(){
+  if(this.cameraMode==='overview'&&this.eye&&this.target){
+   this.eye=sub(this.eye,this.aerialPan);this.target=sub(this.target,this.aerialPan);
+  }
+  this.aerialPan=[0,0,0];
+ }
  camera(race,mode,selected,manual,dt,aspect=1){
+  if(mode!=='overview'&&this.cameraMode==='overview')this.resetAerialPan();
+  this.cameraMode=mode;
   if(!['broadcast','replay'].includes(mode)&&this.tvPlan){this.tvPlan=null;this.director.reset();this.tvDirection=null}
   let t=this.track,b=race.balls.find(b=>b.id===selected)||race.standings()[0],p=t.at(b.s),center=ballCenter(t,b),d=[p.tx,0,p.tz],side=[p.nx,0,p.nz],eye,target,name;
   if(mode==='preview'){
@@ -410,9 +438,12 @@ export class Renderer{
    if(onboard){({eye,target}=onboardView(t,b,this.onboardRear,true));name='Túnel · Onboard '+(this.onboardRear?'Trás':'Frente')+' · '+b.name}
    else{eye=t.point(b.s-4,b.x*.62,2.65);target=t.center(b.s,b.x);name='Túnel · '+b.id;}
   }
+  if(mode==='overview'){eye=eye.map((v,i)=>v+this.aerialPan[i]);target=target.map((v,i)=>v+this.aerialPan[i])}
   let key=String(!!inside)+mode+':'+(mode==='broadcast'?name:mode==='fixed'?name:selected)+(mode==='onboard'?':'+!!this.onboardRear:'');
   if(!this.eye||this.camKey!==key){this.eye=eye;this.target=target}else{let f=1-Math.exp(-dt*12);this.eye=this.eye.map((v,i)=>mix(v,eye[i],f));this.target=this.target.map((v,i)=>mix(v,target[i],f))}
-  this.camKey=key;this.camName=name;return mode==='overview'?(inside?clamp(43/(this.aerialZoom||1),30,72):43):mode==='onboard'?70:51;
+  this.camKey=key;this.camName=name;
+  if(mode==='overview'){this.aerialFov=inside?clamp(43/(this.aerialZoom||1),30,72):43;return this.aerialFov}
+  return mode==='onboard'?70:51;
  }
  broadcastCamera(race,dt,aspect){
   const plan=race.replayPlan||this.director.update(race,dt),key=plan.key+':'+plan.shot;
