@@ -15,11 +15,11 @@ export function mountStudio(api){
  const path=k=>remote.client.ref(remote.client.db,'marbleRooms/'+remote.room+(k?'/'+k:''));
  function drawFields(){
   for(const k of ['format','model','opacity','scale','margin'])$('studio-'+k).value=settings[k];
-  for(const k of ['clean','map','labels','director'])$('studio-'+k).checked=settings[k];
+  for(const k of ['clean','tower','map','labels','director'])$('studio-'+k).checked=settings[k];
   $('studioSend').disabled=!settings.director;
  }
  function setting(k,v){const before=settings;settings=studioSettings({...settings,[k]:v,...(k==='format'?{model:v==='16:9'?'D':'B'}:{})});if(k==='director'&&settings.director&&!before.director)program=cameraState(api.camera());save('marble-studio',settings);drawFields()}
- for(const k of ['format','model','opacity','scale','margin','clean','map','labels','director'])$('studio-'+k).onchange=e=>setting(k,e.target.type==='checkbox'?e.target.checked:e.target.value);
+ for(const k of ['format','model','opacity','scale','margin','clean','tower','map','labels','director'])$('studio-'+k).onchange=e=>setting(k,e.target.type==='checkbox'?e.target.checked:e.target.value);
  $('studioSend').onclick=()=>{program=cameraState(api.camera());status('Câmera da prévia enviada ao vivo.')};
  $('studioBtn').onclick=()=>{$('studioDialog').showModal();drawFields()};
  $('studioClose').onclick=()=>$('studioDialog').close();

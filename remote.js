@@ -21,10 +21,33 @@ function updatePicks(s){
   btn.setAttribute('aria-pressed',String(i+1===s.position));
  }
 }
-joinStudio('control',{status:(s,ok)=>{$('remoteStatus').textContent=s;$('commands').disabled=!ok;if(!ok)starting=false;updateStart()},onState:s=>{
+let flagsOpen=false,flagSignature='';
+function updateFlags(flags){
+ const btn=$('remoteFlags'),panel=$('remoteFlagPanel');
+ btn.hidden=flags?.enabled!==true;
+ if(btn.hidden)flagsOpen=false;
+ btn.dataset.active=String(!!flags?.sectors?.length);
+ btn.textContent=flags?.sectors?.length?'⚑ Amarela · '+flags.sectors.map(x=>'S'+x).join(' / '):'⚑ Bandeiras'+(flags?.total?' · '+flags.total:'');
+ btn.setAttribute('aria-expanded',String(flagsOpen));panel.hidden=!flagsOpen;
+ if(!flagsOpen)return;
+ const signature=JSON.stringify(flags);
+ if(signature===flagSignature)return;flagSignature=signature;
+ $('remoteFlagSummary').textContent=flags.sectors?.length?'Amarela em '+flags.sectors.map(x=>'S'+x).join(' / '):flags.total?'Pista liberada · '+flags.total+' ocorrências':'Nenhuma ocorrência registrada.';
+ const items=flags.history||[],list=$('remoteFlagList');
+ list.replaceChildren(...items.map(f=>{
+  const card=document.createElement('article');card.dataset.active=String(f.active);
+  const head=document.createElement('strong');head.textContent='S'+f.sector+' · '+f.name;
+  const p=document.createElement('p');p.textContent=f.reason;
+  const meta=document.createElement('small');meta.textContent='V'+f.lap+' · '+f.time+' · '+(f.active?'EM VIGOR':'ENCERRADA')+(f.count>1?' · '+f.count+' registros':'');
+  card.append(head,p,meta);return card;
+ }));
+ if(flags.total>items.length){const note=document.createElement('small');note.textContent='Últimas '+items.length+' de '+flags.total+' ocorrências.';list.append(note)}
+}
+$('remoteFlags').onclick=()=>{flagsOpen=!flagsOpen;flagSignature='';updateFlags(state?.flags)};
+joinStudio('control',{status:(s,ok)=>{$('remoteStatus').textContent=s;$('commands').disabled=!ok;if(!ok){starting=false;flagsOpen=false;updateFlags(null)}else updateFlags(state?.flags);updateStart()},onState:s=>{
  state=s;if(s.canStart!==true)starting=false;updateStart();
  $('remoteInfo').textContent='P'+s.position+' / '+s.count+' · '+s.mode;
- updatePicks(s);
+ updatePicks(s);updateFlags(s.flags);
  for(const k of ['model','format'])if(document.activeElement!==$(k))$(k).value=s[k];
  $('clean').checked=s.clean;
 },onAck:s=>{

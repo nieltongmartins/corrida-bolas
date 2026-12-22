@@ -1,10 +1,10 @@
 // Read-only program frames. The operator owns the sole Race instance.
-import {formatGap} from './physics.js';
+import {formatGap,formatTime} from './physics.js';
 export const CAMERAS=['broadcast','overview','fixed','onboard','chase','cinema'];
 export const FORMATS={'9:16':[1080,1920],'16:9':[1920,1080],'4:5':[1080,1350],'1:1':[1080,1080]};
 const bounded=(v,d,min,max)=>v!==null&&v!==''&&Number.isFinite(+v)?Math.max(min,Math.min(max,+v)):d;
 export function studioSettings(raw={}){
- return {format:Object.hasOwn(FORMATS,raw.format)?raw.format:'9:16',model:['A','B','C','D','E'].includes(raw.model)?raw.model:raw.format==='16:9'?'D':'B',opacity:bounded(raw.opacity,.82,.1,1),scale:bounded(raw.scale,1,.7,1.4),margin:bounded(raw.margin,4,1,12),clean:raw.clean===true,map:raw.map!==false,labels:raw.labels===true,director:raw.director===true};
+ return {format:Object.hasOwn(FORMATS,raw.format)?raw.format:'9:16',model:['A','B','C','D','E'].includes(raw.model)?raw.model:raw.format==='16:9'?'D':'B',opacity:bounded(raw.opacity,.82,.1,1),scale:bounded(raw.scale,1,.7,1.4),margin:bounded(raw.margin,4,1,12),clean:raw.clean===true,tower:raw.tower!==false,map:raw.map!==false,labels:raw.labels===true,director:raw.director===true};
 }
 export function cameraState(raw={}){
  return {mode:CAMERAS.includes(raw.mode)?raw.mode:'broadcast',selected:Math.round(bounded(raw.selected,1,1,100)),rank:Math.round(bounded(raw.rank,0,0,100)),manual:Math.round(bounded(raw.manual,-1,-1,1000)),zoom:bounded(raw.zoom,1,.1,10),rear:raw.rear===true,pan:Array.isArray(raw.pan)&&raw.pan.length===3?raw.pan.map(v=>bounded(v,0,-10000,10000)):[0,0,0]};
@@ -23,12 +23,39 @@ export function sanitizeCommand(c){
 }
 export const trackDescriptor=t=>({config:t.config,seed:t.layoutSeed,quantity:t.randomCount,advanced:t.advanced,level:t.competitionLevel,mix:t.obstacleMix});
 const copyBall=b=>({id:b.id,name:b.name,color:b.color,extra:b.extra||[],s:b.s,x:b.x,h:b.h||0,v:b.v,q:b.q,fallPos:b.fallPos||null,status:b.status,laps:b.laps,best:Number.isFinite(b.best)?b.best:null,finish:b.finish??null,battle:b.battle?{inventory:b.battle.inventory,effects:b.battle.effects}:null});
+// Timing uses real sensor crossings, last completed laps and official finish times.
+export function timingSnapshot(race,order=race.standings()){
+ const qual=race.mode==='qual',final=race.state==='finished',out=b=>['retired','falling','eliminated'].includes(b.status);
+ return {column:qual?'MELHOR':final?'TEMPO':'ÚLT. V',rows:order.map((b,i)=>{
+  const status=b.status==='retired'?'DNF':b.status==='eliminated'?'ELIM':b.status==='falling'?'SAÍDA':b.status==='finished'?'FIN':'';
+  const measured=qual?b.best:final?b.finish:b.last;
+  return {id:b.id,time:formatTime(measured===null?Infinity:measured),interval:i&&!out(b)&&!out(order[i-1])?formatGap(race.gap(order[i-1],b)):'—',leader:i&&!out(b)?formatGap(race.gap(order[0],b)):'—',status};
+ })};
+}
+// Keep three leaders pinned; page the other positions instead of covering the circuit.
+export function towerPage(rows,seconds,pageSize=8){
+ if(rows.length<=pageSize)return {rows,first:1,last:rows.length,pages:1,page:1};
+ const pinned=3,size=Math.max(1,pageSize-pinned),pages=Math.ceil((rows.length-pinned)/size),page=Math.floor(Math.max(0,seconds)/8)%pages,start=pinned+page*size,end=Math.min(rows.length,start+size);
+ return {rows:[...rows.slice(0,pinned),...rows.slice(start,end)],first:start+1,last:end,pages,page:page+1};
+}
+// The TV receives only currently active sectors; the authorized controller gets
+// a bounded recent history. No live warnings are superimposed on archived replay.
+export function flagSnapshot(race,history=false){
+ const enabled=race.flagsEnabled===true&&race.track?.advanced===true&&race.mode==='race';
+ const running=['running','paused'].includes(race.state),items=enabled?(race.yellowFlags||[]):[];
+ const sectors=enabled&&running?(race.yellowUntil||[]).flatMap((t,i)=>t>race.time?[i+1]:[]):[];
+ const active=f=>running&&f.until>race.time;
+ const brief=f=>({id:f.id,driverId:f.driverId,name:f.name,color:f.color,sector:f.sector,lap:f.lap,time:formatTime(f.time),reason:f.reason,count:f.count,active:active(f)});
+ const latest=items.findLast(active);
+ return {enabled,sectors,total:items.length,activeCount:items.filter(active).length,latest:latest?brief(latest):null,...(history?{history:items.slice(-30).reverse().map(brief)}:{})};
+}
 export function makeProgramFrame(race,picture,camera,settings,plan,serial){
  const source=picture||race,order=source.standings(),focus=picture?.replayPlan?.ids?.[0]||(camera.mode==='broadcast'?plan?.ids?.[0]:null)||(camera.rank?order[camera.rank-1]?.id:camera.selected),selected=order.find(b=>b.id===focus)||order[0],i=order.indexOf(selected);
  const battle=source.battle?{settings:{visual:source.battle.settings.visual},capsules:source.battle.capsules,traps:source.battle.traps.map(({hitIds,...t})=>t)}:null;
  // Sensor gaps are valid for live standings only. Do not display live gaps in a replay.
  const gap=(a,b)=>picture?'—':formatGap(race.gap(a,b));
- return {serial,time:source.time,state:source.state,previousState:source.previousState||null,mode:source.mode,laps:source.laps,balls:source.balls.map(copyBall),order:order.map(b=>b.id),battle,
+ return {serial,time:source.time,state:source.state,trackName:race.track?.config?.name||'',countdown:picture?null:race.countdown,qualLaps:race.qualLaps,
+ timing:picture?null:timingSnapshot(race,order),flags:picture?null:flagSnapshot(race),previousState:source.previousState||null,mode:source.mode,laps:source.laps,balls:source.balls.map(copyBall),order:order.map(b=>b.id),battle,
  camera:{...camera,selected:selected.id},settings,plan:picture?.replayPlan||(camera.mode==='broadcast'?plan:null),replay:!!picture,
  hud:{position:i+1,count:order.length,ahead:i>0?gap(order[i-1],selected):'—',behind:i<order.length-1?gap(selected,order[i+1]):'—',sector:race.sector(selected.s)+1}};
 }
@@ -50,6 +77,6 @@ export function readPair(hash){
 export function makeControlState(race,frame,program,settings,canStart){
  const order=race.standings();
  const position=program.rank>0?Math.min(program.rank,order.length):Math.max(1,order.findIndex(b=>b.id===(frame?.camera?.selected??program.selected))+1);
- return {position,count:order.length,mode:program.mode,clean:settings.clean,format:settings.format,model:settings.model,time:race.time,raceState:race.state,canStart:canStart===true,
+ return {position,count:order.length,mode:program.mode,clean:settings.clean,format:settings.format,model:settings.model,time:race.time,raceState:race.state,canStart:canStart===true,flags:flagSnapshot(race,true),
   picks:order.map(b=>({id:b.id,name:b.name,color:b.color,extra:b.extra||[]}))};
 }

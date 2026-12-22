@@ -244,3 +244,9 @@ Após criar a sala remota no Estúdio TV, escaneie o QR Code com a câmera do ce
 ### V1.4.4 — Largada e posições no celular
 
 No controle remoto, toque em **Iniciar corrida** para disparar a mesma largada do computador (inclusive o grid da classificação). O comando exige controle autorizado e fica indisponível durante a prova, a pausa, o replay e a edição. O seletor exibe a classificação real com número e pintura de cada esfera; toque na posição para segui-la mesmo após ultrapassagens. Publique a versão atual de `database.rules.json` no Firebase para aceitar o novo comando.
+
+### V1.5.0 — Transmissão esportiva
+
+A janela independente agora inclui cabeçalho com circuito, estado, volta e relógio; classificação lateral compacta nos modelos B/C/D com último tempo de volta (melhor volta na classificação, tempo oficial ao final), intervalo para a esfera anterior e, em 16:9, diferença para o líder. Os três primeiros permanecem visíveis; os demais alternam em grupos de cinco a cada oito segundos, sem ocupar a pista inteira. A esfera em destaque é marcada na classificação. Dados ainda não medidos aparecem como traço; abandonos e eliminações são identificados. Os modelos A/E permanecem discretos; o Estúdio TV permite desativar a classificação separadamente. Tela limpa remove todos os gráficos.
+
+A entrada e saída de replays têm cortina de 820 ms em ambas as janelas, preservando o último quadro até a cobertura. No replay, a classificação e as amarelas ao vivo ficam ocultas. Quando bandeiras estão habilitadas, a TV sinaliza os setores afetados; no controle remoto, **Bandeiras** abre a lista das últimas 30 ocorrências, com motivo, setor, volta, horário e estado em vigor/encerrada. O painel é privado ao operador e não modifica os comandos ou regras do Firebase.
