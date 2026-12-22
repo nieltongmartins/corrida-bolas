@@ -1,3 +1,4 @@
+import {POWERS} from './battle.js';
 import {obstaclePosts,obstacleBeams,obstacleWalls,POST_HEIGHT,ballCenter,gridSlot,WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
 import {BroadcastDirector} from './broadcast.js';
 const PI=Math.PI,TAU=PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
@@ -166,6 +167,18 @@ function terrain(track){
      const x=j*.4;
      m.quad(t.point(o.s-.1,x,.035),t.point(o.s+.1,x,.035),t.point(o.s+.1,x+.19,.035),t.point(o.s-.1,x+.19,.035),c);
     }
+   }
+   continue;
+  }
+  if(['boost','brake'].includes(o.type)){
+   const paint=o.type==='boost'?[.04,.63,.39]:[.87,.31,.09],rp=(s,x,h=0)=>t.point(s,x,.035+t.ramp(s,x)+h);
+   for(let j=-12;j<12;j++){
+    const a=o.s+j*o.span/12,b=o.s+(j+1)*o.span/12,la=t.widthAt(a)/2-.14,lb=t.widthAt(b)/2-.14;
+    m.quad(rp(a,-la),rp(a,la),rp(b,lb),rp(b,-lb),paint);
+   }
+   for(const d of [-.72,0,.72])for(const side of [-1,1]){
+    const sign=o.type==='boost'?1:-1,a=o.s+d,edge=t.widthAt(a)/2-.35;
+    m.quad(rp(a-.18*sign,side*edge,.017),rp(a+.2*sign,0,.017),rp(a+.4*sign,0,.017),rp(a+.02*sign,side*edge,.017),white);
    }
    continue;
   }
@@ -481,6 +494,22 @@ export class Renderer{
    }
    for(const p of posts)this.draw(this.post,t.point(p.s,p.x,.018),[p.r,1,p.r],tint,0,0,0,.45);
   }
+  if(race.battle){
+   for(const c of race.battle.capsules){
+    if(c.readyAt>race.time)continue;
+    const pos=t.point(c.s,c.x,.76),a=race.time*1.8+c.id*.17;
+    if(Math.hypot(pos[0]-this.eye[0],pos[2]-this.eye[2])>range.visibility)continue;
+    const tint=[.10,.83,1];
+    this.draw(this.ring,t.point(c.s,c.x,.05),[.75,1,.75],tint,0,0,0,1,upQuat(t.frame(c.s,c.x).up));
+    this.draw(this.beam,pos,[.85,.85,.85],tint,a,0,0,.7);
+    this.draw(this.sphere,pos,[.29,.29,.29],[.85,1,1],0,0,0,.9);
+   }
+   if(race.battle.settings?.visual!==false)for(const tr of race.battle.traps||[]){
+    if(tr.until<=race.time)continue;
+    const size=tr.id==='vortex'?2.4:.85;
+    this.draw(this.ring,t.point(tr.s,tr.x,.12),[size,1,size],rgb(POWERS[tr.id].color),0,0,0,.95,upQuat(t.frame(tr.s,tr.x).up));
+   }
+  }
   const markers=[];
   for(let b of race.balls){if(b.status==='waiting'||b.status==='eliminated'||b.status==='finished'&&!race.replayPlan?.ids.includes(b.id)&&!(mode==='broadcast'&&this.tvPlan?.kind==='finish'&&this.tvPlan.ids.includes(b.id)))continue;let p=t.at(b.s),pos=ballCenter(t,b),surface=t.frame(b.s,b.x),tilt=upQuat(surface.up);
    if(!b.fallPos)this.draw(this.disc,t.point(b.s,b.x,.055+t.ramp(b.s,b.x)),[.75,1,.72],[.09,.10,.11],0,0,0,1,tilt);
@@ -490,6 +519,13 @@ export class Renderer{
    gl.uniform3fv(this.u.uThird,rgb(stops[1]||b.color));
    gl.uniform3fv(this.u.uFourth,rgb(stops[2]||b.color));
    this.draw(this.sphere,pos,[RADIUS,RADIUS,RADIUS],rgb(b.color),0,0,1,0,b.q);
+   if(race.battle?.settings?.visual!==false&&b.battle&&b.status==='active'){
+    const entries=Object.entries(b.battle.effects).filter(([,e])=>e.until>race.time);
+    for(const [i,[key]] of entries.slice(0,3).entries()){
+     const tint=rgb(POWERS[key]?.color||'#fffefe'),radius=.83+i*.12+.05*Math.sin(race.time*9);
+     this.draw(this.ring,[pos[0],pos[1]-.15+i*.25,pos[2]],[radius,1,radius],tint,0,0,0,.95,tilt);
+    }
+   }
    if(showLabels&&mode!=='onboard'&&(b.id===selected||mode==='overview'||mode==='broadcast'||mode==='replay')){
     let v=transform(vp,[pos[0],pos[1]+1.1,pos[2]]);if(v[3]<=0)continue;let x=(v[0]/v[3]+1)*w/2,y=(1-v[1]/v[3])*h/2;if(x<0||x>w||y<0||y>h)continue;
     const focus=['broadcast','replay'].includes(mode)?this.tvPlan?.ids.includes(b.id):b.id===selected;

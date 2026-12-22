@@ -1,3 +1,13 @@
+## V1.3.0 — Marble Battle e obstáculos personalizados
+
+- **Controle de prova → Modalidade → Marble Battle** ativa 16 poderes originais de velocidade, ataque, defesa e especiais. Marble Classic e o nível Arcade continuam sendo os padrões para novos perfis; o formato de eliminação segue independente.
+- Cada ponto de coleta tem três cápsulas transversais. Por padrão são cinco pontos, reposição após cinco segundos simulados e dois espaços de inventário. A modalidade atua apenas na corrida (não na classificação ou teste individual). A posição é validada contra a largada, esteiras, túnel, escape, curvas e obstáculos.
+- Cada esfera escolhe os poderes com estratégia local e personalidade sorteada, considerando rivais, curvas, ameaças e reta final. A distribuição pode favorecer a recuperação de posições. Ataques são temporários e têm proteção contra repetição imediata; não removem as regras de física ou o risco do modo extremo.
+- Em **Configurações → Marble Battle**, personalize pontos automáticos, reposição, intervalo de ativação, estratégia, raridade, duração, intensidade, habilitação de cada poder, efeitos visuais e som sintetizado opcional. O editor permite inserir pontos manuais de três cápsulas, priorizados na montagem.
+- O rodapé mostra os dois espaços da esfera selecionada e seu estado, sem cobrir a pista (exceto na opção Tela limpa). Replays preservam cápsulas, armadilhas e poderes; o resultado individual inclui coleta, uso, ataques, defesas, ultrapassagens sob efeito e duração dos efeitos negativos. Histórico/recordes e regras de novas temporadas distinguem a modalidade e composição.
+- **Tipos de obstáculos** permite 0–25 peças aleatórias com composição personalizada exata, incluindo duas novas rampas de largura total: aceleração e desaceleração. Escolha só rampas ou qualquer mistura dos 12 tipos. A distribuição usa a semente, com opção de priorizar uniformidade. Se não houver espaço seguro, a quantidade efetiva é menor e informada; nunca há substituição por pinos ou outros tipos no modo personalizado. Peças fixadas no editor permanecem adicionais e podem ter intensidade própria.
+- O editor também permite distribuir automaticamente apenas o tipo escolhido. Preferências são persistidas e exportadas no JSON. Não há dependências externas de IA ou áudio.
+
 ## V1.2.1 — Posicionamento da câmera aérea
 
 - Na vista aérea, arraste a imagem com um dedo ou com o mouse para deslocar o enquadramento. O botão Arrastar permite desativar o gesto para voltar a rolar a página normalmente. As quatro setas ajustam a posição em relação à tela, inclusive no modo imersivo.
@@ -26,7 +36,7 @@
 
 # Arena Marble Racing — Corrida de Bolas
 
-Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.2.1**.
+Simulador 3D original de corridas de esferas em circuitos com desníveis, esteiras mecânicas e direção de TV. Versão **1.3.0**.
 
 ## Novidades da V1.0.9
 

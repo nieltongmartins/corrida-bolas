@@ -26,6 +26,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node tests/aerial-pan-browser.mjs
       - run: node tests/panels-browser.mjs
+      - run: node tests/battle-browser.mjs
       - run: node tests/browser-smoke.mjs
       - uses: actions/upload-artifact@v4
         if: always()

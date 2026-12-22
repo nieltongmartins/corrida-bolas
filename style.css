@@ -548,3 +548,30 @@ button[aria-expanded=true]>.panel-chevron{transform:translateY(2px) rotate(225de
 #aerialDragToggle[aria-pressed=true]{color:#a0efdb;border-color:#39bfa5;background:#16413d}
 @media(max-width:760px){.aerial-move{margin-left:0;flex:1 1 100%}.aerial-arrows button,#aerialRecenter{width:42px;min-height:42px}#aerialDragToggle{min-height:42px}}
 @media(max-height:500px) and (orientation:landscape){.immersive .aerial-arrows button,.immersive #aerialRecenter{width:34px;min-height:30px}.immersive #aerialDragToggle{min-height:30px}}
+
+/* Marble Battle: controles compactos, sem cobrir o palco 3D. */
+.options #battleQuick{width:auto;max-width:165px}
+.obstacle-dialog{width:min(700px,95vw)}
+.obstacle-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+.obstacle-counts label{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:7px 9px;background:#192638;border:1px solid #314158;border-radius:7px;font-size:12px}
+.obstacle-counts input{width:62px;padding:7px}
+#obstacleCountStatus{color:var(--accent);font-size:12px}
+#obstacleCountStatus[data-invalid="true"]{color:var(--red)}
+.battle-settings{border:1px solid #34465e;padding:12px;border-radius:9px;margin:10px 0}
+.battle-settings summary{cursor:pointer;font-weight:750;color:#9ce4f7}
+.battle-settings[open] summary{margin-bottom:12px}
+.power-config{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.power-config-row{display:grid;grid-template-columns:1fr repeat(3,minmax(0,60px));gap:5px;align-items:center;background:#1a293b;padding:7px;border-radius:6px;border:1px solid #304259}
+.power-config-row label{min-width:0;font-size:10px;color:var(--muted)}
+.power-config-row input[type=number]{width:100%;padding:6px 3px;font-size:12px}
+.power-config-row .toggle{font-size:12px;color:var(--text)}
+.power-hud{display:flex;align-items:center;gap:8px;border-top:1px solid #34475d;padding:4px 2px;min-width:0;flex-wrap:wrap}
+.power-hud>div:first-child{display:grid;gap:2px;flex:1;min-width:100px}
+.power-hud small{color:#9ce4f7;font-weight:750;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#powerHudStatus{color:#9baec3;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.power-slots{display:flex;gap:5px;min-width:0}
+.power-slot{background:#1c2a3a;border:1px solid var(--power-color,#44566c);color:#edf6ff;padding:4px 7px;border-radius:5px;display:flex;gap:5px;align-items:center;font-size:11px;min-width:64px;max-width:160px}
+.power-slot b{color:var(--power-color,#94a6ba);font-size:14px}
+.power-slot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.event-log .power{color:#8ce8fb}
+@media(max-width:600px){.obstacle-counts,.power-config{grid-template-columns:1fr}.power-slot{max-width:115px;font-size:10px}.power-hud{gap:4px}.power-hud small,#powerHudStatus{font-size:9px}}

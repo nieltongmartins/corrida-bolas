@@ -1,3 +1,4 @@
+import {MarbleBattle,battleSettings,hasPowerEffect} from './battle.js';
 import {GP_LAYOUTS,GP_CALENDAR} from './grand-prix.js';
 // Motor de corrida em coordenadas curvilíneas (metros, segundos, gramas).
 export const RADIUS=.60, WIDTH=7.2, STEP=1/120, WALL_HEIGHT=.82, MAX_DRIVERS=22;
@@ -12,8 +13,24 @@ export const ALL_TRACKS=[...TRACKS,...GP_LAYOUTS.filter(c=>!TRACKS.some(t=>t.id=
 export const GP_TRACKS=GP_CALENDAR.map(c=>ALL_TRACKS.find(t=>t.id===c.id));
 const mod=(x,n)=>((x%n)+n)%n, clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=x=>x*x*(3-2*x);
-export const PIECE_SPANS={fork:5.1,deflector:3.9,jump:4.5,rotor:2.15,gate:1.45,pin:1.15,moving:1.15,chicane:4.2,bumpers:2.65,sweeper:2.45};
+export const PIECE_SPANS={boost:1.45,brake:1.45,fork:5.1,deflector:3.9,jump:4.5,rotor:2.15,gate:1.45,pin:1.15,moving:1.15,chicane:4.2,bumpers:2.65,sweeper:2.45};
 export const POST_HEIGHT=1.18, BEAM_RADIUS=.14, BEAM_BOTTOM=.39, BEAM_TOP=.83, ISLAND_HEIGHT=.88;
+export const OBSTACLE_TYPES=['boost','brake','pin','moving','rotor','gate','deflector','jump','fork','chicane','bumpers','sweeper'];
+export function obstacleMix(raw){
+ if(!raw||typeof raw!=='object'||raw.mode!=='custom')return {mode:'mixed',distribution:'random',counts:{}};
+ let remains=25;const counts={};
+ for(const type of OBSTACLE_TYPES){const n=clamp(Math.round(Number(raw.counts?.[type])||0),0,remains);counts[type]=n;remains-=n;}
+ return {mode:'custom',distribution:raw.distribution==='uniform'?'uniform':'random',counts};
+}
+export function resizeObstacleMix(raw,total){
+ const mix=obstacleMix(raw);if(mix.mode!=='custom')return mix;
+ total=clamp(Math.round(Number(total)||0),0,25);const sum=Object.values(mix.counts).reduce((a,b)=>a+b,0);
+ if(!sum){mix.counts.boost=total;return mix}
+ const quotas=OBSTACLE_TYPES.map(type=>({type,value:mix.counts[type]*total/sum}));let rest=total;
+ for(const q of quotas){mix.counts[q.type]=Math.floor(q.value);rest-=mix.counts[q.type]}
+ for(const q of quotas.sort((a,b)=>(b.value%1)-(a.value%1)).slice(0,rest))mix.counts[q.type]++;
+ return mix;
+}
 export const MIXED_PIECES=['fork','moving','pin','deflector','jump','rotor','gate','bumpers','chicane','sweeper'];
 // Presets determinísticos. Personalizado mantém os controles independentes.
 export const COMPETITION_LEVELS=Object.freeze({
@@ -37,7 +54,7 @@ export function pieceIssue(t,f,others=[]){
   if(t.tunnelAt(pos))return 'Dentro de um túnel.';
   if(Math.abs(p.curve)>.137||Math.abs(p.curve)*t.widthAt(pos)/2>.57)return 'Curva fechada: procure uma reta.';
  }
- if(others.some(g=>g!==f&&PIECE_SPANS[g.type]&&Math.abs(g.start*t.length-s)<span+PIECE_SPANS[g.type]+1.45))return 'Muito perto de outro obstáculo.';
+ if(others.some(g=>g!==f&&(PIECE_SPANS[g.type]||g.type==='capsule')&&Math.abs(g.start*t.length-s)<span+(PIECE_SPANS[g.type]??1.5)+1.45))return 'Muito perto de outro obstáculo.';
  return '';
 }
 function level(t,c){
@@ -52,7 +69,7 @@ function level(t,c){
  }
  return H-(H-low)*(.80*t/c.liftStart+.20*smooth(t/c.liftStart));
 }
-export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profileLevel='custom'){
+export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profileLevel='custom',obstacleSelection=null){
  const competitiveLayout=profileLevel==='competitive';
  // Arcos tangentes cabem entre as duas retas vizinhas, sem inverter a borda interna.
  const scale=config.coordinateScale===1?1:config.points.length<=12?1.22:1.09;
@@ -184,24 +201,29 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
   return {type:f.type,s,span,fast,halfWidth:widthAt(s)/2,x:f.type==='pin'?fast*1.55:f.type==='deflector'?fast*widthAt(s)/2:f.type==='fork'?fast*.28:0,
    radius:f.type==='fork'?.54:f.type==='deflector'?1.65:f.type==='rotor'?.33:.36,phase:(i*2.399)%6.283,rate:1.65*(f.power??1),power:f.power??1,manual:true};
  });
- const planned=[],buffer=competitiveLayout?3:1.45,fits=(s,span)=>fixed.every(o=>Math.abs(o.s-s)>=span+o.span+buffer)&&planned.every(o=>Math.abs(o.s-s)>=span+o.span+buffer);
+ const mix=resizeObstacleMix(obstacleSelection,total);
+ const reserved=features.filter(f=>f.type==='capsule').map(f=>({s:f.start*length,span:1.5}));
+ const planned=[],buffer=competitiveLayout?3:1.45,fits=(s,span)=>reserved.every(o=>Math.abs(o.s-s)>=span+o.span+2.2)&&fixed.every(o=>Math.abs(o.s-s)>=span+o.span+buffer)&&planned.every(o=>Math.abs(o.s-s)>=span+o.span+buffer);
  function place(type,span){
   let best,score=-Infinity;
   for(const c of candidates){
    if(c.space<span+.33||!fits(c.s,span))continue;
    const distance=planned.reduce((d,o)=>Math.min(d,Math.abs(c.s-o.s)),length);
-   const merit=c.key+Math.min(1,distance*total/length)*1.4+(competitiveLayout?-Math.min(.8,Math.abs(c.bend)*7):type==='pin'?Math.min(.4,Math.abs(c.bend)*4):0);
+   const merit=(mix.mode==='custom'&&mix.distribution==='uniform'?.05*c.key:c.key)+Math.min(1,distance*total/length)*1.4+(competitiveLayout?-Math.min(.8,Math.abs(c.bend)*7):type==='pin'?Math.min(.4,Math.abs(c.bend)*4):0);
    if(merit>score){if(competitiveLayout&&pieceIssue({length,at,tunnelAt,widthAt},{type,start:c.s/length}))continue;score=merit;best=c}
   }
   if(best)planned.push({...best,span,type});
  }
  // No competitivo, preferir peças de passagem ampla; as peças manuais permanecem intactas.
  const types=competitiveLayout?(advanced?['fork','moving','pin','deflector','jump','pin','moving','bumpers','pin','gate']:['fork','moving','pin','deflector','pin']):advanced?MIXED_PIECES:['fork','moving','pin','deflector','pin'];
- for(let i=0;i<total;i++){
-  const type=types[i%types.length];
-  place(type,spans[type]);
+ if(mix.mode==='custom'){
+  for(const type of [...OBSTACLE_TYPES].sort((a,b)=>spans[b]-spans[a]))for(let i=0;i<mix.counts[type];i++)place(type,spans[type]);
+ }else for(let i=0;i<total;i++){
+  const type=types[i%types.length];place(type,spans[type]);
  }
- if(competitiveLayout){
+ if(mix.mode==='custom'){
+  // Nunca substituir o tipo escolhido; a quantidade efetiva é informada no painel.
+ }else if(competitiveLayout){
   // Completar com peças compactas apenas onde existe corredor suficiente.
   // A quantidade solicitada é um teto: não sacrificar a segurança da passagem.
   while(planned.length<total){
@@ -232,7 +254,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
  const nearby=Array(n).fill(null),contacts=Array(n).fill(null);
  for(const o of obstacles)for(let i=Math.floor((o.s-o.span-.1)/ds);i<=Math.ceil((o.s+o.span+.1)/ds);i++)nearby[i]=o;
  for(const o of obstacles){
-  if(o.type==='jump')continue;
+  if(['jump','boost','brake'].includes(o.type))continue;
   for(let i=Math.max(0,Math.floor((o.s-o.span-1.6)/ds));i<=Math.min(n-1,Math.ceil((o.s+o.span+1.6)/ds));i++){
    (contacts[i]??=[]).push(o);
   }
@@ -250,6 +272,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
    const h=d<.12?(d+1)/1.12:Math.max(0,1-(d-.12)/.88);
    return .78*(o.power??1)*lane*h;
   }
+  if(['boost','brake'].includes(o?.type))return Math.abs(d)<1?.11*Math.cos(d*Math.PI/2)**2:0;
   if(o?.type!=='fork')return 0;
   const h=advanced?.405-.075*clamp(x*o.fast/.65,-1,1):.19;
   return Math.abs(d)<1?h*Math.cos(d*Math.PI/2)**2*clamp((Math.min(3.45,widthAt(s)/2-.15)-Math.abs(x))*2,0,1):0;
@@ -267,7 +290,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
  const cameraStations=[...config.cameras.map((u,i)=>({s:u*length,side:i%2?1:-1,kind:'sector',name:'Câmera '+String(i+1).padStart(2,'0')})),
   ...features.filter(f=>f.type==='camera').map((f,i)=>({s:f.start*length,side:f.side,kind:f.cameraStyle||'low',name:'Personalizada '+(i+1)})),
   ...obstacles.map((o,i)=>({s:o.s,side:o.fast===1?-1:1,kind:'obstacle',name:'Obstáculo '+(i+1)}))].sort((a,b)=>a.s-b.s);
- return {layoutSeed,advanced,competitionLevel:profileLevel,obstacles,widthAt,knots,cameraStations,randomCount:total,placedRandomCount:planned.length,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
+ return {layoutSeed,advanced,competitionLevel:profileLevel,obstacles,widthAt,knots,cameraStations,randomCount:total,placedRandomCount:planned.length,obstacleMix:mix,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
@@ -442,9 +465,10 @@ export function cornerSpeed(p,grip=.5){
 }
 export const combatLaps=count=>Math.max(1,countDrivers(count)-1);
 export class Race{
- constructor(track,drivers,{laps=5,qualLaps=2,seed=2026,retire=true,driverCount=MAX_DRIVERS,autoRace=false,wallRestitution=.64,ballRestitution=.72,wallFriction=.18,flags=true,assistance=true,realisticEscape=false,raceFormat='classic',finishGrace=0,competitionLevel:level='custom'}={}){
+ constructor(track,drivers,{laps=5,qualLaps=2,seed=2026,retire=true,driverCount=MAX_DRIVERS,autoRace=false,wallRestitution=.64,ballRestitution=.72,wallFriction=.18,flags=true,assistance=true,realisticEscape=false,raceFormat='classic',finishGrace=0,competitionLevel:level='custom',battle=null}={}){
   // Chamadores históricos sem preset conservam o comportamento anterior.
   if(Object.hasOwn(COMPETITION_LEVELS,level))({assistance,retire,realisticEscape}=COMPETITION_LEVELS[level]);
+  this.battleSettings=battleSettings(battle);
   this.competitionLevel=Object.hasOwn(COMPETITION_LEVELS,level)?level:'custom';
   this.raceFormat=raceFormat==='combat'?'combat':'classic';this.assistance=assistance!==false;this.realisticEscape=realisticEscape===true;this.finishGrace=clamp(Number(finishGrace)||0,0,120);this.track=track;this.flagsEnabled=flags!==false;this.driverCount=Math.max(this.raceFormat==='combat'?2:1,countDrivers(driverCount));this.drivers=sanitizeDrivers(drivers).slice(0,this.driverCount);this.laps=this.raceFormat==='combat'?combatLaps(this.driverCount):clamp(Math.floor(+laps)||5,1,30);this.qualLaps=clamp(Math.floor(+qualLaps)||2,1,5);this.seed=seed;this.retire=retire;this.autoRace=autoRace===true;this.wallRestitution=clamp(+wallRestitution||.64,.15,.95);this.ballRestitution=clamp(+ballRestitution||.72,.15,.95);this.wallFriction=clamp(+wallFriction||.18,.03,.6);this.grid=[];this.serial=0;this.reset('race');
  }
@@ -456,6 +480,7 @@ export class Race{
    let d=this.drivers.find(d=>d.id===id),s=mode==='qual'?0:gridSlot(i).s;
    return {...d,s,h:0,vy:0,air:false,jumps:0,landings:0,sectorTimes:[],personalBestSectors:[null,null,null],lapReference:[null,null,null],lapSplits:[null,null,null],lapDelta:[null,null,null],splitLap:0,lastSector:[null,null,null],bestSector:[Infinity,Infinity,Infinity],sectorStart:null,x:mode==='qual'?0:gridSlot(i).x,v:0,vx:0,q:[0,0,0,1],omega:[0,0,0],laps:0,lapStart:null,best:Infinity,last:null,finish:null,status:mode==='qual'?'waiting':'grid',release:mode==='qual'?i*4:0,escapeTime:0,stranded:false,immobileSince:null,retiredAt:null,eliminatedLap:null,lastEscape:-999,stuck:0,progressMark:s,assist:0,assists:0,impact:0,impactKind:'',lastImpact:-999,wallHits:0,ballHits:0,obstacleHits:0,nextSensor:0,sensorTimes:[],lapTimes:[]};
   });
+  this.battle=mode==='race'&&this.battleSettings.enabled?new MarbleBattle(this,this.battleSettings):null;
  }
  openLap(id){
   if(!this.drivers.some(d=>d.id===id))throw Error('Esfera inválida');
@@ -748,6 +773,7 @@ export class Race{
   if(dt>STEP+1e-8){const n=Math.ceil(dt/STEP);for(let i=0;i<n&&this.state==='running';i++)this.step(dt/n);return}
   this.time+=dt;
   const t=this.track,previous=new Map();
+  this.battle?.update(this,dt);
   for(let b of this.balls){
    if(b.status==='waiting'||b.status==='grid'){
     if(this.time<b.release)continue;
@@ -787,6 +813,11 @@ export class Race{
      b.v+=dt*(fast?Math.max(0,(12+3*(gate.power??1))-b.v)*1.8*(gate.power??1):-Math.max(0,b.v-(5.5-1.5*(gate.power??1)))*.85*(gate.power??1));
      b.route=fast?'boost':'brake';
     }
+    if(['boost','brake'].includes(gate?.type)&&Math.abs(p.t*t.length-gate.s)<gate.span&&b.v>0){
+     const power=gate.power??1,target=gate.type==='boost'?19:4.5;
+     if(gate.type==='boost')b.v+=Math.min(9,Math.max(0,target-b.v)*2.1)*power*dt;
+     else b.v-=Math.min(15,Math.max(0,b.v-target)*3.5)*power*dt;
+    }
     const effective=Math.max(.45,1-p.curve*b.x),outward=-p.curve*(b.v/effective)**2;
     b.vx+=(outward+9.81*p.bank-b.vx*(1.1+b.grip*2.6*gripFactor)+(this.natural?0:(this.random()-.5)*.65))*dt;
     if(runoff){
@@ -823,7 +854,8 @@ export class Race{
     }
    }
    if(t.advanced&&this.mode==='race'&&this.flagsEnabled&&this.yellowUntil[this.sector(b.s)]>this.time&&b.v>12)b.v-=(b.v-12)*dt*1.5;
-   b.v=clamp(b.v,-7,23);b.vx=clamp(b.vx,-11,11);
+   const maxSpeed=this.battle?this.battle.motion(this,b,dt):23;
+   b.v=clamp(b.v,-7,maxSpeed);b.vx=clamp(b.vx,-11,11);
    const grade=t.advanced?Math.sqrt(1+(p.slope+rampSlope)**2):1;
    b.s+=b.v*dt/(Math.max(.50,1-p.curve*b.x)*grade);b.x+=b.vx*dt;
    const jump=t.advanced?t.obstacleAt(priorS):null;
@@ -838,6 +870,7 @@ export class Race{
    }
    }
    this.wallContact(b,priorS,{s:priorS,x:priorX,h:priorH});if(b.status!=='active')continue;
+   this.battle?.collect(this,b,priorS,priorX);
    if(runoff&&b.escapeTime===0&&this.time-b.lastEscape>6){this.caution(b,5,'Esfera na área de escape','runoff');this.emit('yellow',b.name+' na área de escape',b);b.lastEscape=this.time}
    b.escapeTime=runoff?b.escapeTime+dt:0;
    if(b.s>b.progressMark+.85){b.progressMark=b.s;b.stuck=0;}else b.stuck+=dt;
@@ -888,7 +921,7 @@ export class Race{
   for(let iteration=0;iteration<3;iteration++){
    const displaced=new Set();
    for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){
-    const a=active[i],b=active[j];if(a.status!=='active'||b.status!=='active')continue;
+    const a=active[i],b=active[j];if(a.status!=='active'||b.status!=='active'||hasPowerEffect(a,this.time,'ghost')||hasPowerEffect(b,this.time,'ghost'))continue;
     const ds=mod(b.s-a.s+L/2,L)-L/2;if(Math.abs(ds)>3.6||Math.abs(b.x-a.x)>2)continue;
     const pa=ballCenter(t,a),pb=ballCenter(t,b),delta=sub3(pb,pa);let d=Math.hypot(...delta);if(d>=diam)continue;
     displaced.add(a);displaced.add(b);
