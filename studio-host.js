@@ -1,5 +1,6 @@
 import {BroadcastDirector} from './broadcast.js';
 import {studioSettings,cameraState,makeProgramFrame,trackDescriptor,pairToken,shareURL,sanitizeCommand} from './studio-state.js';
+import {showPairingQR,clearPairingQR} from './studio-qr.js';
 import {parseFirebaseConfig,connectFirebase,connectionError,createRemoteRoom} from './studio-firebase.js';
 const $=id=>document.getElementById(id);
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
@@ -46,7 +47,7 @@ export function mountStudio(api){
   return true;
  }
  async function stop(){
-  const old=remote;remote=null;trackPending=false;for(const f of off)f();off=[];publishing=false;lastAck='';$('studioRemoteStart').disabled=false;$('studioRemoteStop').disabled=true;$('studioRemoteLink').value='';$('studioViewerLink').value='';$('studioRequests').replaceChildren();
+  const old=remote;remote=null;trackPending=false;for(const f of off)f();off=[];publishing=false;lastAck='';$('studioRemoteStart').disabled=false;$('studioRemoteStop').disabled=true;$('studioRemoteLink').value='';$('studioViewerLink').value='';$('studioRequests').replaceChildren();clearPairingQR($('studioPairingQR'),$('studioQRCanvas'));
   if(old)try{await old.client.remove(old.client.ref(old.client.db,'marbleRooms/'+old.room))}catch{}
   status('Sala remota encerrada. A transmissão local continua.');
  }
@@ -62,7 +63,9 @@ export function mountStudio(api){
    // The render loop must never publish or expire a room before creation is acknowledged.
    remote={config,client,room,viewer:false,controller:false};
    $('studioRemoteLink').value=shareURL('remote.html',room,config);$('studioViewerLink').value=shareURL('tv.html',room,config);
-   $('studioRemoteStop').disabled=false;status('Abra o link no outro dispositivo e autorize a solicitação.');
+   $('studioRemoteStop').disabled=false;
+   showPairingQR($('studioPairingQR'),$('studioQRCanvas'),$('studioQRHint'),$('studioRemoteLink').value);
+   status('Escaneie o QR Code ou abra o link do controle e autorize a solicitação.');
    off.push(client.onValue(client.ref(client.db,'.info/connected'),async s=>{if(!remote||remote.room!==room)return;try{if(s.val()){await client.onDisconnect(path('online')).set(false);await client.set(path('online'),true)}else status('Firebase desconectado; controles locais permanecem ativos.')}catch(e){status(connectionError(e))}}));
    off.push(client.onValue(path('join'),s=>{if(!remote)return;const el=$('studioRequests');el.replaceChildren();for(const [uid,role] of Object.entries(s.val()||{})){
     if((role==='tv'&&remote.viewer)||(role==='control'&&remote.controller))continue;

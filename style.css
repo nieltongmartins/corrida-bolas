@@ -581,3 +581,12 @@ button[aria-expanded=true]>.panel-chevron{transform:translateY(2px) rotate(225de
 @media(max-width:760px){.topbar{height:auto;min-height:60px;gap:8px;padding-block:8px}.header-right{justify-content:flex-end;gap:5px}.brand{flex-shrink:0}.header-right .button{padding-inline:7px}}@media(max-width:380px){.brand-icon{display:none}.header-right .button{font-size:10px;padding-inline:5px}}
 /* Guarantee readable timing values in the compact legacy footer as well. */
 @media(max-width:760px){#tvBody .tv-row>b{font-size:11px}}
+
+/* Pairing is only shown in the operator's studio, never in the TV output. */
+.studio-pairing-qr[hidden],.studio-pairing-qr canvas[hidden]{display:none}
+.studio-pairing-qr{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:center;padding:16px;margin-top:14px;border:1px solid #31465c;border-radius:12px;background:#101c29}
+.studio-pairing-qr>div{flex:1;min-width:min(180px,100%)}
+.studio-pairing-qr h3{margin:0 0 8px;color:#e4f1ff;font-size:16px}
+.studio-pairing-qr p{margin:0;line-height:1.5;color:#bed3e6}
+.studio-pairing-qr canvas{display:block;background:#fff;width:320px;max-width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated;border-radius:2px}
+#studioDialog .studio-advanced-firebase{margin:8px 0 12px;padding:8px 10px}
