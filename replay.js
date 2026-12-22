@@ -3,14 +3,16 @@ const SAMPLE=1/24,HISTORY=10,CLIP=4.4;
 export const MAX_HIGHLIGHTS=96,MAX_FLAG_CLIPS=120;
 const PRE=2.6,POST=2.1;
 const lerp=(a,b,t)=>a+(b-a)*t;
-const snapshot=(race)=>({time:race.time,order:race.standings().map(b=>b.id),balls:race.balls.map(b=>({
+const battleSnapshot=race=>race.battle?{settings:{visual:race.battle.settings.visual},capsules:race.battle.capsules.map(c=>({...c})),traps:race.battle.traps.map(({hitIds,...tr})=>({...tr}))}:null;
+const snapshot=(race)=>({time:race.time,battle:battleSnapshot(race),order:race.standings().map(b=>b.id),balls:race.balls.map(b=>({
+ battle:b.battle?{inventory:b.battle.inventory.slice(),effects:Object.fromEntries(Object.entries(b.battle.effects).map(([k,e])=>[k,{...e}])),personality:b.battle.personality,last:b.battle.last}:null,
  id:b.id,name:b.name,color:b.color,extra:b.extra?.slice(),s:b.s,x:b.x,h:b.h||0,air:b.air,v:b.v,vx:b.vx,q:[...b.q],
  fallPos:b.fallPos?.slice(),retireReason:b.retireReason,status:b.status,laps:b.laps,lapStart:b.lapStart,finish:b.finish,best:b.best,last:b.last,lapSplits:b.lapSplits?.slice(),lapDelta:b.lapDelta?.slice(),lastLapSplits:b.lastLapSplits?.slice(),lastLapDelta:b.lastLapDelta?.slice(),stranded:b.stranded,eliminatedLap:b.eliminatedLap,finishReason:b.finishReason
 }))});
 function interpolate(a,b,t){
  if(!b||a===b)return {...a,time:t,order:a.order.slice(),balls:a.balls.map(x=>({...x,q:x.q.slice(),extra:x.extra?.slice(),fallPos:x.fallPos?.slice()}))};
  const k=Math.max(0,Math.min(1,(t-a.time)/(b.time-a.time||1)));
- return {time:t,order:(k<.5?a.order:b.order).slice(),balls:a.balls.map(x=>{
+ return {time:t,battle:(k<.5?a:b).battle,order:(k<.5?a.order:b.order).slice(),balls:a.balls.map(x=>{
   const y=b.balls.find(p=>p.id===x.id);if(!y)return x;
   const q=x.q.map((v,i)=>lerp(v,y.q[i]*(x.q.reduce((sum,n,j)=>sum+n*y.q[j],0)<0?-1:1),k)),l=Math.hypot(...q)||1;
   return {...(k<.5?x:y),extra:(k<.5?x:y).extra?.slice(),fallPos:(k<.5?x:y).fallPos?.slice(),s:lerp(x.s,y.s,k),x:lerp(x.x,y.x,k),h:lerp(x.h,y.h,k),...(x.fallPos&&y.fallPos?{fallPos:x.fallPos.map((v,i)=>lerp(v,y.fallPos[i],k))}:{}),v:lerp(x.v,y.v,k),q:q.map(v=>v/l)};
@@ -212,7 +214,7 @@ export class ReplayDirector{
  photoView(live){
   if(!this.photo)return null;
   const {frame:f,ids}=this.photo;
-  return {serial:live.serial,mode:'race',state:'running',time:f.time,laps:live.laps,balls:f.balls,
+  return {serial:live.serial,mode:'race',state:'running',time:f.time,laps:live.laps,battle:f.battle,balls:f.balls,
    standings:()=>f.order.map(id=>f.balls.find(b=>b.id===id)).filter(Boolean),
    replayPlan:{kind:'replay',ids,positions:[1,2],shot:2,key:'photo-finish'}};
  }
@@ -229,7 +231,7 @@ export class ReplayDirector{
   const frames=p.clip.frames;
   while(p.index+1<frames.length&&frames[p.index+1].time<=p.cursor)p.index++;
   const f=interpolate(frames[p.index],frames[p.index+1],p.cursor),ids=p.clip.ids;
-  return {serial:live.serial,mode:live.mode,state:'running',time:f.time,laps:live.laps,balls:f.balls,
+  return {serial:live.serial,mode:live.mode,state:'running',time:f.time,laps:live.laps,battle:f.battle,balls:f.balls,
    standings:()=>f.order.map(id=>f.balls.find(b=>b.id===id)).filter(Boolean),
    replayPlan:{kind:'replay',ids,positions:ids.map(id=>f.order.indexOf(id)+1),shot:p.clip.type==='finish'?2:0,key:'replay:'+(p.clip.key||p.clip.time)}};
  }

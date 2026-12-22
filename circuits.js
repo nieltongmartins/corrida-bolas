@@ -1,3 +1,4 @@
+import {capsuleIssue} from './battle.js';
 import {makeTrack,WIDTH,PIECE_SPANS,pieceIssue,MIXED_PIECES} from './physics.js';
 export const VIADUCT={
  id:'viaduto',name:'Viaduto das Águias',tag:'Montanha · cruzamento em desnível',theme:'mountain',overpass:true,
@@ -16,6 +17,9 @@ export const ELEMENTS={
  rotor:{name:'Obstáculo giratório',color:'#ff994c'},
  gate:{name:'Portão móvel',color:'#62cfff'},
  deflector:{name:'Defletor lateral',color:'#f4e1a1'},
+ boost:{name:'Rampa aceleradora',color:'#35dfb2'},
+ brake:{name:'Rampa desaceleradora',color:'#ff8f51'},
+ capsule:{name:'Ponto de poderes (3 cápsulas)',color:'#65e6ff'},
  jump:{name:'Rampa de salto',color:'#4b9fff'},
  fork:{name:'Bifurcação rápida / lenta',color:'#35dfb2'},
  chicane:{name:'Chicane alternada',color:'#f77f70'},
@@ -91,6 +95,7 @@ export function featureIssue(t,f,others=[]){
  if(ELEMENTS[f.type]?.segment)return sectionIssue(t,f,others);
  if(PIECE_SPANS[f.type])return pieceIssue(t,f,others);
  if(f.type==='camera')return '';
+ if(f.type==='capsule')return capsuleIssue(t,f.start*t.length,others.filter(g=>g!==f&&(PIECE_SPANS[g.type]||g.type==='capsule')).map(g=>({s:g.start*t.length,span:PIECE_SPANS[g.type]??1.5})));
  const s=f.start*t.length,p=t.at(s);
  if(t.tunnelAt(s)||p.lift)return 'Dentro de túnel ou esteira.';
  if(Math.abs(p.curve)>.06)return 'Instalação precisa de uma reta.';
@@ -122,7 +127,7 @@ export function suggestPlacement(raw,index,feature=raw.features?.[index]){
   const candidate={...feature,start:s/L,...(dist?{end:(s+dist)/L}:{})};
   if(!featureIssue(t,candidate,others)){
    // Um novo trecho não pode invadir peças manuais que já estejam válidas.
-   if(ELEMENTS[candidate.type].segment&&['lift','tunnel','escape'].includes(candidate.type)&&others.some(g=>PIECE_SPANS[g.type]&&g.start*L+PIECE_SPANS[g.type]+.5>=s&&g.start*L-PIECE_SPANS[g.type]-.5<=s+dist))continue;
+   if(ELEMENTS[candidate.type].segment&&['lift','tunnel','escape'].includes(candidate.type)&&others.some(g=>(PIECE_SPANS[g.type]||g.type==='capsule')&&g.start*L+(PIECE_SPANS[g.type]??1.5)+.5>=s&&g.start*L-(PIECE_SPANS[g.type]??1.5)-.5<=s+dist))continue;
    return candidate;
   }
  }

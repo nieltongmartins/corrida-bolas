@@ -1,4 +1,5 @@
-import {TRACKS,ALL_TRACKS,GP_TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,countDrivers,formatTime,formatGap,STEP,MAX_DRIVERS,PIECE_SPANS,combatLaps,COMPETITION_LEVELS,competitionRules} from './physics.js';
+import {POWERS,battleSettings} from './battle.js';
+import {TRACKS,ALL_TRACKS,GP_TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,countDrivers,formatTime,formatGap,STEP,MAX_DRIVERS,PIECE_SPANS,combatLaps,COMPETITION_LEVELS,competitionRules,OBSTACLE_TYPES,obstacleMix,resizeObstacleMix} from './physics.js';
 import {Renderer,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX} from './renderer.js';
 import {BroadcastGraphics,ReplayWipe,lapClockState,sectorComparison} from './broadcast.js';
 import {advancePlayback,sanitizePace} from './playback.js';
@@ -31,13 +32,14 @@ const COMPETITION_HELP={
 function readPrefs(){try{return JSON.parse(localStorage.getItem(STORAGE)||'{}')}catch{return {}}}
 function settingsFrom(raw={}){
  if(!raw||typeof raw!=='object')raw={};
- return {obstacles:Number.isInteger(raw.obstacles)?clamp(raw.obstacles,0,25):8,track:catalog().some(t=>t.id===raw.track)?raw.track:TRACKS[0].id,advanced:raw.advanced!==false,flags:raw.flags!==false,replays:raw.replays!==false,laps:clamp(Math.floor(+raw.laps)||5,1,30),qualLaps:clamp(Math.floor(+raw.qualLaps)||2,1,5),seed:clamp(Math.floor(+raw.seed)||2026,1,2147483647),...competitionRules(raw),finishGrace:clamp(Math.round(Number(raw.finishGrace)||45),15,120),raceFormat:raw.raceFormat==='combat'?'combat':'classic',driverCount:Math.max(raw.raceFormat==='combat'?2:1,countDrivers(raw.driverCount)),autoRace:raw.autoRace!==false,wallRestitution:clamp(Number(raw.wallRestitution)||.64,.15,.95),ballRestitution:clamp(Number(raw.ballRestitution)||.72,.15,.95),wallFriction:clamp(Number(raw.wallFriction)||.18,.03,.6),graphicsMode:['auto','clean','panel'].includes(raw.graphicsMode)?raw.graphicsMode:'auto',basePace:sanitizePace(raw.basePace),showMap:raw.showMap!==false,showLabels:raw.showLabels===true,drivers:sanitizeDrivers(raw.drivers)};
+ const obstacles=Number.isInteger(raw.obstacles)?clamp(raw.obstacles,0,25):8;
+ return {obstacles,obstacleMix:resizeObstacleMix(raw.obstacleMix,obstacles),battle:battleSettings(raw.battle),track:catalog().some(t=>t.id===raw.track)?raw.track:TRACKS[0].id,advanced:raw.advanced!==false,flags:raw.flags!==false,replays:raw.replays!==false,laps:clamp(Math.floor(+raw.laps)||5,1,30),qualLaps:clamp(Math.floor(+raw.qualLaps)||2,1,5),seed:clamp(Math.floor(+raw.seed)||2026,1,2147483647),...competitionRules(raw),finishGrace:clamp(Math.round(Number(raw.finishGrace)||45),15,120),raceFormat:raw.raceFormat==='combat'?'combat':'classic',driverCount:Math.max(raw.raceFormat==='combat'?2:1,countDrivers(raw.driverCount)),autoRace:raw.autoRace!==false,wallRestitution:clamp(Number(raw.wallRestitution)||.64,.15,.95),ballRestitution:clamp(Number(raw.ballRestitution)||.72,.15,.95),wallFriction:clamp(Number(raw.wallFriction)||.18,.03,.6),graphicsMode:['auto','clean','panel'].includes(raw.graphicsMode)?raw.graphicsMode:'auto',basePace:sanitizePace(raw.basePace),showMap:raw.showMap!==false,showLabels:raw.showLabels===true,drivers:sanitizeDrivers(raw.drivers)};
 }
 let prefs=settingsFrom(readPrefs()),track;
-try{track=makeTrack(catalog().find(t=>t.id===prefs.track),prefs.seed,prefs.obstacles,prefs.advanced,prefs.competitionLevel)}
-catch{prefs.track=TRACKS[0].id;track=makeTrack(TRACKS[0],prefs.seed,prefs.obstacles,prefs.advanced,prefs.competitionLevel)}
+try{track=makeTrack(catalog().find(t=>t.id===prefs.track),prefs.seed,prefs.obstacles,prefs.advanced,prefs.competitionLevel,prefs.obstacleMix)}
+catch{prefs.track=TRACKS[0].id;track=makeTrack(TRACKS[0],prefs.seed,prefs.obstacles,prefs.advanced,prefs.competitionLevel,prefs.obstacleMix)}
 let race=new Race(track,prefs.drivers,prefs),renderer=null,mode='broadcast',selected=1,manual=-1,accum=0,last=performance.now(),lastUI=0,lastMap=0,shownResults=false,toastTimer,formBase=null;
-let rank=0,incidentSignature='',resultReplay=false,finishAt=0;
+let lastPowerHud='',rank=0,incidentSignature='',resultReplay=false,finishAt=0;
 let reviewOpen=false,reviewList=[],reviewIndex=-1,reviewEndedAt=0;
 let aerialZoom=1,onboardRear=false,aerialDragEnabled=true,aerialDrag=null;const wipe=new ReplayWipe(),reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
 $('shuffle').onclick=()=>{
@@ -90,25 +92,25 @@ function refreshTrackOptions(){const select=$('trackSelect');groupedTracks(selec
 refreshTrackOptions();
 for(let n=1;n<=MAX_DRIVERS;n++){addOption($('driverCount'),n,n);addOption($('configCount'),n,n)}
 $('obstacles').onchange=e=>{
- prefs.obstacles=clamp(Math.round(Number(e.target.value)||0),0,25);
- if(!setTrack(prefs.track)){prefs.obstacles=track.randomCount;$('obstacles').value=prefs.obstacles}
+ const previous=prefs;prefs=settingsFrom({...prefs,obstacles:clamp(Math.round(Number(e.target.value)||0),0,25)});
+ if(!setTrack(prefs.track)){prefs=previous;updateOptions()}
 };
 function updateOptions(){
- $('obstacles').value=prefs.obstacles;
+ $('obstacles').value=prefs.obstacles;$('battleQuick').value=prefs.battle.enabled?'battle':'classic';
  $('trackSelect').value=prefs.track;$('competitionQuick').value=prefs.competitionLevel;$('raceFormat').value=prefs.raceFormat;$('laps').value=prefs.raceFormat==='combat'?combatLaps(prefs.driverCount):prefs.laps;$('driverCount').value=prefs.driverCount;$('graphicsMode').value=prefs.graphicsMode;$('mapToggle').checked=prefs.showMap;$('labelsToggle').checked=prefs.showLabels;applyMapVisibility();if(selected>prefs.driverCount)selected=1;
  $('selectedDriver').replaceChildren();for(let d of prefs.drivers.slice(0,prefs.driverCount))addOption($('selectedDriver'),d.id,String(d.id).padStart(2,'0')+' · '+d.name);$('selectedDriver').value=selected;
  $('fixedCam').replaceChildren();addOption($('fixedCam'),-1,'Automática · passagem');track.cameraStations.forEach((c,i)=>addOption($('fixedCam'),i,c.name));$('fixedCam').value=manual;
  const counts=track.obstacles.reduce((m,o)=>{m[o.type]=(m[o.type]||0)+1;return m},{});
  $('courseInfo').textContent=track.obstacles.length?
-  Object.entries({pin:'pinos fixos',moving:'móveis',deflector:'defletores',fork:'bifurcações',jump:'rampas de salto',rotor:'giradores',gate:'portões',chicane:'chicanes',bumpers:'trios elásticos',sweeper:'braços oscilantes'}).filter(([k])=>counts[k]).map(([k,label])=>counts[k]+' '+label).join(' · '):'Pista livre';
+  Object.entries({boost:'rampas aceleradoras',brake:'rampas desaceleradoras',pin:'pinos fixos',moving:'móveis',deflector:'defletores',fork:'bifurcações',jump:'rampas de salto',rotor:'giradores',gate:'portões',chicane:'chicanes',bumpers:'trios elásticos',sweeper:'braços oscilantes'}).filter(([k])=>counts[k]).map(([k,label])=>counts[k]+' '+label).join(' · '):'Pista livre';
  $('routeKey').hidden=!track.obstacles.length;
- $('trackName').textContent=track.config.name;const gp=GP_METADATA[track.config.id];$('trackFlag').hidden=!gp;$('trackFlag').textContent=gp?.flag||'';$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.belts.length+' '+(track.belts.length===1?'esteira mecânica':'esteiras mecânicas'))+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos'+(track.placedRandomCount<track.randomCount?' ('+track.placedRandomCount+' de '+track.randomCount+' aleatórios solicitados; limite seguro)':'')+(track.obstacles.some(o=>o.manual)?' ('+track.obstacles.filter(o=>o.manual).length+' fixados no editor)':'');$('entryCount').textContent=prefs.driverCount+' inscrições';
+ $('trackName').textContent=track.config.name;const gp=GP_METADATA[track.config.id];$('trackFlag').hidden=!gp;$('trackFlag').textContent=gp?.flag||'';$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.belts.length+' '+(track.belts.length===1?'esteira mecânica':'esteiras mecânicas'))+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos'+(track.placedRandomCount<track.randomCount?' ('+track.placedRandomCount+' de '+track.randomCount+' aleatórios solicitados; limite seguro)':'')+(track.obstacles.some(o=>o.manual)?' ('+track.obstacles.filter(o=>o.manual).length+' fixados no editor)':'');$('entryCount').textContent=prefs.driverCount+' inscrições';if(race.battle)$('trackMeta').textContent+=' · '+race.battle.capsules.length/3+' pontos de poder'+(race.battle.capsules.length/3<prefs.battle.rows&&prefs.battle.automatic?' (limite seguro)':'');
 }
 function applyMapVisibility(){$('miniMap').hidden=!prefs.showMap;$('transmissionFooter').classList.toggle('map-off',!prefs.showMap)}
 function createRace(keepGrid=false){stopAerialDrag();if(reviewOpen)closeHighlights(false);setReplayPanel();incidentSignature='';resultReplay=false;let grid=keepGrid?race.grid:[];race=new Race(track,prefs.drivers,prefs);race.grid=grid;race.reset('race');replay.reset(race);accum=0;shownResults=false;finishAt=0;graphics.reset(-1,performance.now());updateOptions();updateUI();}
 function setTrack(id){
  let next;
- try{next=makeTrack(catalog().find(t=>t.id===id),prefs.seed,prefs.obstacles,prefs.advanced,prefs.competitionLevel)}
+ try{next=makeTrack(catalog().find(t=>t.id===id),prefs.seed,prefs.obstacles,prefs.advanced,prefs.competitionLevel,prefs.obstacleMix)}
  catch(e){$('trackSelect').value=prefs.track;toast('Não foi possível montar este traçado com os obstáculos atuais.');return false}
  prefs.track=id;track=next;manual=-1;renderer?.setTrack(track);createRace();save();return true
 }
@@ -120,10 +122,10 @@ $('cameraButtons').addEventListener('click',e=>{let b=e.target.closest('button[d
 $('fixedCam').addEventListener('change',e=>{manual=+e.target.value;if(renderer)renderer.eye=null});
 $('selectedDriver').addEventListener('change',e=>{selected=+e.target.value;updateUI()});
 function chooseTrack(id){
- const previous=prefs.obstacles,config=catalog().find(t=>t.id===id);
+ const previous=prefs,config=catalog().find(t=>t.id===id);
  if(!config)return false;
- if(config.id.startsWith('custom-')&&Number.isInteger(config.randomObstacles))prefs.obstacles=config.randomObstacles;
- if(!setTrack(id)){prefs.obstacles=previous;return false}return true;
+ if(config.id.startsWith('custom-')&&Number.isInteger(config.randomObstacles))prefs=settingsFrom({...prefs,obstacles:config.randomObstacles});
+ if(!setTrack(id)){prefs=previous;updateOptions();return false}return true;
 }
 $('trackSelect').addEventListener('change',e=>chooseTrack(e.target.value));
 $('competitionQuick').onchange=e=>{
@@ -182,6 +184,7 @@ $('driverCount').addEventListener('change',e=>{prefs.driverCount=Math.max(prefs.
 $('graphicsMode').addEventListener('change',e=>{prefs.graphicsMode=e.target.value;graphics.reset(-1,performance.now());save();updateUI()});
 $('mapToggle').onchange=e=>{prefs.showMap=e.target.checked;applyMapVisibility();save();if(prefs.showMap)drawMap()};
 $('labelsToggle').onchange=e=>{prefs.showLabels=e.target.checked;save()};
+$('battleQuick').onchange=e=>{prefs.battle=battleSettings({...prefs.battle,enabled:e.target.value==='battle'});createRace();save();toast(prefs.battle.enabled?'Marble Battle ativado · '+race.battle.capsules.length/3+' pontos de coleta':'Marble Classic ativado')};
 $('raceFormat').onchange=e=>{prefs.raceFormat=e.target.value;if(prefs.raceFormat==='combat'){prefs.driverCount=Math.max(2,prefs.driverCount)}createRace();save();if(prefs.raceFormat==='combat')toast('Combate: '+combatLaps(prefs.driverCount)+' voltas · um eliminado por volta')};
 $('laps').addEventListener('change',e=>{if(prefs.raceFormat==='combat'){e.target.value=combatLaps(prefs.driverCount);return}prefs.laps=clamp(Math.floor(+e.target.value)||5,1,30);e.target.value=prefs.laps;race.laps=prefs.laps;save();updateUI()});
 function startSession(which){
@@ -454,10 +457,10 @@ function updateUI(){
  updatePicks(race.standings());
  let busy=reviewOpen||['running','countdown','paused','intermission'].includes(race.state)||!!replay.playing,order=race.standings(),leader=order[0],b=race.balls.find(x=>x.id===selected)||leader,best=Math.min(...race.balls.map(b=>b.best)),qual=race.mode==='qual';
  let status={ready:'PRÉ-LARGADA',countdown:'LARGADA',running:race.catchup?'APURANDO RESULTADOS':'EM PROVA',paused:'PAUSADO',intermission:'GRID DEFINIDO',finished:'FINALIZADA'}[race.state];
- $('statusText').textContent=status;$('statusDot').className='status-dot '+race.state;$('sessionText').textContent=qual?'CLASSIFICAÇÃO':race.combat?'COMBATE':'CORRIDA';$('lapText').textContent=Math.min((qual?race.qualLaps:race.laps),leader.laps+(race.state==='ready'||race.state==='finished'?0:1))+' / '+(qual?race.qualLaps:race.laps);$('clock').textContent=formatTime(race.time);
+ $('statusText').textContent=status;$('statusDot').className='status-dot '+race.state;$('sessionText').textContent=qual?'CLASSIFICAÇÃO':race.battle?'MARBLE BATTLE':race.combat?'COMBATE':'CORRIDA';$('lapText').textContent=Math.min((qual?race.qualLaps:race.laps),leader.laps+(race.state==='ready'||race.state==='finished'?0:1))+' / '+(qual?race.qualLaps:race.laps);$('clock').textContent=formatTime(race.time);
  $('activeCount').textContent=race.balls.filter(b=>!['retired','finished','eliminated','falling'].includes(b.status)).length+' / '+race.driverCount;$('bestTime').textContent=formatTime(best);
  $('champBtn').disabled=busy||!!replay.playing;$('editorBtn').disabled=busy||!!replay.playing;$('historyBtn').disabled=busy||!!replay.playing;$('lastReplay').disabled=reviewOpen;updateCameraTools();renderReplayLibrary();
- $('trackSelect').disabled=busy;$('trackCatalogBtn').disabled=busy;$('raceFormat').disabled=busy;$('competitionQuick').disabled=busy;$('laps').disabled=busy||prefs.raceFormat==='combat';$('driverCount').disabled=busy;$('settingsBtn').disabled=busy;$('shuffle').disabled=busy;$('solo').disabled=busy;$('obstacles').disabled=busy;$('screenPlay').hidden=busy||race.state!=='ready';$('startQual').disabled=busy;$('startRace').disabled=busy;$('pauseBtn').disabled=!busy||reviewOpen;$('resetBtn').disabled=reviewOpen;$('pauseBtn').textContent=race.state==='paused'?'▶ Retomar':'Ⅱ Pausar';
+ $('trackSelect').disabled=busy;$('trackCatalogBtn').disabled=busy;$('raceFormat').disabled=busy;$('battleQuick').disabled=busy;$('obstacleTypesBtn').disabled=busy;$('competitionQuick').disabled=busy;$('laps').disabled=busy||prefs.raceFormat==='combat';$('driverCount').disabled=busy;$('settingsBtn').disabled=busy;$('shuffle').disabled=busy;$('solo').disabled=busy;$('obstacles').disabled=busy;$('screenPlay').hidden=busy||race.state!=='ready';$('startQual').disabled=busy;$('startRace').disabled=busy;$('pauseBtn').disabled=!busy||reviewOpen;$('resetBtn').disabled=reviewOpen;$('pauseBtn').textContent=race.state==='paused'?'▶ Retomar':'Ⅱ Pausar';
  $('startQual').textContent=prefs.autoRace?'Classificar + corrida':'Classificar';$('startRace').textContent=race.grid.length?'▶ Corrida (grid)':'▶ Iniciar corrida';$('liveText').textContent={running:race.catchup?'APURANDO':'AO VIVO',paused:'PAUSA',ready:'PRÉ-LARGADA',countdown:'LARGADA',intermission:'GRID',finished:'FINAL'}[race.state];$('liveBadge').dataset.state=race.state;
  $('timingMetric').textContent='DIF. P1';$('timingMode').textContent=qual?'TEMPO':'POSIÇÃO';$('gridStatus').textContent=race.grid.length?'Grid da classificação definido':qual?'Melhor volta define o grid':'Grid inicial por numeração';
  $('countdown').hidden=race.state!=='countdown';$('countdown').textContent=String(Math.max(1,Math.ceil(race.countdown)));
@@ -472,7 +475,7 @@ function updateUI(){
  }
  $('main').classList.toggle('tv-clean',busy&&prefs.graphicsMode!=='panel');
  $('tvLap').textContent=race.state==='intermission'?'GRID DE LARGADA':qual?'CLASSIF. '+Math.min(race.qualLaps,leader.laps+1)+'/'+race.qualLaps:race.state==='ready'?'PRÉ-LARGADA':race.catchup?'APURAÇÃO FINAL':race.combat&&race.state==='finished'?'COMBATE · FINAL':race.combat?'COMBATE '+Math.min(race.laps,race.combatRound+1)+'/'+race.laps:'VOLTA '+Math.min(race.laps,leader.laps+1)+'/'+race.laps;
- updateTVClocks();
+ updateTVClocks();updatePowerHud(b);
  const flags=(race.yellowUntil||[]).map((end,i)=>end>race.time?'S'+(i+1):null).filter(Boolean);
  $('sectorFlag').hidden=!flags.length||race.state!=='running'||!!replay.playing;
  $('sectorFlag').textContent=flags.length?'⚑ AMARELA '+flags.join(' / '):'';renderFlags();
@@ -668,6 +671,7 @@ $('highlightSeek').oninput=()=>{replay.seekHighlight(+$('highlightSeek').value/1
 function renderResultLaps(){
  const id=+$('resultLapDriver').value,b=race.balls.find(x=>x.id===id),leader=race.standings()[0],target=$('resultLapTimes');target.replaceChildren();
  $('resultLapSummary').textContent=b?'Melhor volta: '+formatTime(b.best)+' · Tempo total: '+formatTime(b.finish)+(b.eliminatedLap?' · Eliminada na V'+b.eliminatedLap+' às '+formatTime(b.eliminatedAt):b.retireReason?' · '+b.retireReason:''):'';
+ if(b?.battle){const st=b.battle.stats;$('resultLapSummary').textContent+=' · Poderes: '+st.collected+' coletados / '+st.used+' usados · '+st.hits+' acertos · '+st.received+' sofridos · '+st.defended+' defesas · '+st.passes+' ultrapassagens sob efeito · '+st.lost.toFixed(1)+' s sob ataque'}
  if(!b?.lapTimes.length){target.textContent=b?.retireReason||'Nenhuma volta registrada.';return}
  b.lapTimes.forEach((time,i)=>{const item=document.createElement('div'),name=document.createElement('span'),value=document.createElement('b'),delta=document.createElement('small');
   name.textContent='V'+(i+1);value.textContent=formatTime(time);const ref=b.best;delta.textContent=Number.isFinite(ref)?(time-ref>=0?'+':'−')+Math.abs(time-ref).toFixed(3)+' s vs. melhor':'—';
@@ -692,7 +696,7 @@ function showResults(showDialog=true){
   if(imageView)try{renderer.render(imageView,'replay',imageView.replayPlan.ids[0],-1,0,true);$('photoImage').src=$('scene').toDataURL('image/jpeg',.84);$('photoImage').hidden=false}catch{}
  }
 
- $('resultSub').textContent=(qual?'GRID DE LARGADA':'RESULTADO OFICIAL')+' · '+COMPETITION_LABELS[race.competitionLevel];$('resultTitle').textContent=qual?'Classificação concluída':race.combat?'Combate concluído':race.winBySurvival?'Vitória por sobrevivência':'Bandeirada final';
+ $('resultSub').textContent=(qual?'GRID DE LARGADA':'RESULTADO OFICIAL')+(race.battle?' · MARBLE BATTLE':'')+' · '+COMPETITION_LABELS[race.competitionLevel];$('resultTitle').textContent=qual?'Classificação concluída':race.combat?'Combate concluído':race.winBySurvival?'Vitória por sobrevivência':'Bandeirada final';
  for(let [i,b] of order.filter(b=>b.status==='finished'||race.combat&&b.status==='eliminated').slice(0,3).entries()){let card=document.createElement('div'),ball=document.createElement('span'),name=document.createElement('b'),sub=document.createElement('small');ball.className='driver-ball';paintBall(ball,b);name.textContent=(i+1)+'º · '+b.name;sub.textContent=b.eliminatedLap?'Eliminada · V'+b.eliminatedLap:b.finishReason?'Sobrevivente':formatTime(qual||solo?b.best:b.finish);card.append(ball,name,sub);podium.append(card)}
  $('resultTotalHead').textContent=qual?'GRID':'TEMPO TOTAL';$('resultLapDriver').replaceChildren();
  for(let [i,b] of order.entries()){let tr=document.createElement('tr');td(tr,i+1);td(tr,driverCell(b));td(tr,formatTime(b.best));td(tr,b.status==='eliminated'?formatTime(b.eliminatedAt)+' · ELIM':b.status==='retired'?'DNF':solo?formatTime(b.best):qual?'P'+(i+1):formatTime(b.finish));td(tr,gapToLeader(order,b));rows.append(tr);addOption($('resultLapDriver'),b.id,'P'+(i+1)+' · '+b.name);tr.onclick=()=>{$('resultLapDriver').value=b.id;renderResultLaps()}}
@@ -731,19 +735,78 @@ function updateCompetitionForm(level,applyPreset=true){
 }
 $('competitionSelect').onchange=e=>updateCompetitionForm(e.target.value);
 for(const id of ['retireToggle','assistanceToggle','escapeRiskToggle'])$(id).onchange=()=>updateCompetitionForm('custom',false);
-function applyForm(p){formBase=p;updateCompetitionForm(p.competitionLevel,false);$('advancedToggle').checked=p.advanced;$('flagsToggle').checked=p.flags;$('autoReplayToggle').checked=p.replays;$('configCount').value=p.driverCount;$('qualLaps').value=p.qualLaps;$('seed').value=p.seed;$('retireToggle').checked=p.retire;$('assistanceToggle').checked=p.assistance;$('escapeRiskToggle').checked=p.realisticEscape;$('finishGrace').value=p.finishGrace;$('autoRace').checked=p.autoRace;$('wallRestitution').value=Math.round(p.wallRestitution*100);$('ballRestitution').value=Math.round(p.ballRestitution*100);$('wallFriction').value=Math.round(p.wallFriction*100);$('basePace').value=p.basePace;fillDriverConfig(p.drivers)}
+function applyForm(p){formBase=p;fillBattleForm(p.battle);updateCompetitionForm(p.competitionLevel,false);$('advancedToggle').checked=p.advanced;$('flagsToggle').checked=p.flags;$('autoReplayToggle').checked=p.replays;$('configCount').value=p.driverCount;$('qualLaps').value=p.qualLaps;$('seed').value=p.seed;$('retireToggle').checked=p.retire;$('assistanceToggle').checked=p.assistance;$('escapeRiskToggle').checked=p.realisticEscape;$('finishGrace').value=p.finishGrace;$('autoRace').checked=p.autoRace;$('wallRestitution').value=Math.round(p.wallRestitution*100);$('ballRestitution').value=Math.round(p.ballRestitution*100);$('wallFriction').value=Math.round(p.wallFriction*100);$('basePace').value=p.basePace;fillDriverConfig(p.drivers)}
 function formSettings(){let drivers=Array.from($('driverConfig').rows).map((tr,i)=>{const name=tr.querySelector('input[type=text]'),[mass,grip]=tr.querySelectorAll('input[type=number]');
  const [color,...colors]=tr.querySelectorAll('input[type=color]:not([hidden])');
- return{id:i+1,extra:colors.map(el=>el.value),name:name.value,color:color.value,mass:+mass.value,grip:+grip.value/100}});return settingsFrom({...prefs,...formBase,advanced:$('advancedToggle').checked,flags:$('flagsToggle').checked,replays:$('autoReplayToggle').checked,qualLaps:$('qualLaps').value,seed:$('seed').value,competitionLevel:$('competitionSelect').value,retire:$('retireToggle').checked,assistance:$('assistanceToggle').checked,realisticEscape:$('escapeRiskToggle').checked,finishGrace:$('finishGrace').value,driverCount:$('configCount').value,autoRace:$('autoRace').checked,wallRestitution:+$('wallRestitution').value/100,ballRestitution:+$('ballRestitution').value/100,wallFriction:+$('wallFriction').value/100,basePace:$('basePace').value,drivers})}
+ return{id:i+1,extra:colors.map(el=>el.value),name:name.value,color:color.value,mass:+mass.value,grip:+grip.value/100}});return settingsFrom({...prefs,...formBase,battle:readBattleForm(),advanced:$('advancedToggle').checked,flags:$('flagsToggle').checked,replays:$('autoReplayToggle').checked,qualLaps:$('qualLaps').value,seed:$('seed').value,competitionLevel:$('competitionSelect').value,retire:$('retireToggle').checked,assistance:$('assistanceToggle').checked,realisticEscape:$('escapeRiskToggle').checked,finishGrace:$('finishGrace').value,driverCount:$('configCount').value,autoRace:$('autoRace').checked,wallRestitution:+$('wallRestitution').value/100,ballRestitution:+$('ballRestitution').value/100,wallFriction:+$('wallFriction').value/100,basePace:$('basePace').value,drivers})}
 $('settingsBtn').onclick=()=>{applyForm(prefs);$('settingsNote').textContent='As alterações serão aplicadas a uma nova sessão e invalidarão o grid anterior.';$('settings').showModal()};
-$('closeSettings').onclick=()=>$('settings').close();$('defaultsBtn').onclick=()=>applyForm(settingsFrom({...prefs,drivers:defaultDrivers(),qualLaps:2,seed:2026,competitionLevel:'arcade',finishGrace:45,autoRace:true,wallRestitution:.64,ballRestitution:.72,wallFriction:.18,basePace:1.65}));
+$('closeSettings').onclick=()=>$('settings').close();$('defaultsBtn').onclick=()=>applyForm(settingsFrom({...prefs,drivers:defaultDrivers(),qualLaps:2,seed:2026,competitionLevel:'arcade',battle:battleSettings(),obstacleMix:obstacleMix(),finishGrace:45,autoRace:true,wallRestitution:.64,ballRestitution:.72,wallFriction:.18,basePace:1.65}));
 $('randomizeBtn').onclick=()=>{if(!$('settingsForm').reportValidity())return;let draft=formSettings(),seed=Math.floor(Math.random()*2147483646)+1;draft.drivers=randomizeDrivers(draft.drivers,seed,draft.driverCount,{colors:$('randomColors').checked});draft.seed=seed;applyForm(draft);$('settingsNote').textContent='Esferas ativas e obstáculos sorteados. Salve para aplicar.'};
 $('settingsForm').onsubmit=e=>{e.preventDefault();const draft=formSettings();let next=track;
- try{if(track.config.id!==draft.track||track.layoutSeed!==draft.seed||track.randomCount!==draft.obstacles||track.advanced!==draft.advanced||track.competitionLevel!==draft.competitionLevel)next=makeTrack(catalog().find(t=>t.id===draft.track),draft.seed,draft.obstacles,draft.advanced,draft.competitionLevel)}
+ try{if(track.config.id!==draft.track||track.layoutSeed!==draft.seed||track.randomCount!==draft.obstacles||track.advanced!==draft.advanced||track.competitionLevel!==draft.competitionLevel||JSON.stringify(track.obstacleMix)!==JSON.stringify(draft.obstacleMix))next=makeTrack(catalog().find(t=>t.id===draft.track),draft.seed,draft.obstacles,draft.advanced,draft.competitionLevel,draft.obstacleMix)}
  catch{$('settingsNote').textContent='O circuito não comporta esta configuração de obstáculos.';return}
  prefs=draft;if(track!==next){track=next;manual=-1;renderer?.setTrack(track)}let saved=save();createRace();$('settings').close();toast(saved?'Configurações salvas neste navegador.':'Configurações aplicadas; armazenamento indisponível.')};
 $('exportBtn').onclick=()=>{if(!$('settingsForm').reportValidity())return;let blob=new Blob([JSON.stringify({version:4,...formSettings()},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='arena-marble-config.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('importFile').onchange=async e=>{let file=e.target.files[0];if(!file)return;try{if(file.size>100000)throw Error('Arquivo muito grande.');let raw=JSON.parse(await file.text());if(!Array.isArray(raw.drivers)||raw.drivers.length<1||raw.drivers.length>MAX_DRIVERS)throw Error('Esperadas de 1 a 22 esferas.');if(raw.driverCount===undefined&&raw.drivers.length<MAX_DRIVERS)raw.driverCount=raw.drivers.length;let p=settingsFrom(raw);applyForm(p);$('settingsNote').textContent='Configuração importada. Clique em Salvar para aplicar pista, regulamento e esferas.'}catch(err){$('settingsNote').textContent='Não foi possível importar: '+err.message}finally{e.target.value=''}};
+// Composição de obstáculos: o total é separado dos tipos, mantendo a escolha exata.
+for(const type of OBSTACLE_TYPES){
+ const label=document.createElement('label'),input=document.createElement('input');input.type='number';input.min=0;input.max=25;input.step=1;input.id='obstacleCount-'+type;input.required=true;input.value=0;label.textContent=ELEMENTS[type].name;label.append(input);$('obstacleCounts').append(label);input.oninput=updateObstacleDraft;
+}
+function updateObstacleDraft(){
+ const custom=$('obstacleMode').value==='custom',total=Number($('obstacleTotal').value),sum=OBSTACLE_TYPES.reduce((n,k)=>n+Number($('obstacleCount-'+k).value||0),0);
+ $('obstacleCustom').hidden=!custom;$('obstacleCountStatus').textContent=sum+' / '+total+' selecionados';$('obstacleCountStatus').dataset.invalid=String(custom&&sum!==total);$('applyObstacleTypes').disabled=custom&&sum!==total;
+}
+function fillObstacleCounts(counts){for(const k of OBSTACLE_TYPES)$('obstacleCount-'+k).value=counts[k]||0;updateObstacleDraft()}
+$('obstacleTypesBtn').onclick=()=>{
+ $('obstacleTotal').value=prefs.obstacles;$('obstacleMode').value=prefs.obstacleMix.mode;$('obstacleDistribution').value=prefs.obstacleMix.distribution;
+ fillObstacleCounts(prefs.obstacleMix.counts);$('obstacleNote').textContent='';$('obstacleDialog').showModal();
+};
+$('obstacleMode').onchange=updateObstacleDraft;$('obstacleTotal').oninput=updateObstacleDraft;
+for(const [id,kind] of [['onlyBoost','boost'],['onlyBrake','brake']])$(id).onclick=()=>fillObstacleCounts({[kind]:clamp(Math.round(+$('obstacleTotal').value)||0,0,25)});
+$('mixObstacles').onclick=()=>{const n=clamp(Math.round(+$('obstacleTotal').value)||0,0,25);fillObstacleCounts(Object.fromEntries(OBSTACLE_TYPES.map((k,i)=>[k,Math.floor(n/OBSTACLE_TYPES.length)+Number(i<n%OBSTACLE_TYPES.length)])))};
+$('clearObstacles').onclick=()=>fillObstacleCounts({});
+$('closeObstacleTypes').onclick=$('cancelObstacleTypes').onclick=()=>$('obstacleDialog').close();
+$('obstacleForm').onsubmit=e=>{
+ e.preventDefault();const count=clamp(Math.round(+$('obstacleTotal').value)||0,0,25),counts=Object.fromEntries(OBSTACLE_TYPES.map(k=>[k,Number($('obstacleCount-'+k).value)]));
+ if($('obstacleMode').value==='custom'&&Object.values(counts).reduce((a,b)=>a+b,0)!==count)return;
+ const previous=prefs;prefs=settingsFrom({...prefs,obstacles:count,obstacleMix:{mode:$('obstacleMode').value,distribution:$('obstacleDistribution').value,counts}});
+ if(!setTrack(prefs.track)){prefs=previous;updateOptions();$('obstacleNote').textContent='Não foi possível distribuir nesta pista.';return}
+ $('obstacleDialog').close();toast(track.placedRandomCount+' de '+count+' obstáculos aleatórios posicionados'+(track.placedRandomCount<count?' · limite de espaço seguro':''));
+};
+function fillBattleForm(raw){
+ const p=battleSettings(raw);$('battleEnabled').checked=p.enabled;$('battleAutomatic').checked=p.automatic;$('battleRows').value=p.rows;$('battleRespawn').value=p.respawn;$('battleCooldown').value=p.cooldown;$('battleStrategy').value=Math.round(p.strategy*100);$('battleBalanced').checked=p.balanced;$('battleVisual').checked=p.visual;$('battleSound').checked=p.sound;
+ const root=$('powerConfig');root.replaceChildren();
+ for(const [id,def] of Object.entries(POWERS)){
+  const row=document.createElement('div');row.className='power-config-row';const toggle=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=p.powers[id].enabled;check.id='power-'+id+'-enabled';toggle.className='toggle';toggle.append(check,def.icon+' '+def.name);row.append(toggle);
+  for(const [key,title,min,max,step] of [['duration','Duração (s)',.3,id==='freeze'?1.5:12,'any'],['strength','Força',.5,1.5,'any'],['weight','Peso',0,30,'any']]){
+   const label=document.createElement('label'),input=document.createElement('input');input.type='number';input.id='power-'+id+'-'+key;input.min=min;input.max=max;input.step=step;input.value=p.powers[id][key];input.required=true;label.textContent=title;label.append(input);row.append(label);
+  }
+  root.append(row);
+ }
+}
+function readBattleForm(){
+ const powers=Object.fromEntries(Object.keys(POWERS).map(id=>[id,{enabled:$('power-'+id+'-enabled').checked,duration:+$('power-'+id+'-duration').value,strength:+$('power-'+id+'-strength').value,weight:+$('power-'+id+'-weight').value}]));
+ return battleSettings({enabled:$('battleEnabled').checked,automatic:$('battleAutomatic').checked,rows:+$('battleRows').value,respawn:+$('battleRespawn').value,cooldown:+$('battleCooldown').value,strategy:+$('battleStrategy').value/100,balanced:$('battleBalanced').checked,visual:$('battleVisual').checked,sound:$('battleSound').checked,powers});
+}
+function updatePowerHud(b){
+ const frame=replay.playing?.clip?.frames?.[replay.playing.index],subject=frame?frame.balls.find(x=>x.id===b.id):b,st=subject?.battle;
+ $('powerHud').hidden=!race.battle||!st||prefs.graphicsMode==='clean';if($('powerHud').hidden)return;
+ const effects=Object.keys(st.effects).filter(k=>st.effects[k].until>(frame?.time??race.time)),status=effects.length?'Ativo: '+effects.map(k=>POWERS[k]?.name||k).join(' · '):st.last;
+ const signature=JSON.stringify([b.id,st.inventory,status,st.personality]);if(signature===lastPowerHud)return;lastPowerHud=signature;
+ $('powerHudName').textContent=b.name+' · '+st.inventory.length+'/2 · '+st.personality;$('powerHudStatus').textContent=status;
+ $('powerSlots').replaceChildren();for(let i=0;i<2;i++){const def=POWERS[st.inventory[i]],slot=document.createElement('div'),icon=document.createElement('b'),name=document.createElement('span');slot.className='power-slot';slot.style.setProperty('--power-color',def?.color||'#526477');icon.textContent=def?.icon||'—';name.textContent=def?.name||'Vazio';slot.title=name.textContent;slot.append(icon,name);$('powerSlots').append(slot)}
+}
+// Sons originais sintetizados, opcionais, sem arquivos externos nem reprodução automática.
+let battleAudio=null,audioRace=null,audioSerial=-1,audioSequence=0;
+document.addEventListener('pointerdown',()=>{if(!prefs.battle.enabled||!prefs.battle.sound)return;try{battleAudio??=new (window.AudioContext||window.webkitAudioContext)();if(battleAudio.state==='suspended')battleAudio.resume().catch(()=>{})}catch{}},{passive:true});
+function playBattleAudio(){
+ if(audioRace!==race||audioSerial!==race.serial){audioRace=race;audioSerial=race.serial;audioSequence=0}
+ const recent=race.events.filter(e=>e.seq>audioSequence);audioSequence=race.eventSequence;
+ if(!race.battle||!prefs.battle.sound||battleAudio?.state!=='running'||replay.playing)return;
+ const e=recent.find(e=>e.kind==='power'&&['use','hit','defend','collect'].includes(e.action));if(!e)return;
+ const osc=battleAudio.createOscillator(),gain=battleAudio.createGain(),now=battleAudio.currentTime;
+ osc.type=e.action==='hit'?'triangle':'sine';osc.frequency.setValueAtTime(e.action==='hit'?180:e.action==='collect'?620:420,now);osc.frequency.exponentialRampToValueAtTime(e.action==='hit'?85:820,now+.14);gain.gain.setValueAtTime(.045,now);gain.gain.exponentialRampToValueAtTime(.001,now+.17);osc.connect(gain);gain.connect(battleAudio.destination);osc.start();osc.stop(now+.18);
+}
 function drawMap(picture=race){
  if(!prefs.showMap)return;
  const cv=$('map'),w=240,h=168;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
@@ -759,7 +822,9 @@ function drawMap(picture=race){
   const p=track.at(0),a=track.at(track.length*.035);courseMarker(g,x(p),y(p),p.tx,p.tz);courseMarker(g,x(a),y(a),a.tx,a.tz,true);mapCache={track,bg,x,y};
  }
  ctx.clearRect(0,0,w,h);ctx.drawImage(mapCache.bg,0,0);
- const {x,y}=mapCache,leader=picture.standings()[0],active=picture.balls.filter(b=>!['waiting','retired','finished','eliminated'].includes(b.status));
+ const {x,y}=mapCache;
+ for(const c of picture.battle?.capsules||[]){const p=track.at(c.s);ctx.fillStyle=c.readyAt<=picture.time?'#64e8ff':'#526477';ctx.fillRect(x(p)-2,y(p)-2,4,4)}
+ const leader=picture.standings()[0],active=picture.balls.filter(b=>!['waiting','retired','finished','eliminated'].includes(b.status));
  // Mapa considera a posição lateral real, com líder e esfera escolhida destacados.
  const ordered=active.sort((a,b)=>Number(a.id===selected||a.id===leader.id)-Number(b.id===selected||b.id===leader.id));
  for(let b of ordered){const world=track.point(b.s,b.x),p={x:world[0],z:world[2]},chosen=b.id===selected,first=b.id===leader.id;
@@ -822,8 +887,8 @@ $('seasonForm').onsubmit=e=>{
   const rounds=roundDraft.map(id=>catalog().find(t=>t.id===id));
   if(rounds.some(t=>!t))throw Error('Um circuito não está disponível.');
   const laps=clamp(Math.floor(+$('seasonLaps').value)||1,1,30),qualLaps=clamp(Math.floor(+$('seasonQual').value)||1,1,5),obstacles=clamp(Math.floor(+$('seasonObstacles').value)||0,0,25);
-  const rules={...prefs,laps,qualLaps,obstacles,autoRace:true,raceFormat:'classic'};delete rules.drivers;delete rules.track;
-  for(let i=0;i<rounds.length;i++)makeTrack(rounds[i],1+((prefs.seed-1+i*7919)%2147483646),obstacles,prefs.advanced,prefs.competitionLevel);
+  const rules={...prefs,laps,qualLaps,obstacles,obstacleMix:resizeObstacleMix(prefs.obstacleMix,obstacles),autoRace:true,raceFormat:'classic'};delete rules.drivers;delete rules.track;
+  for(let i=0;i<rounds.length;i++)makeTrack(rounds[i],1+((prefs.seed-1+i*7919)%2147483646),obstacles,prefs.advanced,prefs.competitionLevel,prefs.obstacleMix);
   const season=makeSeason({name:$('seasonName').value,rounds,drivers:prefs.drivers.slice(0,prefs.driverCount),rules,points:parsePoints($('seasonPoints').value),teams:[...$('teamFields').querySelectorAll('input')].map(el=>el.value),fastestBonus:$('seasonBonus').checked});
   if(archive.season){archive.previous.unshift(archive.season);archive.previous.length=Math.min(6,archive.previous.length)}
   archive.season=season;const saved=persistArchive();renderChamp();toast(saved?'Temporada criada.':'Temporada criada apenas nesta sessão.');
@@ -832,8 +897,8 @@ $('seasonForm').onsubmit=e=>{
 $('nextRound').onclick=()=>{
  const season=archive.season,index=season.results.length,config=season.rounds[index];if(!config)return;
  const seed=1+((season.rules.seed-1+index*7919)%2147483646);
- const nextPrefs=settingsFrom({...prefs,...season.rules,competitionLevel:season.rules.competitionLevel??'custom',seed,track:config.id,drivers:season.roster,driverCount:season.roster.length,autoRace:true,raceFormat:'classic'});
- let next;try{next=makeTrack(config,seed,nextPrefs.obstacles,nextPrefs.advanced,nextPrefs.competitionLevel)}catch(err){toast('Não foi possível montar a etapa.');return}
+ const nextPrefs=settingsFrom({...prefs,...season.rules,battle:season.rules.battle??battleSettings(),obstacleMix:season.rules.obstacleMix??obstacleMix(),competitionLevel:season.rules.competitionLevel??'custom',seed,track:config.id,drivers:season.roster,driverCount:season.roster.length,autoRace:true,raceFormat:'classic'});
+ let next;try{next=makeTrack(config,seed,nextPrefs.obstacles,nextPrefs.advanced,nextPrefs.competitionLevel,nextPrefs.obstacleMix)}catch(err){toast('Não foi possível montar a etapa.');return}
  prefs=nextPrefs;track=next;manual=-1;renderer?.setTrack(track);createRace();save();
  race.roundToken={id:season.id,index};$('championship').close();buttonMode('broadcast');startSession('qual');
 };
@@ -848,7 +913,7 @@ function openHistory(){
  metric(s,'Sessões registradas',archive.history.length);metric(s,'Recordes de layout',archive.records.length);metric(s,'Temporadas',archive.previous.length+(archive.season?1:0));
  groupedTracks(filter,[...new Map(archive.records.map(r=>[r.trackId,{id:r.trackId,name:r.trackName}])).values()],'Todos os circuitos');renderRecords();
  for(const result of archive.history){
-  const row=document.createElement('tr'),winner=result.rows[0],modeName=result.raceFormat==='combat'?'Combate':({race:'Corrida',qual:'Classificação',test:'Teste'}[result.mode]||'Prova');
+  const row=document.createElement('tr'),winner=result.rows[0],modeName=result.battleEnabled?'Marble Battle':result.raceFormat==='combat'?'Combate':({race:'Corrida',qual:'Classificação',test:'Teste'}[result.mode]||'Prova');
   td(row,trackLabel({id:result.trackId,name:result.trackName})+' · '+modeName+(result.competitionLevel?' · '+(COMPETITION_LABELS[result.competitionLevel]||'Personalizado'):''));td(row,winner?.status==='finished'?winner.name:'—');td(row,formatTime(result.quickest?.best??Infinity));td(row,result.rows.filter(r=>r.status==='finished').length+'/'+result.rows.length+' · '+formatTime(result.duration));body.append(row);
  }
  if(!archive.history.length){const row=document.createElement('tr');td(row,'Ainda não há sessões concluídas.').colSpan=4;body.append(row)}
@@ -988,7 +1053,7 @@ function nearestProgress(x,y){
  return Math.sqrt(best)*view.zoom<=Math.max(26,5*view.zoom)?clamp(s/t.length,.0001,.9999):null
 }
 function elementFields(){
- const meta=ELEMENTS[$('elementType').value];$('elementEndLabel').hidden=!meta.segment;$('elementSideLabel').hidden=meta.segment||!['pin','deflector','gate','jump','fork','stand','boxes','camera','chicane','bumpers','sweeper'].includes($('elementType').value);$('elementRiseLabel').hidden=$('elementType').value!=='lift';$('elementPowerLabel').hidden=!['jump','fork','moving','rotor','gate','sweeper','bumpers','chicane'].includes($('elementType').value);$('elementCameraLabel').hidden=$('elementType').value!=='camera';
+ const meta=ELEMENTS[$('elementType').value];$('elementEndLabel').hidden=!meta.segment;$('elementSideLabel').hidden=meta.segment||!['pin','deflector','gate','jump','fork','stand','boxes','camera','chicane','bumpers','sweeper'].includes($('elementType').value);$('elementRiseLabel').hidden=$('elementType').value!=='lift';$('elementPowerLabel').hidden=!['boost','brake','jump','fork','moving','rotor','gate','sweeper','bumpers','chicane'].includes($('elementType').value);$('elementCameraLabel').hidden=$('elementType').value!=='camera';
 }
 function selectElement(i){
  selectedElement=i;const f=editorFeatures[i];
@@ -1045,7 +1110,7 @@ function openEditor(){
  groupedTracks($('editorPreset'));
  $('editorPreset').value=track.config.id;loadEditor(track.config);reveal($('trackEditor'))
 }
-$('elementType').replaceChildren();Object.entries(ELEMENTS).forEach(([v,e])=>addOption($('elementType'),v,e.name));elementFields();
+$('elementType').replaceChildren();Object.entries(ELEMENTS).forEach(([v,e])=>addOption($('elementType'),v,e.name));for(const v of OBSTACLE_TYPES)addOption($('editorAutoType'),v,ELEMENTS[v].name);addOption($('editorAutoType'),'capsule',ELEMENTS.capsule.name);elementFields();
 $('elementType').onchange=()=>{pendingStart=null;elementFields();drawEditor()};
 $('editorBtn').onclick=openEditor;$('closeEditor').onclick=()=>$('trackEditor').close();
 $('loadTemplate').onclick=()=>loadEditor(catalog().find(c=>c.id===$('editorPreset').value));
@@ -1080,7 +1145,7 @@ $('suggestElement').onclick=()=>{
  }catch(e){note(e.message)}
 };
 $('autoPieces').onclick=()=>{
- try{const result=autoPieces(editorInput(),+$('autoCount').value);if(!result.added){note('Não há espaço livre para novas peças.');return}
+ try{const result=autoPieces(editorInput(),+$('autoCount').value,$('editorAutoType').value);if(!result.added){note('Não há espaço livre para novas peças.');return}
  snapshot();editorFeatures=result.features;selectedElement=editorFeatures.length-1;changed(result.added+' obstáculos distribuídos automaticamente.');selectElement(selectedElement)
  }catch(e){note(e.message)}
 };
@@ -1145,7 +1210,7 @@ $('importTrack').onchange=async e=>{
 $('saveTrack').onclick=()=>{
  if(customTracks.length>=16){note('Limite de 16 pistas locais. Exporte o traçado para preservar o projeto.');return}
  const v=safeValidate();if(!v)return;customTracks.push(v.config);
- const saved=writeJSON(CUSTOM_KEY,customTracks);prefs.obstacles=v.track.randomCount;prefs.advanced=true;prefs.track=v.config.id;track=v.track;manual=-1;
+ const saved=writeJSON(CUSTOM_KEY,customTracks);prefs.obstacles=v.track.randomCount;prefs.obstacleMix=obstacleMix();prefs.advanced=true;prefs.track=v.config.id;track=v.track;manual=-1;
  refreshTrackOptions();renderer?.setTrack(track);createRace();save();$('trackEditor').close();toast(saved?'Circuito criado e salvo.':'Circuito criado para esta sessão.');
 };
 
@@ -1194,7 +1259,7 @@ function frame(now){
   if(el.dataset.focus!==focus)el.dataset.focus=focus;
   if(el.dataset.positions!==positions)el.dataset.positions=positions;
  }
- if(now-lastUI>200){updateUI();lastUI=now}
+ if(now-lastUI>200){playBattleAudio();updateUI();lastUI=now}
  if(!transition.hold&&prefs.showMap&&now-lastMap>140&&(!race.catchup||race.state==='finished'||picture)){drawMap(picture||race);lastMap=now}
  requestAnimationFrame(frame);
 }
