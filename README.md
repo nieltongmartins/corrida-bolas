@@ -236,3 +236,7 @@ O Estúdio TV inclui a configuração Web pública padrão. Abra uma sala remota
 ### V1.4.2 — Inicialização segura da sala remota
 
 A transmissão só publica após a confirmação da criação da sala, evitando gravações prematuras e expiração durante a conexão.
+
+### V1.4.3 — Pareamento do celular por QR Code
+
+Após criar a sala remota no Estúdio TV, escaneie o QR Code com a câmera do celular e autorize o controle no computador. O código é gerado localmente, sem serviços de QR externos, e removido ao encerrar a sala. O link de controle continua disponível para cópia.
