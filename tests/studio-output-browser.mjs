@@ -42,9 +42,9 @@ try{
   const t=makeTrack(TRACKS[0],1,0,true),r=new Race(t,defaultDrivers(),{driverCount:22,laps:5,flags:true});
   r.state='running';r.time=40;for(const [i,b] of r.balls.entries()){b.status='active';b.s=100-i*2;b.nextSensor=1;b.sensorTimes=[10+i*.2];b.last=20+i*.1}
   r.caution(r.balls[0],5,'Impacto de teste','impact');
-  const ch=new BroadcastChannel('marble-tv-'+token),descriptor=trackDescriptor(t);let seq=0,last=0,current=[false,'9:16',false];
-  window.studioFixture=(replay,format='9:16',clean=false)=>{current=[replay,format,clean];last=performance.now();const picture=replay?{...r,standings:()=>r.standings(),replayPlan:{kind:'replay',ids:[r.balls[0].id],positions:[1],shot:0,key:'test'}}:null;
-   ch.postMessage({type:'frame',seq:++seq,descriptor,frame:makeProgramFrame(r,picture,cameraState({mode:'chase',rank:2}),studioSettings({format,clean}),null,1)});
+  const ch=new BroadcastChannel('marble-tv-'+token),descriptor=trackDescriptor(t);let seq=0,last=0,current=[false,'9:16',false,1,4];
+  window.studioFixture=(replay,format='9:16',clean=false,scale=1,margin=4)=>{current=[replay,format,clean,scale,margin];last=performance.now();const picture=replay?{...r,standings:()=>r.standings(),replayPlan:{kind:'replay',ids:[r.balls[0].id],positions:[1],shot:0,key:'test'}}:null;
+   ch.postMessage({type:'frame',seq:++seq,descriptor,frame:makeProgramFrame(r,picture,cameraState({mode:'chase',rank:2}),studioSettings({format,clean,scale,margin}),null,1)});
   };
   ch.onmessage=e=>{if(e.data.type==='hello'||e.data.type==='tick'&&performance.now()-last>150)window.studioFixture(...current)};
   window.studioFixture(false);
@@ -61,6 +61,13 @@ try{
  await fixture.waitForFunction(()=>document.querySelector('#program').dataset.wide==='true');
  assert.equal(await fixture.locator('.tr-leader').first().isVisible(),true);
  await fixture.screenshot({path:'screenshots/studio-timing-horizontal.png'});
+ for(const [format,width,height] of [['16:9',1280,720],['1:1',560,560],['4:5',560,720],['9:16',390,844]]){
+  await fixture.setViewportSize({width,height});await host.evaluate(format=>window.studioFixture(false,format,false,1.4,12),format);
+  await fixture.waitForFunction(()=>document.querySelector('#program').style.getPropertyValue('--scale')==='1.4');
+  await fixture.waitForFunction(()=>{const a=document.querySelector('#raceHeader').getBoundingClientRect(),b=document.querySelector('#timingTower').getBoundingClientRect(),h=document.querySelector('#hud').getBoundingClientRect(),tower=document.querySelector('#timingTower');return !tower.hidden&&a.bottom<=b.top&&b.bottom<h.top});
+ }
+ await fixture.setViewportSize({width:1280,height:720});await host.evaluate(()=>window.studioFixture(false,'16:9'));
+ await fixture.waitForFunction(()=>document.querySelector('#program').style.getPropertyValue('--scale')==='1');
  await host.evaluate(()=>window.studioFixture(true,'16:9'));
  await fixture.locator('#programWipe[data-direction=replay]').waitFor({state:'visible',timeout:5000});
  await fixture.locator('#replay').waitFor({state:'visible'});

@@ -35,7 +35,7 @@ export function timingSnapshot(race,order=race.standings()){
 // Keep three leaders pinned; page the other positions instead of covering the circuit.
 export function towerPage(rows,seconds,pageSize=8){
  if(rows.length<=pageSize)return {rows,first:1,last:rows.length,pages:1,page:1};
- const pinned=3,size=Math.max(1,pageSize-pinned),pages=Math.ceil((rows.length-pinned)/size),page=Math.floor(Math.max(0,seconds)/8)%pages,start=pinned+page*size,end=Math.min(rows.length,start+size);
+ const pinned=Math.min(3,Math.max(0,pageSize-1)),size=Math.max(1,pageSize-pinned),pages=Math.ceil((rows.length-pinned)/size),page=Math.floor(Math.max(0,seconds)/8)%pages,start=pinned+page*size,end=Math.min(rows.length,start+size);
  return {rows:[...rows.slice(0,pinned),...rows.slice(start,end)],first:start+1,last:end,pages,page:page+1};
 }
 // The TV receives only currently active sectors; the authorized controller gets

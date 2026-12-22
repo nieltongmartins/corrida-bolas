@@ -56,7 +56,7 @@ test('paginação preserva três líderes e percorre todas as posições sem dup
  assert.deepEqual(towerPage(rows,8).rows.map(r=>r.id),[1,2,3,9,10,11,12,13]);
  const pages=[0,8,16,24].map(t=>towerPage(rows,t));
  assert.equal(new Set(pages.flatMap(p=>p.rows.map(r=>r.id))).size,22);
- assert.deepEqual(towerPage(rows,32).rows,pages[0].rows);assert.equal(pages.at(-1).last,22);
+ assert.deepEqual(towerPage(rows,32).rows,pages[0].rows);assert.deepEqual(towerPage(rows,8,5).rows.map(r=>r.id),[1,2,3,6,7]);assert.equal(towerPage(rows,0,2).rows.length,2);assert.equal(pages.at(-1).last,22);
 });
 test('bandeiras repassam somente condição real, histórico limitado e nenhum alerta ao vivo no replay',()=>{
  const r=new Race(makeTrack(TRACKS[0],1,0,true),defaultDrivers(),{driverCount:3,flags:true});

@@ -26,7 +26,17 @@ function renderTower(f,visible,now){
  show('timingTower',visible);if(!visible)return;
  const timing=f.timing;if(!timing?.rows?.length){show('timingTower',false);return}
  if(towerSerial!==f.serial){towerSerial=f.serial;towerEpoch=now;lastTower=''}
- const page=towerPage(timing.rows,(now-towerEpoch)/1000),selected=f.camera.selected;
+ // Reserve actual space for the header and lower third, including user safe
+ // margins, footer scaling, alert wraps and every aspect ratio.
+ const tower=$('timingTower'),programRect=$('program').getBoundingClientRect(),font=parseFloat(getComputedStyle(tower).fontSize)||10,gap=Math.max(4,font*.5);
+ const headerBottom=$('raceHeader').getBoundingClientRect().bottom;
+ const hudTop=$('hud').getBoundingClientRect().top,contextTop=$('focusContext').hidden?hudTop:$('focusContext').getBoundingClientRect().top;
+ const top=headerBottom+gap;tower.style.top=(top-programRect.top)+'px';
+ const overhead=tower.querySelector('.tower-title').getBoundingClientRect().height+tower.querySelector('.tower-columns').getBoundingClientRect().height+font*1.5;
+ const rowHeight=Math.max(font*1.82,$('towerRows').firstElementChild?.getBoundingClientRect().height||0);
+ const capacity=Math.min(8,Math.floor((Math.min(hudTop,contextTop)-top-gap-overhead)/rowHeight));
+ if(capacity<2){show('timingTower',false);return}
+ const page=towerPage(timing.rows,(now-towerEpoch)/1000,capacity),selected=f.camera.selected;
  const names=new Map(f.balls.map(b=>[b.id,b]));
  const signature=JSON.stringify([f.mode,f.state,timing.column,selected,page, page.rows.map(row=>names.get(row.id)?.name)]);
  if(signature===lastTower)return;lastTower=signature;
@@ -61,13 +71,13 @@ function hud(f,now){
  p.dataset.flag=String(!!flags);show('flagAlert',!!flags);
  $('flagSector').textContent=flags?f.flags.sectors.map(x=>'S'+x).join(' · '):'';
  $('flagReason').textContent=flags?f.flags.latest?.reason||'Atenção no setor':'';
- renderTower(f,full&&s.tower,now);
  const context=f.plan?.kind==='battle'&&f.plan.positions?.length===2?'DISPUTA · '+f.plan.positions.map(x=>'P'+x).join(' × '):f.plan?.kind==='finish'&&b.status==='finished'?(f.hud.position===1?'VENCEDOR':'CHEGADA · P'+f.hud.position):f.plan?.kind==='incident'?'OCORRÊNCIA · P'+f.hud.position:'';
  $('focusContext').textContent=context;show('focusContext',full&&!!context);
  $('position').textContent='P'+f.hud.position;$('name').textContent=b.name;$('ball').style.background=ballPaint(b);
  $('lap').textContent='V '+Math.min(total,b.laps+1)+'/'+total;$('ahead').textContent=f.hud.ahead;$('behind').textContent=f.hud.behind;$('speed').textContent=Math.round(Math.max(0,b.v)*3.6)+' km/h';$('sector').textContent='S'+f.hud.sector;
  const inv=b.battle?.inventory||[];$('powers').replaceChildren(...(b.battle?[0,1].map(i=>{const e=document.createElement('i'),power=POWERS[inv[i]];e.textContent=power?.icon||'·';e.title=power?.name||'Vazio';e.style.color=power?.color||'#718096';return e}):[]));
  if(graphics&&s.map&&['C','D'].includes(s.model))drawMap(f);
+ renderTower(f,full&&s.tower,now);
 }
 function syncProgramWipe(now){
  const el=$('programWipe'),clean=studioSettings(frame.settings).clean;
