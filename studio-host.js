@@ -1,6 +1,6 @@
 import {BroadcastDirector} from './broadcast.js';
 import {studioSettings,cameraState,makeProgramFrame,trackDescriptor,pairToken,shareURL,sanitizeCommand} from './studio-state.js';
-import {parseFirebaseConfig,connectFirebase,connectionError} from './studio-firebase.js';
+import {parseFirebaseConfig,connectFirebase,connectionError,readServerOffset} from './studio-firebase.js';
 const $=id=>document.getElementById(id);
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
@@ -51,13 +51,13 @@ export function mountStudio(api){
   status('Sala remota encerrada. A transmissão local continua.');
  }
  $('studioRemoteStop').onclick=stop;
- $('studioFirebase').value=JSON.stringify(load('marble-firebase',{}),null,2);
+ $('studioFirebase').value=JSON.stringify(load('marble-firebase',{"apiKey": "AIzaSyCv2JO6jY4dJlSfAahRCRzroz_0mJh7hd0", "authDomain": "marble-ball-cb45c.firebaseapp.com", "databaseURL": "https://marble-ball-cb45c-default-rtdb.firebaseio.com", "projectId": "marble-ball-cb45c", "appId": "1:790267713769:web:ab2c70fba656ecc7c8b878"}),null,2);
  $('studioRemoteStart').onclick=async()=>{
   if(remote||connecting)return;connecting=true;$('studioRemoteStart').disabled=true;status('Conectando ao Firebase…');
   try{
    const config=parseFirebaseConfig($('studioFirebase').value);save('marble-firebase',config);
    const client=await connectFirebase(config),room=pairToken();remote={config,client,room,viewer:false,controller:false};
-   offset=Number((await client.get(client.ref(client.db,'.info/serverTimeOffset'))).val())||0;expires=Math.round(Date.now()+offset)+8*3600000-30000;
+   offset=await readServerOffset(client);expires=Math.round(Date.now()+offset)+8*3600000-30000;
    await client.set(path(''),{owner:client.uid,expires,online:false});
    $('studioRemoteLink').value=shareURL('remote.html',room,config);$('studioViewerLink').value=shareURL('tv.html',room,config);
    $('studioRemoteStop').disabled=false;status('Abra o link no outro dispositivo e autorize a solicitação.');

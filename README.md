@@ -228,3 +228,7 @@ Abra **Estúdio TV > Abrir transmissão** no computador para uma janela sem bot�
 5. A TV remota transmite estados compactos a 5 Hz (não vídeo), interpolados no navegador; para gravação de alta fluidez, prefira a TV local. Sem TV remota autorizada são enviados apenas dados de controle e comandos. Não compartilhe links nem use chaves administrativas. O anfitrião continua sendo a única fonte da corrida.
 
 O Firebase real exige validação com o projeto configurado; nenhum projeto ou credencial foi incluído neste lançamento. A aba TV local funciona sem Firebase.
+
+### V1.4.1 — Firebase Marble Ball pré-configurado
+
+O Estúdio TV inclui a configuração Web pública padrão. Abra uma sala remota e autorize a TV ou celular; configurações locais personalizadas continuam tendo prioridade.
