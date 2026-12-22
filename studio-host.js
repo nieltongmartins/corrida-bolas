@@ -1,6 +1,6 @@
 import {BroadcastDirector} from './broadcast.js';
 import {studioSettings,cameraState,makeProgramFrame,trackDescriptor,pairToken,shareURL,sanitizeCommand} from './studio-state.js';
-import {parseFirebaseConfig,connectFirebase,connectionError,readServerOffset} from './studio-firebase.js';
+import {parseFirebaseConfig,connectFirebase,connectionError,createRemoteRoom} from './studio-firebase.js';
 const $=id=>document.getElementById(id);
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
@@ -56,9 +56,11 @@ export function mountStudio(api){
   if(remote||connecting)return;connecting=true;$('studioRemoteStart').disabled=true;status('Conectando ao Firebase…');
   try{
    const config=parseFirebaseConfig($('studioFirebase').value);save('marble-firebase',config);
-   const client=await connectFirebase(config),room=pairToken();remote={config,client,room,viewer:false,controller:false};
-   offset=await readServerOffset(client);expires=Math.round(Date.now()+offset)+8*3600000-30000;
-   await client.set(path(''),{owner:client.uid,expires,online:false});
+   const client=await connectFirebase(config),room=pairToken();
+   const initialized=await createRemoteRoom(client,room);
+   offset=initialized.offset;expires=initialized.expires;
+   // The render loop must never publish or expire a room before creation is acknowledged.
+   remote={config,client,room,viewer:false,controller:false};
    $('studioRemoteLink').value=shareURL('remote.html',room,config);$('studioViewerLink').value=shareURL('tv.html',room,config);
    $('studioRemoteStop').disabled=false;status('Abra o link no outro dispositivo e autorize a solicitação.');
    off.push(client.onValue(client.ref(client.db,'.info/connected'),async s=>{if(!remote||remote.room!==room)return;try{if(s.val()){await client.onDisconnect(path('online')).set(false);await client.set(path('online'),true)}else status('Firebase desconectado; controles locais permanecem ativos.')}catch(e){status(connectionError(e))}}));
