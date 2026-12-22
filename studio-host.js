@@ -51,7 +51,7 @@ export function mountStudio(api){
   status('Sala remota encerrada. A transmissão local continua.');
  }
  $('studioRemoteStop').onclick=stop;
- $('studioFirebase').value=JSON.stringify(load('marble-firebase',{}),null,2);
+ $('studioFirebase').value=JSON.stringify(load('marble-firebase',{"apiKey": "AIzaSyCv2JO6jY4dJlSfAahRCRzroz_0mJh7hd0", "authDomain": "marble-ball-cb45c.firebaseapp.com", "databaseURL": "https://marble-ball-cb45c-default-rtdb.firebaseio.com", "projectId": "marble-ball-cb45c", "appId": "1:790267713769:web:ab2c70fba656ecc7c8b878"}),null,2);
  $('studioRemoteStart').onclick=async()=>{
   if(remote||connecting)return;connecting=true;$('studioRemoteStart').disabled=true;status('Conectando ao Firebase…');
   try{
