@@ -1,6 +1,6 @@
 import {BroadcastDirector} from './broadcast.js';
 import {studioSettings,cameraState,makeProgramFrame,trackDescriptor,pairToken,shareURL,sanitizeCommand} from './studio-state.js';
-import {parseFirebaseConfig,connectFirebase,connectionError} from './studio-firebase.js';
+import {parseFirebaseConfig,connectFirebase,connectionError,readServerOffset} from './studio-firebase.js';
 const $=id=>document.getElementById(id);
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
@@ -57,7 +57,7 @@ export function mountStudio(api){
   try{
    const config=parseFirebaseConfig($('studioFirebase').value);save('marble-firebase',config);
    const client=await connectFirebase(config),room=pairToken();remote={config,client,room,viewer:false,controller:false};
-   offset=Number((await client.get(client.ref(client.db,'.info/serverTimeOffset'))).val())||0;expires=Math.round(Date.now()+offset)+8*3600000-30000;
+   offset=await readServerOffset(client);expires=Math.round(Date.now()+offset)+8*3600000-30000;
    await client.set(path(''),{owner:client.uid,expires,online:false});
    $('studioRemoteLink').value=shareURL('remote.html',room,config);$('studioViewerLink').value=shareURL('tv.html',room,config);
    $('studioRemoteStop').disabled=false;status('Abra o link no outro dispositivo e autorize a solicitação.');

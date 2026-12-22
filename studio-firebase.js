@@ -28,3 +28,8 @@ export async function connectFirebase(raw,role='host'){
  const user=auth.currentUser||(await u.signInAnonymously(auth)).user;
  return {uid:user.uid,db:d.getDatabase(app,cfg.databaseURL),...d};
 }
+
+// .info is a virtual client-side node, not a regular server-side data path.
+export function readServerOffset(client){
+ return new Promise((resolve,reject)=>client.onValue(client.ref(client.db,'.info/serverTimeOffset'),s=>resolve(Number(s.val())||0),reject,{onlyOnce:true}));
+}
