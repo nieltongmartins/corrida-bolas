@@ -232,3 +232,7 @@ O Firebase real exige validação com o projeto configurado; nenhum projeto ou c
 ### V1.4.1 — Firebase Marble Ball pré-configurado
 
 O Estúdio TV inclui a configuração Web pública padrão. Abra uma sala remota e autorize a TV ou celular; configurações locais personalizadas continuam tendo prioridade.
+
+### V1.4.2 — Inicialização segura da sala remota
+
+A transmissão só publica após a confirmação da criação da sala, evitando gravações prematuras e expiração durante a conexão.

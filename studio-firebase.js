@@ -33,3 +33,9 @@ export async function connectFirebase(raw,role='host'){
 export function readServerOffset(client){
  return new Promise((resolve,reject)=>client.onValue(client.ref(client.db,'.info/serverTimeOffset'),s=>resolve(Number(s.val())||0),reject,{onlyOnce:true}));
 }
+
+export async function createRemoteRoom(client,room,clock=Date.now){
+ const offset=await readServerOffset(client),expires=Math.round(clock()+offset)+8*3600000-30000;
+ await client.set(client.ref(client.db,'marbleRooms/'+room),{owner:client.uid,expires,online:false});
+ return {offset,expires};
+}
