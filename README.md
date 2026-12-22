@@ -240,3 +240,7 @@ A transmissão só publica após a confirmação da criação da sala, evitando 
 ### V1.4.3 — Pareamento do celular por QR Code
 
 Após criar a sala remota no Estúdio TV, escaneie o QR Code com a câmera do celular e autorize o controle no computador. O código é gerado localmente, sem serviços de QR externos, e removido ao encerrar a sala. O link de controle continua disponível para cópia.
+
+### V1.4.4 — Largada e posições no celular
+
+No controle remoto, toque em **Iniciar corrida** para disparar a mesma largada do computador (inclusive o grid da classificação). O comando exige controle autorizado e fica indisponível durante a prova, a pausa, o replay e a edição. O seletor exibe a classificação real com número e pintura de cada esfera; toque na posição para segui-la mesmo após ultrapassagens. Publique a versão atual de `database.rules.json` no Firebase para aceitar o novo comando.
