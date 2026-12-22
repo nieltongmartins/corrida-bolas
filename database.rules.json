@@ -1,0 +1,60 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "marbleRooms": {
+      "$room": {
+        ".read": "auth != null && data.child('owner').val() === auth.uid",
+        ".write": "auth != null && ((data.child('owner').val() === auth.uid) || (!data.exists() && newData.child('owner').val() === auth.uid && $room.matches(/^[a-f0-9]{32}$/)))",
+        ".validate": "newData.hasChildren(['owner','expires','online']) && newData.child('owner').isString() && newData.child('expires').isNumber() && ((!data.exists() && newData.child('expires').val() > now && newData.child('expires').val() <= now + 28800000) || (data.exists() && newData.child('owner').val() === data.child('owner').val() && newData.child('expires').val() === data.child('expires').val()))",
+        "owner": {},
+        "expires": {},
+        "online": {
+          ".read": "auth != null && root.child('marbleRooms').child($room).child('expires').val() > now && (root.child('marbleRooms').child($room).child('approved').child(auth.uid).val() === 'tv' || root.child('marbleRooms').child($room).child('approved').child(auth.uid).val() === 'control')",
+          ".validate": "newData.isBoolean()"
+        },
+        "join": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid && root.child('marbleRooms').child($room).child('expires').val() > now && root.child('marbleRooms').child($room).child('owner').val() !== auth.uid && !data.exists() && newData.exists()",
+            ".validate": "newData.val() === 'tv' || newData.val() === 'control'"
+          }
+        },
+        "approved": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid && root.child('marbleRooms').child($room).child('expires').val() > now",
+            ".validate": "newData.val() === root.child('marbleRooms').child($room).child('join').child($uid).val() && (newData.val() === 'tv' || newData.val() === 'control')"
+          }
+        },
+        "state": {
+          ".read": "auth != null && root.child('marbleRooms').child($room).child('expires').val() > now && (root.child('marbleRooms').child($room).child('approved').child(auth.uid).val() === 'tv' || root.child('marbleRooms').child($room).child('approved').child(auth.uid).val() === 'control')"
+        },
+        "track": {
+          ".read": "auth != null && root.child('marbleRooms').child($room).child('expires').val() > now && root.child('marbleRooms').child($room).child('approved').child(auth.uid).val() === 'tv'",
+          ".validate": "newData.isString() && newData.val().length <= 150000"
+        },
+        "frame": {
+          ".read": "auth != null && root.child('marbleRooms').child($room).child('expires').val() > now && root.child('marbleRooms').child($room).child('approved').child(auth.uid).val() === 'tv'",
+          ".validate": "newData.isString() && newData.val().length <= 180000"
+        },
+        "ack": {
+          ".read": "auth != null && root.child('marbleRooms').child($room).child('expires').val() > now && root.child('marbleRooms').child($room).child('approved').child(auth.uid).val() === 'control'"
+        },
+        "inbox": {
+          ".write": "auth != null && root.child('marbleRooms').child($room).child('expires').val() > now && root.child('marbleRooms').child($room).child('approved').child(auth.uid).val() === 'control' && root.child('marbleRooms').child($room).child('online').val() === true && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['id','type','value','sentAt']) && newData.child('id').isString() && newData.child('id').val().matches(/^[a-f0-9]{32}$/) && newData.child('sentAt').isNumber() && newData.child('sentAt').val() >= now - 10000 && newData.child('sentAt').val() <= now + 10000 && ((newData.child('type').val() === 'camera' && newData.child('value').val().matches(/^(broadcast|overview|fixed|onboard|chase|cinema)$/)) || (newData.child('type').val() === 'position' && newData.child('value').isNumber() && newData.child('value').val() >= 1 && newData.child('value').val() <= 100) || (newData.child('type').val() === 'zoom' && newData.child('value').isNumber() && newData.child('value').val() >= 0.1 && newData.child('value').val() <= 10) || ((newData.child('type').val() === 'rear' || newData.child('type').val() === 'clean') && newData.child('value').isBoolean()) || (newData.child('type').val() === 'model' && newData.child('value').val().matches(/^[A-E]$/)) || (newData.child('type').val() === 'format' && newData.child('value').val().matches(/^(9:16|16:9|4:5|1:1)$/)) || ((newData.child('type').val() === 'replay' || newData.child('type').val() === 'live') && newData.child('value').val() === true))",
+          "id": {},
+          "type": {},
+          "value": {},
+          "sentAt": {},
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}
