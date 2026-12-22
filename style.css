@@ -575,3 +575,9 @@ button[aria-expanded=true]>.panel-chevron{transform:translateY(2px) rotate(225de
 .power-slot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .event-log .power{color:#8ce8fb}
 @media(max-width:600px){.obstacle-counts,.power-config{grid-template-columns:1fr}.power-slot{max-width:115px;font-size:10px}.power-hud{gap:4px}.power-hud small,#powerHudStatus{font-size:9px}}
+
+/* Independent program output controls; not rendered on tv.html. */
+.studio-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:14px 0}.studio-grid label{display:flex;flex-direction:column;gap:5px}.studio-grid label:has(input[type=checkbox]){flex-direction:row;align-items:center}.studio-grid select,#studioDialog textarea,#studioDialog input:not([type=checkbox]):not([type=range]){width:100%}#studioDialog details{margin-top:12px;border:1px solid #263747;border-radius:10px;padding:12px}#studioDialog details label{display:block;margin:10px 0}#studioDialog summary{cursor:pointer;font-weight:700}#studioDialog textarea{min-height:110px;resize:vertical;font:12px monospace;color:inherit;background:#101c29;border:1px solid #31465c;border-radius:8px;padding:8px}#studioDialog a{color:#64cfff}#studioStatus{margin-top:12px;color:#8fdcf1}#studioRequests{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:760px){.topbar{height:auto;min-height:60px;gap:8px;padding-block:8px}.header-right{justify-content:flex-end;gap:5px}.brand{flex-shrink:0}.header-right .button{padding-inline:7px}}@media(max-width:380px){.brand-icon{display:none}.header-right .button{font-size:10px;padding-inline:5px}}
+/* Guarantee readable timing values in the compact legacy footer as well. */
+@media(max-width:760px){#tvBody .tv-row>b{font-size:11px}}

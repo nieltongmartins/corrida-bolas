@@ -1,3 +1,4 @@
+import {mountStudio} from './studio-host.js';
 import {POWERS,battleSettings} from './battle.js';
 import {TRACKS,ALL_TRACKS,GP_TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,countDrivers,formatTime,formatGap,STEP,MAX_DRIVERS,PIECE_SPANS,combatLaps,COMPETITION_LEVELS,competitionRules,OBSTACLE_TYPES,obstacleMix,resizeObstacleMix} from './physics.js';
 import {Renderer,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX} from './renderer.js';
@@ -1226,11 +1227,21 @@ function syncWipe(now){
  }else if(!state.active){el.hidden=true;el.classList.remove('wipe-enter','wipe-exit')}
  return state;
 }
-function frame(now){
+const studio=mountStudio({
+ camera:()=>({mode,selected,rank,manual,zoom:aerialZoom,rear:onboardRear,pan:renderer?.aerialPan||[0,0,0]}),
+ track:()=>track,count:()=>race.balls.length,
+ tick:now=>frame(now,true),
+ apply:c=>{if(reviewOpen)return;buttonMode(c.mode);rank=Math.min(c.rank,race.balls.length);selected=rank?race.standings()[rank-1].id:c.selected;$('byRank').checked=!!rank;manual=c.manual;$('fixedCam').value=manual;setAerialZoom(c.zoom);setOnboardRear(c.rear);if(renderer)renderer.aerialPan=c.pan.slice();updateUI()},
+ replay:type=>{if(reviewOpen)return false;if(type==='live'){replay.stop();return true}return !!replay.start(false)}
+});
+function frame(now,external=false){
+ if(external&&!document.hidden)return;
+ if(!external&&document.hidden&&(studio.active()||studio.remoteActive())){requestAnimationFrame(frame);return}
+
  const real=Math.max(0,Math.min((now-last)/1000,.5));last=now;
  replay.sync(race);
  let transition=syncWipe(now),picture=null;
- if(!document.hidden&&!transition.hold){
+ if((!document.hidden||studio.active()||studio.remoteActive())&&!transition.hold){
   if(!replay.playing&&!reviewOpen){
    const speed=Number($('speed').value);
    accum=advancePlayback(race,transition.changed?0:real,speed,prefs.basePace,accum,r=>replay.capture(r));
@@ -1250,7 +1261,7 @@ function frame(now){
  }
  // O canvas mantém o último quadro enquanto a cortina se fecha; o primeiro
  // quadro do outro modo é desenhado quando a cortina cobre toda a imagem.
- if(!transition.hold&&renderer&&!$('trackEditor').open&&(!race.catchup||race.state==='finished'||picture)){
+ if(!document.hidden&&!transition.hold&&renderer&&!$('trackEditor').open&&(!race.catchup||race.state==='finished'||picture)){
   let caption=renderer.render(picture||race,picture?'replay':mode,selected,manual,real,prefs.showLabels),el=$('cameraCaption');
   if(el.textContent!==caption)el.textContent=caption;
   const plan=picture||mode==='broadcast'?renderer.tvPlan:null;
@@ -1260,8 +1271,9 @@ function frame(now){
   if(el.dataset.positions!==positions)el.dataset.positions=positions;
  }
  if(now-lastUI>200){playBattleAudio();updateUI();lastUI=now}
- if(!transition.hold&&prefs.showMap&&now-lastMap>140&&(!race.catchup||race.state==='finished'||picture)){drawMap(picture||race);lastMap=now}
- requestAnimationFrame(frame);
+ studio.publish(race,track,picture,now,real,transition.hold);
+ if(!document.hidden&&!transition.hold&&prefs.showMap&&now-lastMap>140&&(!race.catchup||race.state==='finished'||picture)){drawMap(picture||race);lastMap=now}
+ if(!external)requestAnimationFrame(frame);
 }
 // Check the deployed manifest when opening/returning to the page and once per minute.
 // Never reload a running, paused or qualified session, or discard edits in an open dialog.
@@ -1291,3 +1303,4 @@ document.addEventListener('visibilitychange',checkRelease);
 setInterval(checkRelease,60000);
 setInterval(()=>updater.applyIfSafe(),1000);
 updateUI();drawMap();requestAnimationFrame(frame);checkRelease();
+setInterval(()=>{if(document.hidden&&studio.remoteActive()&&!studio.active())frame(performance.now(),true)},33);

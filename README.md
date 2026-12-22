@@ -214,3 +214,17 @@ O editor usa coordenadas em metros, com zoom (+/−, roda do mouse ou pinça), d
 No painel de elementos, escolha um tipo, defina a posição percentual na volta (ou toque no eixo da planta) e, para um trecho, marque também seu fim. É possível selecionar, alterar, remover ou desfazer elementos. Túneis iluminados, esteiras (com elevação adicional opcional), áreas de escape e pisos com aderências distintas atuam na malha e/ou na física; pinos, portões, peças giratórias, defletores, saltos e bifurcações são peças fixadas pelo autor. A esteira final continua automática e seu início é ajustável. A seleção de lado determina a passagem/posição das peças compatíveis. A porcentagem da volta permanece relativa quando o traçado é redimensionado ou redesenhado.
 
 A validação reserva espaço para a largada e para cada obstáculo, verifica curvatura, inclinação e cruzamentos em desnível; rejeita sobreposições incompatíveis. O sorteio muda somente peças aleatórias, preservando os elementos manuais. Exportação/importação JSON v2 inclui coordenadas, elementos e quantidade aleatória; arquivos anteriores podem ser importados. Salvar cria uma cópia local para proteger o circuito usado em históricos e campeonatos. O projeto pode ser copiado a partir dos sete modelos originais ou desenhado em branco. O armazenamento continua local ao navegador. Circuitos extensos são renderizados por regiões próximas da câmera.
+
+## V1.4.0 — Estúdio de transmissão
+
+Abra **Estúdio TV > Abrir transmissão** no computador para uma janela sem botões, classificação extensa ou menus. Selecione 9:16 (Reels), 16:9, 4:5 ou 1:1 e cinco modelos de rodapé: A minimalista, B esportivo (padrão vertical), C telemetria, D horizontal (padrão 16:9), E cinematográfico. Ajuste margem, escala, opacidade, mapa e tela limpa. A imagem ocupa a proporção selecionada; a resolução final é definida na captura/OBS. Use a janela de controle para mudar câmera, posição e replays. Em prévia independente, use Enviar prévia ao vivo. A transmissão local usa BroadcastChannel; a página de controle mantém a única simulação, e a TV renderiza seus estados. Mantenha o operador aberto, sem suspender o computador. Navegadores podem limitar abas profundamente suspensas.
+
+### Configuração Firebase (somente para dispositivos/navegadores diferentes)
+
+1. No projeto Firebase dedicado ao Marble Ball, registre um aplicativo Web, crie Realtime Database em modo bloqueado e habilite Authentication → Anônimo.
+2. Publique `database.rules.json` nas regras do banco (não use regras abertas).
+3. Em Estúdio TV → Celular e outros navegadores, cole o objeto público firebaseConfig incluindo databaseURL e crie uma sala.
+4. Copie o link de controle para o celular, ou o link TV para outro navegador. Autorize cada solicitação na janela principal. A sala expira após oito horas e pode ser encerrada.
+5. A TV remota transmite estados compactos a 5 Hz (não vídeo), interpolados no navegador; para gravação de alta fluidez, prefira a TV local. Sem TV remota autorizada são enviados apenas dados de controle e comandos. Não compartilhe links nem use chaves administrativas. O anfitrião continua sendo a única fonte da corrida.
+
+O Firebase real exige validação com o projeto configurado; nenhum projeto ou credencial foi incluído neste lançamento. A aba TV local funciona sem Firebase.

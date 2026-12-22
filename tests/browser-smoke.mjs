@@ -155,7 +155,12 @@ try{
  const {stage:smStage,graphic:smGraphic,map:smMap}=await tvGeometry(page);
  assert(smGraphic.y>=smStage.y+smStage.height-1);assert(smMap.y>=smStage.y+smStage.height-1);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- assert(await page.locator('#tvBody .tv-row b').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=11));
+ // O rodapé troca os elementos a cada atualização. Consulta e medição no
+ // mesmo quadro visível evitam medir um nó que acabou de ser removido.
+ await page.waitForFunction(()=>{
+  const graphic=document.querySelector('#tvGraphic'),el=graphic?.querySelector('#tvBody .tv-row b');
+  return !graphic?.hidden&&el?.isConnected&&el.getBoundingClientRect().height>0&&parseFloat(getComputedStyle(el).fontSize)>=11;
+ },null,{timeout:20000});
  await page.locator('.broadcast').screenshot({path:'screenshots/tv-footer-mobile.png'});
  const clocks=await page.evaluate(()=>({total:document.querySelector('#tvClock').getBoundingClientRect().top,lap:document.querySelector('#tvLapClock').getBoundingClientRect().top}));assert(clocks.lap>clocks.total);assert.equal(await page.locator('#tvSectorCells>div').count(),3);assert.match(await page.locator('#tvTimingDriver').textContent(),/^P\d+ · /);
  assert.match(await page.locator('#tvLapClock').textContent(),/^\d+:\d{2}\.\d{3}$/);
