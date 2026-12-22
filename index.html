@@ -5,16 +5,16 @@
 <title>Arena Marble Racing · Corrida de Esferas</title>
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
-<meta name="app-version" content="1.4.3">
-<meta name="app-revision" content="1.4.3-6ae035a22985">
-<link rel="stylesheet" href="style.css?v=1.4.3-6ae035a22985">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.4.3-6ae035a22985","./physics.js":"./physics.js?v=1.4.3-6ae035a22985","./renderer.js":"./renderer.js?v=1.4.3-6ae035a22985","./broadcast.js":"./broadcast.js?v=1.4.3-6ae035a22985","./playback.js":"./playback.js?v=1.4.3-6ae035a22985","./updates.js":"./updates.js?v=1.4.3-6ae035a22985","./replay.js":"./replay.js?v=1.4.3-6ae035a22985","./championship.js":"./championship.js?v=1.4.3-6ae035a22985","./circuits.js":"./circuits.js?v=1.4.3-6ae035a22985","./grand-prix.js":"./grand-prix.js?v=1.4.3-6ae035a22985","./battle.js":"./battle.js?v=1.4.3-6ae035a22985","./studio-state.js":"./studio-state.js?v=1.4.3-6ae035a22985","./studio-host.js":"./studio-host.js?v=1.4.3-6ae035a22985","./studio-firebase.js":"./studio-firebase.js?v=1.4.3-6ae035a22985","./studio-qr.js":"./studio-qr.js?v=1.4.3-6ae035a22985","./qrcode-vendor.js":"./qrcode-vendor.js?v=1.4.3-6ae035a22985","./studio-client.js":"./studio-client.js?v=1.4.3-6ae035a22985","./tv.js":"./tv.js?v=1.4.3-6ae035a22985","./remote.js":"./remote.js?v=1.4.3-6ae035a22985"}}</script>
+<meta name="app-version" content="1.4.4">
+<meta name="app-revision" content="1.4.4-0830f5590d70">
+<link rel="stylesheet" href="style.css?v=1.4.4-0830f5590d70">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=1.4.4-0830f5590d70","./physics.js":"./physics.js?v=1.4.4-0830f5590d70","./renderer.js":"./renderer.js?v=1.4.4-0830f5590d70","./broadcast.js":"./broadcast.js?v=1.4.4-0830f5590d70","./playback.js":"./playback.js?v=1.4.4-0830f5590d70","./updates.js":"./updates.js?v=1.4.4-0830f5590d70","./replay.js":"./replay.js?v=1.4.4-0830f5590d70","./championship.js":"./championship.js?v=1.4.4-0830f5590d70","./circuits.js":"./circuits.js?v=1.4.4-0830f5590d70","./grand-prix.js":"./grand-prix.js?v=1.4.4-0830f5590d70","./battle.js":"./battle.js?v=1.4.4-0830f5590d70","./studio-state.js":"./studio-state.js?v=1.4.4-0830f5590d70","./studio-host.js":"./studio-host.js?v=1.4.4-0830f5590d70","./studio-firebase.js":"./studio-firebase.js?v=1.4.4-0830f5590d70","./studio-qr.js":"./studio-qr.js?v=1.4.4-0830f5590d70","./qrcode-vendor.js":"./qrcode-vendor.js?v=1.4.4-0830f5590d70","./studio-client.js":"./studio-client.js?v=1.4.4-0830f5590d70","./tv.js":"./tv.js?v=1.4.4-0830f5590d70","./remote.js":"./remote.js?v=1.4.4-0830f5590d70"}}</script>
 <!-- release:end -->
 </head>
 <body>
 <header class="topbar">
  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ARENA <b>MARBLE</b><small>RACING SIMULATOR</small></span></a>
- <div class="header-right"><span class="build">V1.4.3</span><button id="studioBtn" class="button primary" type="button">▣ Estúdio TV</button><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Modo imersivo em tela cheia" title="Modo imersivo">⛶</button></div>
+ <div class="header-right"><span class="build">V1.4.4</span><button id="studioBtn" class="button primary" type="button">▣ Estúdio TV</button><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Modo imersivo em tela cheia" title="Modo imersivo">⛶</button></div>
 </header>
 <main id="main">
  <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 class="track-title"><span id="trackFlag" aria-hidden="true" hidden></span><span id="trackName">Serra do Vento</span></h1><p id="trackMeta"></p><p id="courseInfo"></p><p id="routeKey"><span>» Acelera</span> · <span>═ Reduz</span> · <span>↔ Pino móvel</span></p></div><div class="track-picker"><label for="trackSelect">Circuito</label><div class="track-picker-controls"><select id="trackSelect" aria-label="Selecionar circuito"></select><button type="button" class="button secondary" id="trackCatalogBtn">▦ Catálogo</button></div></div></div>
@@ -189,6 +189,6 @@
  <div class="dialog-actions"><button id="exportTrack" type="button">Exportar circuito</button><label class="button secondary file-label">Importar circuito<input id="importTrack" type="file" accept=".json,application/json"></label><button id="saveTrack" class="button primary" type="button">Salvar e pilotar</button></div>
  </dialog>
  <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=1.4.3-6ae035a22985"></script>
+<script type="module" src="app.js?v=1.4.4-0830f5590d70"></script>
 </body>
 </html>

@@ -188,9 +188,10 @@ $('labelsToggle').onchange=e=>{prefs.showLabels=e.target.checked;save()};
 $('battleQuick').onchange=e=>{prefs.battle=battleSettings({...prefs.battle,enabled:e.target.value==='battle'});createRace();save();toast(prefs.battle.enabled?'Marble Battle ativado · '+race.battle.capsules.length/3+' pontos de coleta':'Marble Classic ativado')};
 $('raceFormat').onchange=e=>{prefs.raceFormat=e.target.value;if(prefs.raceFormat==='combat'){prefs.driverCount=Math.max(2,prefs.driverCount)}createRace();save();if(prefs.raceFormat==='combat')toast('Combate: '+combatLaps(prefs.driverCount)+' voltas · um eliminado por volta')};
 $('laps').addEventListener('change',e=>{if(prefs.raceFormat==='combat'){e.target.value=combatLaps(prefs.driverCount);return}prefs.laps=clamp(Math.floor(+e.target.value)||5,1,30);e.target.value=prefs.laps;race.laps=prefs.laps;save();updateUI()});
+function canStartSession(){return !reviewOpen&&!replay.playing&&['ready','finished'].includes(race.state)}
 function startSession(which){
- if(reviewOpen||['running','countdown','paused','intermission'].includes(race.state))return;
- setReplayPanel();incidentSignature='';resultReplay=false;race.laps=prefs.raceFormat==='combat'?combatLaps(prefs.driverCount):prefs.laps;race.qualLaps=prefs.qualLaps;if(which==='test'){rank=0;$('byRank').checked=false;race.openLap(selected)}else race.reset(which);replay.reset(race);accum=0;shownResults=false;finishAt=0;graphics.reset(-1,performance.now());race.start();updateUI();
+ if(!canStartSession())return false;
+ setReplayPanel();incidentSignature='';resultReplay=false;race.laps=prefs.raceFormat==='combat'?combatLaps(prefs.driverCount):prefs.laps;race.qualLaps=prefs.qualLaps;if(which==='test'){rank=0;$('byRank').checked=false;race.openLap(selected)}else race.reset(which);replay.reset(race);accum=0;shownResults=false;finishAt=0;graphics.reset(-1,performance.now());race.start();updateUI();return true;
 }
 $('solo').onclick=()=>startSession('test');
 $('startQual').onclick=()=>startSession('qual');
@@ -1227,9 +1228,12 @@ function syncWipe(now){
  }else if(!state.active){el.hidden=true;el.classList.remove('wipe-enter','wipe-exit')}
  return state;
 }
+function canStartRemoteRace(){return canStartSession()&&![...document.querySelectorAll('dialog[open]')].some(d=>!['studioDialog','results'].includes(d.id))}
 const studio=mountStudio({
  camera:()=>({mode,selected,rank,manual,zoom:aerialZoom,rear:onboardRear,pan:renderer?.aerialPan||[0,0,0]}),
  track:()=>track,count:()=>race.balls.length,
+ canStart:canStartRemoteRace,
+ startRace:()=>{if(!canStartRemoteRace())return false;if($('results').open)$('results').close();return startSession('race')},
  tick:now=>frame(now,true),
  apply:c=>{if(reviewOpen)return;buttonMode(c.mode);rank=Math.min(c.rank,race.balls.length);selected=rank?race.standings()[rank-1].id:c.selected;$('byRank').checked=!!rank;manual=c.manual;$('fixedCam').value=manual;setAerialZoom(c.zoom);setOnboardRear(c.rear);if(renderer)renderer.aerialPan=c.pan.slice();updateUI()},
  replay:type=>{if(reviewOpen)return false;if(type==='live'){replay.stop();return true}return !!replay.start(false)}

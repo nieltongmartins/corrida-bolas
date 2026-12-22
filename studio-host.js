@@ -1,5 +1,5 @@
 import {BroadcastDirector} from './broadcast.js';
-import {studioSettings,cameraState,makeProgramFrame,trackDescriptor,pairToken,shareURL,sanitizeCommand} from './studio-state.js';
+import {studioSettings,cameraState,makeProgramFrame,makeControlState,trackDescriptor,pairToken,shareURL,sanitizeCommand} from './studio-state.js';
 import {showPairingQR,clearPairingQR} from './studio-qr.js';
 import {parseFirebaseConfig,connectFirebase,connectionError,createRemoteRoom} from './studio-firebase.js';
 const $=id=>document.getElementById(id);
@@ -34,13 +34,14 @@ export function mountStudio(api){
  if(channel)channel.onmessage=e=>{if(!['hello','tick'].includes(e.data?.type))return;lastViewer=performance.now();if(e.data.type==='hello')localFrame();if(document.hidden&&!clockBusy){clockBusy=true;try{api.tick(performance.now())}finally{clockBusy=false}}};
  function remoteCommand(raw){
   const cmd=sanitizeCommand(raw);if(!cmd)return false;
+  if(cmd.type==='startRace')return api.startRace();
   if(['clean','format','model'].includes(cmd.type)){setting(cmd.type,cmd.value);return true}
   // Remote changes always go directly to program, never silently change a staged preview.
   if(!settings.director)program=cameraState(api.camera());
   if(cmd.type==='replay'||cmd.type==='live')return api.replay(cmd.type);
   if(cmd.type==='position'&&cmd.value>api.count())return false;
   if(cmd.type==='camera')program=cameraState({...program,mode:cmd.value,pan:[0,0,0]});
-  if(cmd.type==='position')program=cameraState({...program,rank:cmd.value,mode:program.mode==='broadcast'?'chase':program.mode});
+  if(cmd.type==='position')program=cameraState({...program,rank:cmd.value,mode:program.mode==='broadcast'||program.mode==='fixed'&&program.manual>=0?'chase':program.mode});
   if(cmd.type==='zoom')program=cameraState({...program,zoom:cmd.value});
   if(cmd.type==='rear')program=cameraState({...program,rear:cmd.value});
   if(!settings.director)api.apply(program);
@@ -87,7 +88,7 @@ export function mountStudio(api){
   if(remote&&Date.now()+offset>=expires){stop();return}
   if(remote&&frame&&!publishing&&!trackPending&&now-lastRemote>=(remote.viewer?200:1000)){
    lastRemote=now;publishing=true;const current=remote;
-   const data={state:{heartbeat:remote.client.serverTimestamp(),position:frame.hud.position,count:frame.hud.count,mode:program.mode,clean:settings.clean,format:settings.format,model:settings.model,time:frame.time},...(remote.viewer?{frame:JSON.stringify({seq,frame,trackRevision})}:{})};
+   const data={state:{heartbeat:remote.client.serverTimestamp(),...makeControlState(race,frame,program,settings,api.canStart())},...(remote.viewer?{frame:JSON.stringify({seq,frame,trackRevision})}:{})};
    remote.client.update(path(''),data).catch(e=>status(connectionError(e))).finally(()=>{if(remote===current)publishing=false});
   }
  }

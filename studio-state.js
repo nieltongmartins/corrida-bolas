@@ -18,7 +18,7 @@ export function sanitizeCommand(c){
  if(type==='rear'&&typeof value==='boolean'||type==='clean'&&typeof value==='boolean')return {type,value};
  if(type==='model'&&['A','B','C','D','E'].includes(value))return {type,value};
  if(type==='format'&&Object.hasOwn(FORMATS,value))return {type,value};
- if(type==='replay'&&value===true||type==='live'&&value===true)return {type,value};
+ if(['replay','live','startRace'].includes(type)&&value===true)return {type,value};
  return null;
 }
 export const trackDescriptor=t=>({config:t.config,seed:t.layoutSeed,quantity:t.randomCount,advanced:t.advanced,level:t.competitionLevel,mix:t.obstacleMix});
@@ -44,4 +44,12 @@ export function shareURL(page,room,config){
 }
 export function readPair(hash){
  try{const p=new URLSearchParams(hash.replace(/^#/,'')),room=p.get('room');return /^[a-f0-9]{32}$/.test(room)?{room,config:JSON.parse(p.get('config'))}:null}catch{return null}
+}
+
+// Publish only compact, live position metadata to the phone, never replay order.
+export function makeControlState(race,frame,program,settings,canStart){
+ const order=race.standings();
+ const position=program.rank>0?Math.min(program.rank,order.length):Math.max(1,order.findIndex(b=>b.id===(frame?.camera?.selected??program.selected))+1);
+ return {position,count:order.length,mode:program.mode,clean:settings.clean,format:settings.format,model:settings.model,time:race.time,raceState:race.state,canStart:canStart===true,
+  picks:order.map(b=>({id:b.id,name:b.name,color:b.color,extra:b.extra||[]}))};
 }

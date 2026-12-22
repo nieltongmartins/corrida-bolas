@@ -21,5 +21,34 @@ try{
  await host.locator('#startRace').click();await tv.bringToFront();await host.waitForFunction(()=>document.querySelector('#statusDot').classList.contains('running'),null,{timeout:35000});
  await tv.waitForFunction(()=>document.querySelector('#speed').textContent!=='0 km/h',null,{timeout:30000});
  assert.equal(await tv.locator('#signal').isVisible(),false);assert.deepEqual(errors,[]);
- await tv.close();console.log('Studio: janela sem controles, proporções, limpeza, seleção de câmera e corrida sincronizada OK');
+ await tv.close();
+ // Test the actual mobile controller at phone width with a deterministic transport double.
+ const phone=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ phone.on('pageerror',e=>errors.push(e.message));
+ await phone.route('**/studio-client.js*',r=>r.fulfill({contentType:'text/javascript',body:`
+ export async function joinStudio(role,cb){
+  window.testState=(s)=>cb.onState(s);window.testStatus=cb.status;window.sent=[];
+  return {send:async(type,value)=>{window.sent.push({type,value});cb.onAck('Enviando…');cb.onAck('Comando aplicado.');return true}};
+ }`}));
+ await phone.goto('http://127.0.0.1:'+server.address().port+'/remote.html');
+ await phone.waitForFunction(()=>typeof window.testState==='function');
+ assert.equal(await phone.locator('#remoteStartRace').isEnabled(),false);
+ const state={count:4,position:1,mode:'broadcast',clean:false,format:'9:16',model:'B',canStart:true,raceState:'ready',picks:[{id:3,name:'Verde',color:'#00ff00',extra:[]},{id:1,name:'Azul',color:'#0000ff',extra:['#ffffff']},{id:4,name:'Rosa',color:'#ff00ff'},{id:2,name:'Vermelha',color:'#ff0000'}]};
+ await phone.evaluate(s=>{window.testState(s);window.testStatus('Conectado',true)},state);
+ assert.equal(await phone.locator('#position button').count(),4);
+ assert.equal(await phone.locator('#position button').first().getAttribute('aria-label'),'P1 · Verde');
+ assert.equal(await phone.locator('#position .driver-ball').nth(1).textContent(),'1');
+ await phone.locator('#position button').nth(1).click();
+ await phone.locator('#remoteStartRace').click();
+ assert.deepEqual(await phone.evaluate(()=>window.sent),[{type:'position',value:2},{type:'startRace',value:true}]);
+ assert.equal(await phone.locator('#remoteStartRace').isEnabled(),false);
+ await phone.evaluate(s=>window.testState({...s,position:2,raceState:'running',canStart:false,picks:[s.picks[1],s.picks[0],...s.picks.slice(2)]}),state);
+ assert.equal(await phone.locator('#position button').nth(1).getAttribute('aria-pressed'),'true');
+ assert.equal(await phone.locator('#position .driver-ball').nth(1).textContent(),'3');
+ assert.equal(await phone.locator('#remoteStartRace').textContent(),'Corrida em andamento');
+ await phone.evaluate(s=>window.testState({...s,raceState:'finished',canStart:true}),state);
+ assert.equal(await phone.locator('#remoteStartRace').isEnabled(),true);
+ await phone.evaluate(()=>window.testStatus('Desconectado',false));
+ assert.equal(await phone.locator('#remoteStartRace').isEnabled(),false);
+ assert.deepEqual(errors,[]);await phone.close();console.log('Studio: janela sem controles, proporções, limpeza, seleção de câmera e corrida sincronizada OK');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
