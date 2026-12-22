@@ -155,7 +155,7 @@ export class BroadcastDirector{
 
 // Cortina de transmissão: conserva o último quadro até a tela estar coberta.
 // Não altera a corrida; o chamador usa hold para não avançar a reprodução.
-export const WIPE_DURATION=560,WIPE_SWITCH=240;
+export const WIPE_DURATION=820,WIPE_SWITCH=360;
 export class ReplayWipe{
  constructor(){this.displayed=false;this.transition=null}
  update(wanted,now,reduced=false){

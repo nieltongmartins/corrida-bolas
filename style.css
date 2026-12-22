@@ -382,8 +382,8 @@
 .tv-wipe::after{content:'';position:absolute;inset:0;border-left:6px solid #37d8af;border-right:6px solid #37d8af;opacity:.7}
 .tv-wipe-mark{display:flex;align-items:center;gap:10px;padding:13px 18px;border-radius:6px;color:#e9f8f3;letter-spacing:.16em;font-size:clamp(16px,3vw,29px);font-weight:800}
 .tv-wipe-mark .brand-icon{width:40px;flex:none}
-.tv-wipe.wipe-enter{animation:wipe-in 560ms cubic-bezier(.42,0,.22,1) both}
-.tv-wipe.wipe-exit{animation:wipe-out 560ms cubic-bezier(.42,0,.22,1) both}
+.tv-wipe.wipe-enter{animation:wipe-in 820ms cubic-bezier(.42,0,.22,1) both}
+.tv-wipe.wipe-exit{animation:wipe-out 820ms cubic-bezier(.42,0,.22,1) both}
 @keyframes wipe-in{0%{transform:translateX(-105%)}32%,65%{transform:translateX(0)}100%{transform:translateX(105%)}}
 @keyframes wipe-out{0%{transform:translateX(105%)}32%,65%{transform:translateX(0)}100%{transform:translateX(-105%)}}
 @media(prefers-reduced-motion:reduce){.tv-wipe{display:none!important}}
