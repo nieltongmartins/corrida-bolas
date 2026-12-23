@@ -1,3 +1,4 @@
+import {trackForBall} from './routes.js';
 import {Renderer} from './renderer.js';
 import {makeTrack,formatTime} from './physics.js';
 import {POWERS} from './battle.js';
@@ -102,7 +103,7 @@ function hud(f,now){
  const context=f.plan?.kind==='battle'&&f.plan.positions?.length===2?'DISPUTA · '+f.plan.positions.map(x=>'P'+x).join(' × '):f.plan?.kind==='finish'&&b.status==='finished'?(f.hud.position===1?'VENCEDOR':'CHEGADA · P'+f.hud.position):f.plan?.kind==='incident'?'OCORRÊNCIA · P'+f.hud.position:'';
  $('focusContext').textContent=context;show('focusContext',full&&!!context);
  $('position').textContent='P'+f.hud.position;$('name').textContent=b.name;$('ball').style.background=ballPaint(b);
- $('lap').textContent='V '+Math.min(total,b.laps+1)+'/'+total;$('ahead').textContent=f.hud.ahead;$('behind').textContent=f.hud.behind;$('speed').textContent=Math.round(Math.max(0,b.v)*3.6)+' km/h';$('sector').textContent='S'+f.hud.sector;
+ $('lap').textContent='V '+Math.min(total,b.laps+1)+'/'+total;$('ahead').textContent=f.hud.ahead;$('behind').textContent=f.hud.behind;$('speed').textContent=Math.round(Math.max(0,b.v)*3.6)+' km/h';$('sector').textContent=b.routeId?'RAMAL '+b.routeId:'S'+f.hud.sector;
  const inv=b.battle?.inventory||[];$('powers').replaceChildren(...(b.battle?[0,1].map(i=>{const e=document.createElement('i'),power=POWERS[inv[i]];e.textContent=power?.icon||'·';e.title=power?.name||'Vazio';e.style.color=power?.color||'#718096';return e}):[]));
  if(graphics&&s.map&&['C','D'].includes(s.model))drawMap(f);
  renderTower(f,full&&s.tower,now);
@@ -122,9 +123,9 @@ function syncProgramWipe(now){
 }
 function drawMap(f){const c=$('minimap'),g=c.getContext('2d'),sample=track.samples;
  // Use track coordinates, not the unscaled editor values.
- const stride=Math.max(1,Math.ceil(sample.length/450)),pts=sample.filter((_,i)=>i%stride===0);const xx=pts.map(p=>p.x),zz=pts.map(p=>p.z),left=Math.min(...xx),top=Math.min(...zz),scale=Math.min(128/Math.max(1,Math.max(...xx)-left),68/Math.max(1,Math.max(...zz)-top));
+ const stride=Math.max(1,Math.ceil(sample.length/450)),pts=sample.filter((_,i)=>i%stride===0);const bounds=[...pts,...(track.routes||[]).flatMap(r=>r.points)].reduce((a,p)=>[Math.min(a[0],p.x),Math.max(a[1],p.x),Math.min(a[2],p.z),Math.max(a[3],p.z)],[Infinity,-Infinity,Infinity,-Infinity]),[left,right,top,bottom]=bounds,scale=Math.min(128/Math.max(1,right-left),68/Math.max(1,bottom-top));
  const xy=p=>[6+(p.x-left)*scale,6+(p.z-top)*scale];
- g.clearRect(0,0,c.width,c.height);g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...xy(p)):g.moveTo(...xy(p)));g.closePath();g.strokeStyle='#8ca1ae';g.lineWidth=2;g.stroke();for(const b of f.balls){if(b.status!=='active')continue;g.beginPath();g.arc(...xy(track.at(b.s)),b.id===f.camera.selected?3:1.7,0,2*Math.PI);g.fillStyle=b.color;g.fill()}
+ g.clearRect(0,0,c.width,c.height);g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...xy(p)):g.moveTo(...xy(p)));g.closePath();g.strokeStyle='#8ca1ae';g.lineWidth=2;g.stroke();for(const r of track.routes||[]){g.beginPath();r.points.forEach((p,i)=>i?g.lineTo(...xy(p)):g.moveTo(...xy(p)));g.strokeStyle=r.delta<0?'#35dfb2':'#ffc35f';g.lineWidth=1;g.stroke()}for(const b of f.balls){if(b.status!=='active')continue;g.beginPath();g.arc(...xy(trackForBall(track,b).at(b.s)),b.id===f.camera.selected?3:1.7,0,2*Math.PI);g.fillStyle=b.color;g.fill()}
 }
 const params=new URLSearchParams(location.hash.slice(1)),local=params.get('local');
 if(local&&/^[a-f0-9]{32}$/.test(local)&&typeof BroadcastChannel==='function'){

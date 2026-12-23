@@ -1,3 +1,4 @@
+import {trackForBall} from './routes.js';
 // Marble Battle: regras originais, sem dependência de rede; todos os tempos são simulados.
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const mod=(n,d)=>((n%d)+d)%d;
@@ -109,9 +110,9 @@ export class MarbleBattle{
   return true;
  }
  context(race,b,group){
-  const rivals=group.filter(a=>a!==b&&Math.abs(a.s-b.s)<18&&Math.abs((a.h||0)-(b.h||0))<1.4);
+  const rivals=group.filter(a=>a!==b&&(a.routeId??null)===(b.routeId??null)&&Math.abs(a.s-b.s)<18&&Math.abs((a.h||0)-(b.h||0))<1.4);
   const ahead=rivals.filter(a=>a.s>b.s).sort((a,c)=>a.s-c.s),behind=rivals.filter(a=>a.s<b.s).sort((a,c)=>c.s-a.s);
-  const t=race.track,p=t.at(b.s),safe=!p.lift&&!p.escape&&!b.air&&[0,4,9,15].every(d=>{const q=t.at(b.s+d);return Math.abs(q.curve)<.075&&!q.lift&&!q.escape&&!t.obstacleAt(b.s+d)})&&b.v>3;
+  const t=trackForBall(race.track,b),p=t.at(b.s),safe=!p.lift&&!p.escape&&!b.air&&[0,4,9,15].every(d=>{const q=t.at(b.s+d);return Math.abs(q.curve)<.075&&!q.lift&&!q.escape&&!t.obstacleAt(b.s+d)})&&b.v>3;
   const close=rivals.filter(a=>Math.abs(a.s-b.s)<5&&Math.abs(a.x-b.x)<4);
   const threat=rivals.some(a=>Math.abs(a.s-b.s)<12&&a.battle.inventory.some(id=>POWERS[id].group===1||id==='time'));
   return {ahead,behind,rivals,close,safe,threat,finish:b.laps>=race.laps-1&&mod(b.s,t.length)>t.length-60};
@@ -142,7 +143,7 @@ export class MarbleBattle{
   if(id==='freeze'||id==='shock'){if(!forward||forward.s-b.s>=12)return false;this.hit(race,b,forward,id,duration,strength)}
   else if(id==='wave'||id==='time'){const targets=id==='wave'?c.close:c.rivals.filter(a=>Math.abs(a.s-b.s)<10);if(!targets.length)return false;for(const a of targets)this.hit(race,b,a,id,duration,strength)}
   else if(id==='mine'||id==='vortex'){
-   this.traps.push({id,owner:b.id,s:b.s-1.6,x:b.x,readyAt:time+.25,until:time+9,duration,strength,hitIds:[]});if(this.traps.length>44)this.traps.shift();
+   this.traps.push({id,owner:b.id,routeId:b.routeId??null,s:b.s-1.6,x:b.x,readyAt:time+.25,until:time+9,duration,strength,hitIds:[]});if(this.traps.length>44)this.traps.shift();
   }else this.apply(b,id,time,duration,strength);
   st.inventory.splice(i,1);st.stats.used++;st.nextUse=time+this.settings.cooldown;st.last='Usou '+POWERS[id].name;
   race.emit('power',b.name+' ativou '+POWERS[id].name,b,{powerId:id,action:'use'});return true;
@@ -179,7 +180,7 @@ export class MarbleBattle{
    if(time<tr.readyAt)continue;
    const owner=race.balls.find(b=>b.id===tr.owner);
    for(const b of group){
-    if(b.id===tr.owner||tr.hitIds.includes(b.id)||Math.abs(mod(b.s-tr.s+race.track.length/2,race.track.length)-race.track.length/2)>(tr.id==='mine'?1.15:2.7)||Math.abs(b.x-tr.x)>(tr.id==='mine'?1.3:2.6)||b.h>1)continue;
+    if((b.routeId??null)!==(tr.routeId??null)||b.id===tr.owner||tr.hitIds.includes(b.id)||Math.abs(mod(b.s-tr.s+race.track.length/2,race.track.length)-race.track.length/2)>(tr.id==='mine'?1.15:2.7)||Math.abs(b.x-tr.x)>(tr.id==='mine'?1.3:2.6)||b.h>1)continue;
     tr.hitIds.push(b.id);this.hit(race,owner,b,tr.id,tr.duration,tr.strength);
     if(tr.id==='mine'){tr.until=time;break}
    }
@@ -194,7 +195,7 @@ export class MarbleBattle{
   const s=k=>effectStrength(b,time,k);
   if(!p.lift&&!p.escape&&!b.air){
    const safe=Math.abs(p.curve)<.09&&Math.abs(t.at(b.s+5).curve)<.10;
-   const target=s('magnet')&&race.balls.filter(a=>a.status==='active'&&a.s>b.s&&a.s-b.s<18).sort((a,c)=>a.s-c.s)[0];
+   const target=s('magnet')&&race.balls.filter(a=>a.status==='active'&&(a.routeId??null)===(b.routeId??null)&&a.s>b.s&&a.s-b.s<18).sort((a,c)=>a.s-c.s)[0];
    const magnet=target?s('magnet')*clamp((target.s-b.s)*.45,1,5):0;
    const boost=s('turbo')*4.3+s('superturbo')*8+s('super')*5+s('light')*1.5+magnet;
    b.v+=dt*boost*(safe?1:.3);

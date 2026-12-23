@@ -1,3 +1,4 @@
+import {trackForBall,junctionOpen,ROUTE_WIDTH} from './routes.js';
 import {POWERS} from './battle.js';
 import {obstaclePosts,obstacleBeams,obstacleWalls,POST_HEIGHT,ballCenter,gridSlot,WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
 import {BroadcastDirector} from './broadcast.js';
@@ -49,7 +50,7 @@ function upQuat(up){const v=cross([0,1,0],up),q=[...v,1+up[1]],d=Math.hypot(...q
 function terrain(track,program=false){
  let m=new Mesh(),theme=track.config.theme,grass=theme==='desert'?[.52,.38,.23]:theme==='city'?[.21,.30,.29]:[.17,.33,.20],asphalt=[.22,.245,.265],wall=[.24,.27,.29],white=[.92,.94,.93],red=[.83,.10,.12];
  // miniature board, landscaped flat base and support pillars
- const custom=track.config.id?.startsWith('custom-'),fitted=custom||track.config.series==='gp2025'&&track.config.coordinateScale===1,bounds=track.samples.reduce((b,p)=>[Math.min(b[0],p.x),Math.min(b[1],p.z),Math.max(b[2],p.x),Math.max(b[3],p.z)],[Infinity,Infinity,-Infinity,-Infinity]);
+ const custom=track.config.id?.startsWith('custom-'),fitted=custom||track.routes?.length||track.config.series==='gp2025'&&track.config.coordinateScale===1,bounds=[...track.samples,...(track.routes||[]).flatMap(r=>r.points)].reduce((b,p)=>[Math.min(b[0],p.x),Math.min(b[1],p.z),Math.max(b[2],p.x),Math.max(b[3],p.z)],[Infinity,Infinity,-Infinity,-Infinity]);
  const cx=(bounds[0]+bounds[2])/2,cz=(bounds[1]+bounds[3])/2,bw=bounds[2]-bounds[0]+42,bh=bounds[3]-bounds[1]+42;
  m.box(fitted?[cx,-.7,cz]:[0,-.7,0],fitted?[bw,1.4,bh]:track.length>700?[365,1.4,230]:[180,1.4,140],grass);
  if(track.length>1800)m.chunkSize=120;else if(program)m.chunkSize=32;
@@ -78,7 +79,7 @@ function terrain(track,program=false){
     m.quad(point(i,e1,-.025),point(i,e1,-.43),point(i+1,e2,-.43),point(i+1,e2,-.025),[.24,.22,.18]);
    }
    // Paredes têm a mesma borda que wallContact(); trechos largos permanecem abertos.
-   if(!bound.escape||bound.open<.94){
+   if((!bound.escape||bound.open<.94)&&!junctionOpen(t,i*step,side)){
     let h=WALL_HEIGHT;
     m.quad(point(i,e1,.03),point(i+1,e2,.03),point(i+1,e2,h),point(i,e1,h),wall);
     m.quad(point(i,e1+side*.15,.03),point(i,e1+side*.15,h),point(i+1,e2+side*.15,h),point(i+1,e2+side*.15,.03),[.15,.18,.2]);
@@ -239,6 +240,30 @@ function terrain(track,program=false){
  // Grandstands adjacent to the miniature circuit.
  for(let k=0;k<5;k++){let x=-20+k*10,z=-49;
   if(safe(x,z,6)){for(let r=0;r<5;r++){m.box([x,.45+r*.40,z-r*.65],[9,.9+r*.8,.73],[.35,.39,.42]);for(let j=0;j<12;j++)m.box([x-4.1+j*.73,.98+r*.8,z-r*.65],[.47,.18,.49],(j+r)%3?[.65,.69,.71]:[.17,.48,.62])}}}
+ // Ramais são malhas separadas; a faixa verde/âmbar mostra a distância
+ // medida, não um bônus artificial. A geometria converge nas junções.
+ for(const route of track.routes||[]){
+  const rt=route.track,half=ROUTE_WIDTH/2,accent=route.delta<0?[.22,.80,.63]:[.96,.67,.24];
+  const points=route.points;
+  for(let k=0;k<points.length-1;k++){
+   const a=points[k],b=points[k+1],s=a.s,u=b.s;
+   const pt=(v,x,y=0)=>rt.point(v,x,y+.038);
+   const strip=(lo,hi,y,color)=>m.quad(pt(s,lo,y),pt(s,hi,y),pt(u,hi,y),pt(u,lo,y),color);
+   strip(-half,half,0,[.16,.24,.28]);
+   for(const side of [-1,1]){
+    const edge=side*half;
+    strip(edge-side*.24,edge,.015,accent);
+    const separated=!junctionOpen(track,(s+u)/2,route.feature.side);
+    if(separated||side===route.feature.side){
+     m.quad(pt(s,edge,0),pt(u,edge,0),pt(u,edge,.76),pt(s,edge,.76),[.19,.25,.29]);
+     m.quad(pt(s,edge,.76),pt(u,edge,.76),pt(u,edge+side*.13,.76),pt(s,edge+side*.13,.76),accent);
+     m.quad(pt(s,edge,0),pt(s,edge,-.35),pt(u,edge,-.35),pt(u,edge,0),[.12,.16,.19]);
+    }
+   }
+   if(k%10<5)strip(-.05,.05,.018,[.72,.80,.83]);
+   if(k%18===0&&a.y>1.4&&!junctionOpen(track,s,route.feature.side))m.box([a.x,a.y*.5-.15,a.z],[.72,Math.max(.5,a.y-.35),.72],[.29,.35,.39]);
+  }
+ }
  return m;
 }
 // Enquadramento óptico calculado para as duas esferas, inclusive no celular em retrato.
@@ -286,14 +311,14 @@ function tunnelView(t,balls,points,target,aspect){
 // Controles de câmera não alteram a posição ou orientação física da esfera.
 export const AERIAL_ZOOM_MIN=.1,AERIAL_ZOOM_MAX=4;
 export function aerialBounds(track){
- const bounds=track.samples.reduce((a,p)=>[Math.min(a[0],p.x),Math.min(a[1],p.y),Math.min(a[2],p.z),Math.max(a[3],p.x),Math.max(a[4],p.y),Math.max(a[5],p.z)],[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]);
+ const bounds=[...track.samples,...(track.routes||[]).flatMap(r=>r.points)].reduce((a,p)=>[Math.min(a[0],p.x),Math.min(a[1],p.y),Math.min(a[2],p.z),Math.max(a[3],p.x),Math.max(a[4],p.y),Math.max(a[5],p.z)],[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]);
  const center=bounds.slice(0,3).map((v,i)=>(v+bounds[i+3])/2);
  const radius=Math.hypot(...bounds.slice(0,3).map((v,i)=>(bounds[i+3]-v)/2))+Math.max(8,track.widthAt(0)/2+5);
  return {center,radius};
 }
 export function aerialView(track,b,zoom=1,aspect=1,bounds=null){
- const z=clamp(Number(zoom)||1,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX),center=ballCenter(track,b);
- const follow={eye:[center[0]-5/z,center[1]+19/z,center[2]+7/z],target:track.point(b.s+2,b.x*.5,.6),fov:43};
+ const z=clamp(Number(zoom)||1,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX),center=ballCenter(track,b),routeTrack=trackForBall(track,b);
+ const follow={eye:[center[0]-5/z,center[1]+19/z,center[2]+7/z],target:routeTrack.point(b.s+2,b.x*.5,.6),fov:43};
  if(z>=.35)return follow;
  // Ao reduzir o zoom, deixe de seguir a esfera gradualmente e enquadre o
  // circuito inteiro. A esfera envolvente considera a razão de aspecto móvel.
@@ -319,6 +344,7 @@ export function cameraRange(mode,eye,target){
  return {near:wide?Math.max(.2,distance*.002):.2,far:Math.max(650,visibility*1.3),visibility,fogStart:wide?Math.max(130,distance*1.65):130,fogEnd:wide?Math.max(420,distance*3):420};
 }
 export function onboardView(track,b,rear=false,tunnel=false){
+ track=trackForBall(track,b);
  const sign=rear?-1:1,center=ballCenter(track,b),p=track.at(b.s);
  // O olhar reverso segue o sentido longitudinal da pista, inclusive em túneis.
  const eye=tunnel?track.point(b.s+sign*.4,b.x*.62,1.7):[center[0]+p.tx*.22*sign,center[1]+.98,center[2]+p.tz*.22*sign];
@@ -342,15 +368,15 @@ export function televisionView(t,race,plan,aspect=1,previousDirection=null,dt=0)
   const s=front.laps*t.length,eye=t.point(s+3,t.widthAt(s)/2+6,4.5);
   return {eye,target:t.point(s,front.x||0,.8),direction:null,fov:53,zone:'finish',name:'Bandeirada · '+front.name};
  }
- if(balls.some(b=>t.tunnelAt(b.s,7))){
+ if(balls.some(b=>trackForBall(t,b).tunnelAt(b.s,7))){
   const view=tunnelView(t,balls,points,target,aspect);
   return {...view,target,zone:'tunnel',name:'Túnel · '+name};
  }
- if(!battle&&plan.kind==='leader'&&plan.shot%4===2&&t.obstacleAt(front.s+4)){
+ if(!front.routeId&&!battle&&plan.kind==='leader'&&plan.shot%4===2&&t.obstacleAt(front.s+4)){
   const b=t.obstacleAt(front.s+4),s=b.s,eye=t.point(s+1,(b.fast===1?-1:1)*(t.widthAt(s)/2-.42),.66);
   return {eye,target:ballCenter(t,front),direction:null,fov:72,zone:'obstacle',name:'Ao nível da zebra · '+front.name};
  }
- const p=t.at((front.s+rear.s)/2),shot=plan.shot||0;
+ const p=trackForBall(t,front).at(front.routeId?front.s:(front.s+rear.s)/2),shot=plan.shot||0;
  const final=race.mode==='race'&&front.laps===race.laps-1&&p.t>.965;
  // Tomadas alternadas: lateral elevada, perseguição, baixa, aérea. A linha
  // de chegada recebe uma tomada de chegada enquanto os líderes se aproximam.
@@ -366,6 +392,7 @@ export function televisionView(t,race,plan,aspect=1,previousDirection=null,dt=0)
  return {eye:add(target,scaleVec(smooth,dist)),target,direction:smooth,fov,zone:'outdoor',name};
 }
 export function fixedShot(track,b,previous,dt,manual=-1,serial=0){
+ if(b.routeId&&manual<0)track=trackForBall(track,b);
  const cams=track.cameraStations,L=track.length,u=((b.s%L)+L)%L;
  const delta=s=>((u-s+L/2)%L+L)%L-L/2;
  const distance=s=>Math.abs(delta(s)),speed=Math.max(1,b.v||1);
@@ -436,7 +463,7 @@ export class Renderer{
   if(mode!=='overview'&&this.cameraMode==='overview')this.resetAerialPan();
   this.cameraMode=mode;
   if(!['broadcast','replay'].includes(mode)&&this.tvPlan){this.tvPlan=null;this.director.reset();this.tvDirection=null}
-  let t=this.track,b=race.balls.find(b=>b.id===selected)||race.standings()[0],p=t.at(b.s),center=ballCenter(t,b),d=[p.tx,0,p.tz],side=[p.nx,0,p.nz],eye,target,name;
+  let b=race.balls.find(b=>b.id===selected)||race.standings()[0],t=mode==='preview'||mode==='overview'||mode==='fixed'&&manual>=0?this.track:trackForBall(this.track,b),p=t.at(b.s),center=ballCenter(t,b),d=[p.tx,0,p.tz],side=[p.nx,0,p.nz],eye,target,name;
   if(mode==='preview'){
    const s=(this.previewFocus||0)*t.length,q=t.at(s),a=this.previewAngle||.8,dist=t.length>1800?42:Math.min(95,Math.max(32,t.length*.09));
    target=t.point(s,0,.4);eye=[q.x+Math.cos(a)*dist,q.y+dist*.85,q.z+Math.sin(a)*dist];name='Prévia 3D';
@@ -518,12 +545,12 @@ export class Renderer{
    if(race.battle.settings?.visual!==false)for(const tr of race.battle.traps||[]){
     if(tr.until<=race.time)continue;
     const size=tr.id==='vortex'?2.4:.85;
-    this.draw(this.ring,t.point(tr.s,tr.x,.12),[size,1,size],rgb(POWERS[tr.id].color),0,0,0,.95,upQuat(t.frame(tr.s,tr.x).up));
+    const bt=trackForBall(t,tr);this.draw(this.ring,bt.point(tr.s,tr.x,.12),[size,1,size],rgb(POWERS[tr.id].color),0,0,0,.95,upQuat(bt.frame(tr.s,tr.x).up));
    }
   }
   const markers=[];
-  for(let b of race.balls){if(b.status==='waiting'||b.status==='eliminated'||b.status==='finished'&&!race.replayPlan?.ids.includes(b.id)&&!(mode==='broadcast'&&this.tvPlan?.kind==='finish'&&this.tvPlan.ids.includes(b.id)))continue;let p=t.at(b.s),pos=ballCenter(t,b),surface=t.frame(b.s,b.x),tilt=upQuat(surface.up);
-   if(!b.fallPos)this.draw(this.disc,t.point(b.s,b.x,.055+t.ramp(b.s,b.x)),[.75,1,.72],[.09,.10,.11],0,0,0,1,tilt);
+  for(let b of race.balls){if(b.status==='waiting'||b.status==='eliminated'||b.status==='finished'&&!race.replayPlan?.ids.includes(b.id)&&!(mode==='broadcast'&&this.tvPlan?.kind==='finish'&&this.tvPlan.ids.includes(b.id)))continue;let bt=trackForBall(t,b),p=bt.at(b.s),pos=ballCenter(t,b),surface=bt.frame(b.s,b.x),tilt=upQuat(surface.up);
+   if(!b.fallPos)this.draw(this.disc,bt.point(b.s,b.x,.055+bt.ramp(b.s,b.x)),[.75,1,.72],[.09,.10,.11],0,0,0,1,tilt);
    const stops=b.extra||[];
    gl.uniform1f(this.u.uStops,stops.length);
    gl.uniform3fv(this.u.uSecond,rgb(stops[0]||b.color));

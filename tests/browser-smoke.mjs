@@ -51,9 +51,9 @@ try{
  assert.equal(await page.locator('#leaderboard tr').count(),22);
  await mkdir('screenshots',{recursive:true});await page.screenshot({path:'screenshots/desktop.png'});
  assert.equal(await page.locator('#trackSelect optgroup[data-group=gp] option').count(),24);
- assert.equal(await page.locator('#trackSelect optgroup[data-group=original] option').count(),4);
+ assert.equal(await page.locator('#trackSelect optgroup[data-group=original] option').count(),5);
  assert.match(await page.locator('#trackSelect option[value=interlagos]').textContent(),/🇧🇷.*Brasil/);
- await page.locator('#trackCatalogBtn').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),28);assert.equal(await page.locator('#catalogGroups .catalog-card[data-track=sakhir]').getAttribute('data-direction'),'CW');assert.match(await page.locator('#catalogGroups .catalog-card[data-track=sakhir]').textContent(),/Horário · 15 curvas/);assert.match(await page.locator('#catalogGroups .catalog-card[data-track=interlagos]').textContent(),/Anti-horário · 15 curvas/);
+ await page.locator('#trackCatalogBtn').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),29);assert.equal(await page.locator('#catalogGroups .catalog-card[data-track=sakhir]').getAttribute('data-direction'),'CW');assert.match(await page.locator('#catalogGroups .catalog-card[data-track=sakhir]').textContent(),/Horário · 15 curvas/);assert.match(await page.locator('#catalogGroups .catalog-card[data-track=interlagos]').textContent(),/Anti-horário · 15 curvas/);
  await page.locator('#trackCatalog').screenshot({path:'screenshots/catalog-desktop.png'});
  await page.setViewportSize({width:390,height:844});await page.locator('#catalogSearch').fill('Monte Carlo');assert.equal(await page.locator('#catalogGroups .catalog-card[data-track=monaco]').count(),1);await page.locator('#catalogSearch').fill('japao');assert.equal(await page.locator('#catalogGroups .catalog-card').count(),1);
  await page.locator('#trackCatalog').screenshot({path:'screenshots/catalog-mobile.png'});
@@ -61,7 +61,7 @@ try{
  assert.equal(await page.locator('#trackSelect').inputValue(),'suzuka');assert.equal(await page.locator('#trackFlag').textContent(),'🇯🇵');assert.equal(await page.locator('#renderError').isVisible(),false);
  await page.locator('#obstacles').fill('25');await page.locator('#obstacles').dispatchEvent('change');assert.match(await page.locator('#trackMeta').textContent(),/25 obstáculos/);
  await page.locator('#stage').screenshot({path:'screenshots/suzuka.png'});
- await page.locator('#trackCatalogBtn').click();await page.locator('#catalogTabs button[data-group=original]').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),4);
+ await page.locator('#trackCatalogBtn').click();await page.locator('#catalogTabs button[data-group=original]').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),5);
  await page.locator('#catalogTabs button[data-group=custom]').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),0);await page.locator('#closeTrackCatalog').click();
  await page.setViewportSize({width:1440,height:960});await page.locator('#trackSelect').selectOption('serra');
  await page.locator('#driverCount').selectOption('6');assert.equal(await page.locator('#leaderboard tr').count(),6);

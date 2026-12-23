@@ -1,4 +1,5 @@
 import {MarbleBattle,battleSettings,hasPowerEffect} from './battle.js';
+import {attachRoutes,trackForBall,routeTransition,guideRoute} from './routes.js';
 import {GP_LAYOUTS,GP_CALENDAR} from './grand-prix.js';
 // Motor de corrida em coordenadas curvilíneas (metros, segundos, gramas).
 export const RADIUS=.60, WIDTH=7.2, STEP=1/120, WALL_HEIGHT=.82, MAX_DRIVERS=22;
@@ -176,10 +177,10 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
  const obstacles=[],random=rng(layoutSeed);
  const total=quantity==null?(layoutSeed?Math.min(25,Math.round(length/120)):0):clamp(Math.round(quantity)||0,0,25);
  // Espaçar as peças pelo comprimento real e reservar as passagens livres.
- const slots=[];
+ const slots=[],junctions=features.filter(f=>f.type==='shortcut').flatMap(f=>[f.start*length,f.end*length]);
  for(let i=0;i<n;i++){
   const p=samples[i],s=p.s;
-  if(s<14||s>length-24||p.lift||p.escape||(Math.abs(p.curve)>(competitiveLayout?.078:.137)||Math.abs(p.curve)*p.width/2>(competitiveLayout?.38:.57))||
+  if(s<14||s>length-24||junctions.some(j=>Math.abs(s-j)<12)||p.lift||p.escape||(Math.abs(p.curve)>(competitiveLayout?.078:.137)||Math.abs(p.curve)*p.width/2>(competitiveLayout?.38:.57))||
    (competitiveLayout&&(p.width<6.5||p.slope>.025))||
    inZone(tunnels,p.t))continue;
   slots.push(i);
@@ -290,7 +291,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
  const cameraStations=[...config.cameras.map((u,i)=>({s:u*length,side:i%2?1:-1,kind:'sector',name:'Câmera '+String(i+1).padStart(2,'0')})),
   ...features.filter(f=>f.type==='camera').map((f,i)=>({s:f.start*length,side:f.side,kind:f.cameraStyle||'low',name:'Personalizada '+(i+1)})),
   ...obstacles.map((o,i)=>({s:o.s,side:o.fast===1?-1:1,kind:'obstacle',name:'Obstáculo '+(i+1)}))].sort((a,b)=>a.s-b.s);
- return {layoutSeed,advanced,competitionLevel:profileLevel,obstacles,widthAt,knots,cameraStations,randomCount:total,placedRandomCount:planned.length,obstacleMix:mix,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)};
+ return attachRoutes({layoutSeed,advanced,competitionLevel:profileLevel,obstacles,widthAt,knots,cameraStations,randomCount:total,placedRandomCount:planned.length,obstacleMix:mix,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)},features);
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
@@ -456,7 +457,7 @@ function clearLane(t,o,b,time){
  if(o.type==='bumpers')return sign*edge;
  return sign*edge*.8;
 }
-export function ballCenter(track,b){return b.fallPos||track.center(b.s,b.x,b.h||0)}
+export function ballCenter(track,b){return b.fallPos||trackForBall(track,b).center(b.s,b.x,b.h||0)}
 export function gridSlot(i){return {s:-1-i*.88,x:i%2?1.48:-1.48}}
 // Velocidade admissível na curva, em m/s: raio local, inclinação e aderência.
 export function cornerSpeed(p,grip=.5){
@@ -478,7 +479,7 @@ export class Race{
   const order=this.grid.length===this.driverCount&&mode==='race'&&this.grid.every(id=>this.drivers.some(d=>d.id===id))?this.grid:this.drivers.map(d=>d.id);
   this.balls=order.map((id,i)=>{
    let d=this.drivers.find(d=>d.id===id),s=mode==='qual'?0:gridSlot(i).s;
-   return {...d,s,h:0,vy:0,air:false,jumps:0,landings:0,sectorTimes:[],personalBestSectors:[null,null,null],lapReference:[null,null,null],lapSplits:[null,null,null],lapDelta:[null,null,null],splitLap:0,lastSector:[null,null,null],bestSector:[Infinity,Infinity,Infinity],sectorStart:null,x:mode==='qual'?0:gridSlot(i).x,v:0,vx:0,q:[0,0,0,1],omega:[0,0,0],laps:0,lapStart:null,best:Infinity,last:null,finish:null,status:mode==='qual'?'waiting':'grid',release:mode==='qual'?i*4:0,escapeTime:0,stranded:false,immobileSince:null,retiredAt:null,eliminatedLap:null,lastEscape:-999,stuck:0,progressMark:s,assist:0,assists:0,impact:0,impactKind:'',lastImpact:-999,wallHits:0,ballHits:0,obstacleHits:0,nextSensor:0,sensorTimes:[],lapTimes:[]};
+   return {...d,s,routeId:null,routeVisits:0,routeExits:0,h:0,vy:0,air:false,jumps:0,landings:0,sectorTimes:[],personalBestSectors:[null,null,null],lapReference:[null,null,null],lapSplits:[null,null,null],lapDelta:[null,null,null],splitLap:0,lastSector:[null,null,null],bestSector:[Infinity,Infinity,Infinity],sectorStart:null,x:mode==='qual'?0:gridSlot(i).x,v:0,vx:0,q:[0,0,0,1],omega:[0,0,0],laps:0,lapStart:null,best:Infinity,last:null,finish:null,status:mode==='qual'?'waiting':'grid',release:mode==='qual'?i*4:0,escapeTime:0,stranded:false,immobileSince:null,retiredAt:null,eliminatedLap:null,lastEscape:-999,stuck:0,progressMark:s,assist:0,assists:0,impact:0,impactKind:'',lastImpact:-999,wallHits:0,ballHits:0,obstacleHits:0,nextSensor:0,sensorTimes:[],lapTimes:[]};
   });
   this.battle=mode==='race'&&this.battleSettings.enabled?new MarbleBattle(this,this.battleSettings):null;
  }
@@ -518,7 +519,7 @@ export class Race{
  }
  beginFall(b,kind){
   if(b.status!=='active')return;
-  const t=this.track,p=t.at(b.s),f=t.frame(b.s,b.x),why=kind==='jumped'?'saltou para fora da pista':kind==='overspeed'?'excedeu a velocidade segura e saiu pela área de escape':'caiu pelo bordo elevado da pista';
+  const t=trackForBall(this.track,b),p=t.at(b.s),f=t.frame(b.s,b.x),why=kind==='jumped'?'saltou para fora da pista':kind==='overspeed'?'excedeu a velocidade segura e saiu pela área de escape':'caiu pelo bordo elevado da pista';
   if(!this.exitOrder.includes(b.id))this.exitOrder.push(b.id);
   const pos=ballCenter(t,b).slice(),vel=planarVelocity(b,f);
   b.fallPos=pos;b.fallVelocity=[vel[0],b.air?b.vy:vel[1],vel[2]];b.fallKind=kind;b.retireReason=why;b.status='falling';b.fallTime=0;
@@ -538,7 +539,7 @@ export class Race{
  }
  // Barreira de largura compartilhada com a malha 3D; restituição normal e atrito tangencial.
  obstacleContact(b,time=this.time,previous=null){
-  const t=this.track;
+  const t=trackForBall(this.track,b);
   let pieces=t.contactAt(b.s);
   if(!pieces.length&&(!previous||!t.contactAt(previous.s).length&&!t.contactAt((b.s+previous.s)/2).length))return false;
   const find=body=>t.contactAt(body.s).flatMap(o=>obstacleContacts(t,body,o,time));
@@ -587,7 +588,7 @@ export class Race{
  }
  wallContact(b,oldS=b.s,previous=null){
   this.obstacleContact(b,this.time,previous);
-  const t=this.track,p=t.at(b.s),edge=p.width/2-RADIUS;
+  const t=trackForBall(this.track,b),p=t.at(b.s),edge=p.width/2-RADIUS;
   // Em curvas inclinadas, o centro visível da esfera é deslocado pela
   // normal da pista. Use seu raio no espaço mundo, não só a coordenada x.
   if(Math.abs(b.x)<=edge-.36)return;
@@ -748,15 +749,15 @@ export class Race{
  // A posição no plano acompanha a coordenada da pista, com componente centrífuga
  // no referencial curvilíneo e sem aderência enquanto a esfera estiver no ar.
  stepAir(b,dt,p){
-  const t=this.track,oldHeight=t.center(b.s,b.x)[1]+b.h;
+  const t=trackForBall(this.track,b),oldHeight=t.center(b.s,b.x)[1]+b.h;
   const effective=Math.max(.5,1-p.curve*b.x);
   b.v*=Math.exp(-.018*dt);
   b.vx=clamp(b.vx-p.curve*(b.v/effective)**2*dt,-11,11);
-  b.s+=b.v*dt/effective;b.x+=b.vx*dt;
+  b.s+=b.v*dt/(effective*(p.metric||1));b.x+=b.vx*dt;
   b.vy-=9.81*dt;
   const ground=t.center(b.s,b.x)[1],height=oldHeight+b.vy*dt-ground;
   if(height>0){b.h=height;return}
-  const surfaceRate=(ground-t.center(b.s-b.v*dt/effective,b.x-b.vx*dt)[1])/dt;
+  const surfaceRate=(ground-t.center(b.s-b.v*dt/(effective*(p.metric||1)),b.x-b.vx*dt)[1])/dt;
   const impact=Math.max(0,surfaceRate-b.vy);
   b.h=0;b.landings++;b.v*=Math.max(.74,1-impact*.024);
   b.vx*=.82;
@@ -772,7 +773,7 @@ export class Race{
   if(this.state!=='running')return;
   if(dt>STEP+1e-8){const n=Math.ceil(dt/STEP);for(let i=0;i<n&&this.state==='running';i++)this.step(dt/n);return}
   this.time+=dt;
-  const t=this.track,previous=new Map();
+  const base=this.track,previous=new Map();
   this.battle?.update(this,dt);
   for(let b of this.balls){
    if(b.status==='waiting'||b.status==='grid'){
@@ -782,6 +783,7 @@ export class Race{
    }
    if(b.status==='falling'){this.stepFall(b,dt);continue}
    if(b.status!=='active')continue;
+   const t=trackForBall(base,b);
    previous.set(b.id,b.s);b.impact=Math.max(0,b.impact-dt*3.5);
    const p=t.at(b.s),edge=t.widthAt(b.s)/2-RADIUS,runoff=Math.abs(b.x)>edge&&t.boundary(b.s).escape;
    const priorS=b.s,priorX=b.x,priorH=b.h,oldGround=t.advanced?t.center(b.s,b.x)[1]:0;
@@ -794,7 +796,7 @@ export class Race{
    if(p.lift){b.v+=(10.5-b.v)*dt*5;b.vx*=Math.exp(-dt*4);b.vx+=-b.x*dt*.45}
    else {
     // Vácuo de uma esfera próxima à frente.
-    const draft=this.mode==='race'&&!runoff&&(!this.natural||b.v>2)&&this.balls.some(a=>a.status==='active'&&a.s>b.s&&a.s-b.s<5&&Math.abs(a.x-b.x)<1.15);
+    const draft=this.mode==='race'&&!runoff&&(!this.natural||b.v>2)&&this.balls.some(a=>a.status==='active'&&a.routeId===b.routeId&&a.s>b.s&&a.s-b.s<5&&Math.abs(a.x-b.x)<1.15);
     let resistance=drag*(draft?.32:1)+roll+(runoff?1.5:0);let next=b.v+(grav+(!this.natural&&!runoff&&t.config.id==="monaco"&&b.v<8?1.1:0)+(draft?.55:0)-Math.sign(b.v)*resistance)*dt;
     if(Math.sign(next)!==Math.sign(b.v)&&Math.abs(grav)<resistance)next=0;if(this.natural&&Math.abs(b.v)<.06&&Math.abs(grav)<resistance)next=0;b.v=next;
     // Retomada progressiva após perda de embalo em circuitos equipados.
@@ -853,11 +855,12 @@ export class Race{
      b.vx+=(side*2.5-b.vx)*dt*4;
     }
    }
+   if(!this.natural&&!runoff)guideRoute(base,b,dt,this.seed);
    if(t.advanced&&this.mode==='race'&&this.flagsEnabled&&this.yellowUntil[this.sector(b.s)]>this.time&&b.v>12)b.v-=(b.v-12)*dt*1.5;
    const maxSpeed=this.battle?this.battle.motion(this,b,dt):23;
    b.v=clamp(b.v,-7,maxSpeed);b.vx=clamp(b.vx,-11,11);
    const grade=t.advanced?Math.sqrt(1+(p.slope+rampSlope)**2):1;
-   b.s+=b.v*dt/(Math.max(.50,1-p.curve*b.x)*grade);b.x+=b.vx*dt;
+   b.s+=b.v*dt/(Math.max(.50,1-p.curve*b.x)*grade*(p.metric||1));b.x+=b.vx*dt;
    const jump=t.advanced?t.obstacleAt(priorS):null;
    if(jump?.type==='jump'&&b.v>5&&priorX*jump.fast>1&&Math.abs(priorX)<Math.min(3.05,t.widthAt(priorS)/2-.55)){
     const lip=jump.s+.12*jump.span,L=t.length;
@@ -869,8 +872,10 @@ export class Race{
     }
    }
    }
-   this.wallContact(b,priorS,{s:priorS,x:priorX,h:priorH});if(b.status!=='active')continue;
-   this.battle?.collect(this,b,priorS,priorX);
+   const routeEvent=routeTransition(base,b,priorS);
+   if(routeEvent?.kind==='enter')this.emit('route',b.name+' entrou no ramal '+routeEvent.route.id,b,{routeId:routeEvent.route.id,delta:routeEvent.route.delta});
+   this.wallContact(b,priorS,routeEvent?null:{s:priorS,x:priorX,h:priorH});if(b.status!=='active')continue;
+   if(!b.routeId&&!routeEvent)this.battle?.collect(this,b,priorS,priorX);
    if(runoff&&b.escapeTime===0&&this.time-b.lastEscape>6){this.caution(b,5,'Esfera na área de escape','runoff');this.emit('yellow',b.name+' na área de escape',b);b.lastEscape=this.time}
    b.escapeTime=runoff?b.escapeTime+dt:0;
    if(b.s>b.progressMark+.85){b.progressMark=b.s;b.stuck=0;}else b.stuck+=dt;
@@ -900,7 +905,7 @@ export class Race{
   }
   if(this.mode==='race')this.collide();
   for(let b of this.balls){if(b.status!=='active'||!previous.has(b.id))continue;
-   const f=t.frame(b.s,b.x),vel=planarVelocity(b,f),rolling=scale3(cross3(f.up,vel),1/RADIUS),twist=dot3(b.omega,f.up)*Math.exp(-dt*(.85+b.grip));
+   const f=trackForBall(base,b).frame(b.s,b.x),vel=planarVelocity(b,f),rolling=scale3(cross3(f.up,vel),1/RADIUS),twist=dot3(b.omega,f.up)*Math.exp(-dt*(.85+b.grip));
    const desired=add3(rolling,scale3(f.up,twist)),blend=1-Math.exp(-dt*(4+10*b.grip));
    if(!b.air)b.omega=b.omega.map((w,i)=>w+(desired[i]-w)*blend);
    b.q=integrateOrientation(b.q,b.omega,dt);this.recordCrossings(b,previous.get(b.id),dt);
@@ -922,14 +927,14 @@ export class Race{
    const displaced=new Set();
    for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){
     const a=active[i],b=active[j];if(a.status!=='active'||b.status!=='active'||hasPowerEffect(a,this.time,'ghost')||hasPowerEffect(b,this.time,'ghost'))continue;
-    const ds=mod(b.s-a.s+L/2,L)-L/2;if(Math.abs(ds)>3.6||Math.abs(b.x-a.x)>2)continue;
+    const ds=mod(b.s-a.s+L/2,L)-L/2;if(Math.abs(ds)>(t.routes?.length?5.5:3.6)||(!t.routes?.length&&Math.abs(b.x-a.x)>2))continue;
     const pa=ballCenter(t,a),pb=ballCenter(t,b),delta=sub3(pb,pa);let d=Math.hypot(...delta);if(d>=diam)continue;
     displaced.add(a);displaced.add(b);
-    const fa=t.frame(a.s,a.x),fb=t.frame(b.s,b.x),n=d>1e-7?scale3(delta,1/d):fa.forward;d=Math.max(d,1e-7);
+    const ta=trackForBall(t,a),tb=trackForBall(t,b),fa=ta.frame(a.s,a.x),fb=tb.frame(b.s,b.x),n=d>1e-7?scale3(delta,1/d):fa.forward;d=Math.max(d,1e-7);
     const ia=1/a.mass,ib=1/b.mass,sum=ia+ib,overlap=Math.max(0,diam-d-.002)*.74/sum;
     // Corrige posição longitudinal e lateral de acordo com a massa, sem teleporte de volta.
-    a.s-=dot3(n,fa.forward)*overlap*ia/Math.max(.5,1-t.at(a.s).curve*a.x);a.x-=dot3(n,fa.side)*overlap*ia;
-    b.s+=dot3(n,fb.forward)*overlap*ib/Math.max(.5,1-t.at(b.s).curve*b.x);b.x+=dot3(n,fb.side)*overlap*ib;
+    a.s-=dot3(n,fa.forward)*overlap*ia/(Math.max(.5,1-ta.at(a.s).curve*a.x)*(ta.at(a.s).metric||1));a.x-=dot3(n,fa.side)*overlap*ia;
+    b.s+=dot3(n,fb.forward)*overlap*ib/(Math.max(.5,1-tb.at(b.s).curve*b.x)*(tb.at(b.s).metric||1));b.x+=dot3(n,fb.side)*overlap*ib;
     if(a.air)a.h=Math.max(0,a.h-n[1]*overlap*ia);if(b.air)b.h=Math.max(0,b.h+n[1]*overlap*ib);
     const ra=scale3(n,RADIUS),rb=scale3(n,-RADIUS);
     const va=add3(a.air?[...planarVelocity(a,fa).slice(0,1),a.vy,planarVelocity(a,fa)[2]]:planarVelocity(a,fa),cross3(a.omega,ra)),vb=add3(b.air?[...planarVelocity(b,fb).slice(0,1),b.vy,planarVelocity(b,fb)[2]]:planarVelocity(b,fb),cross3(b.omega,rb)),rel=sub3(vb,va),vn=dot3(rel,n);
@@ -943,7 +948,7 @@ export class Race{
      if(-vn>.40){this.impact(a,-vn,'ball');this.impact(b,-vn,'ball')}
     }
    }
-   for(let b of displaced)if(b.status==='active')this.wallContact(b);
+   for(let b of displaced)if(b.status==='active'){if(b.routeId)routeTransition(t,b,b.s);this.wallContact(b)}
    if(!displaced.size)break;
   }
  }
