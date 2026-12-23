@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Marble Ball · Programa</title><link rel="stylesheet" href="studio-tv.css?v=1.5.0-33b4986dbdb2"><!-- release:begin --><script type="importmap">{"imports":{"./app.js":"./app.js?v=1.5.0-33b4986dbdb2","./physics.js":"./physics.js?v=1.5.0-33b4986dbdb2","./renderer.js":"./renderer.js?v=1.5.0-33b4986dbdb2","./broadcast.js":"./broadcast.js?v=1.5.0-33b4986dbdb2","./playback.js":"./playback.js?v=1.5.0-33b4986dbdb2","./updates.js":"./updates.js?v=1.5.0-33b4986dbdb2","./replay.js":"./replay.js?v=1.5.0-33b4986dbdb2","./championship.js":"./championship.js?v=1.5.0-33b4986dbdb2","./circuits.js":"./circuits.js?v=1.5.0-33b4986dbdb2","./grand-prix.js":"./grand-prix.js?v=1.5.0-33b4986dbdb2","./battle.js":"./battle.js?v=1.5.0-33b4986dbdb2","./studio-state.js":"./studio-state.js?v=1.5.0-33b4986dbdb2","./studio-host.js":"./studio-host.js?v=1.5.0-33b4986dbdb2","./studio-firebase.js":"./studio-firebase.js?v=1.5.0-33b4986dbdb2","./studio-qr.js":"./studio-qr.js?v=1.5.0-33b4986dbdb2","./qrcode-vendor.js":"./qrcode-vendor.js?v=1.5.0-33b4986dbdb2","./studio-client.js":"./studio-client.js?v=1.5.0-33b4986dbdb2","./tv.js":"./tv.js?v=1.5.0-33b4986dbdb2","./remote.js":"./remote.js?v=1.5.0-33b4986dbdb2"}}</script><!-- release:end --></head><body>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Marble Ball · Programa</title><link rel="stylesheet" href="studio-tv.css?v=1.6.0-71ae480eee70"><!-- release:begin --><script type="importmap">{"imports":{"./app.js":"./app.js?v=1.6.0-71ae480eee70","./physics.js":"./physics.js?v=1.6.0-71ae480eee70","./renderer.js":"./renderer.js?v=1.6.0-71ae480eee70","./broadcast.js":"./broadcast.js?v=1.6.0-71ae480eee70","./playback.js":"./playback.js?v=1.6.0-71ae480eee70","./updates.js":"./updates.js?v=1.6.0-71ae480eee70","./replay.js":"./replay.js?v=1.6.0-71ae480eee70","./championship.js":"./championship.js?v=1.6.0-71ae480eee70","./circuits.js":"./circuits.js?v=1.6.0-71ae480eee70","./grand-prix.js":"./grand-prix.js?v=1.6.0-71ae480eee70","./battle.js":"./battle.js?v=1.6.0-71ae480eee70","./studio-state.js":"./studio-state.js?v=1.6.0-71ae480eee70","./studio-timing.js":"./studio-timing.js?v=1.6.0-71ae480eee70","./studio-motion.js":"./studio-motion.js?v=1.6.0-71ae480eee70","./studio-host.js":"./studio-host.js?v=1.6.0-71ae480eee70","./studio-firebase.js":"./studio-firebase.js?v=1.6.0-71ae480eee70","./studio-qr.js":"./studio-qr.js?v=1.6.0-71ae480eee70","./qrcode-vendor.js":"./qrcode-vendor.js?v=1.6.0-71ae480eee70","./studio-client.js":"./studio-client.js?v=1.6.0-71ae480eee70","./tv.js":"./tv.js?v=1.6.0-71ae480eee70","./remote.js":"./remote.js?v=1.6.0-71ae480eee70"}}</script><!-- release:end --></head><body>
 <main id="program" aria-label="Transmissão de corrida">
  <canvas id="scene"></canvas><canvas id="labels"></canvas>
  <div id="signal" role="status">Aguardando sinal do Estúdio TV…</div>
@@ -21,5 +21,15 @@
   <div class="telemetry"><span id="speed"></span><span id="sector"></span><span id="powers"></span></div>
   <canvas id="minimap" width="140" height="80"></canvas>
  </section>
+ <section id="resultReport" aria-label="Resultado oficial" hidden>
+  <div class="report-brand"><span class="marble-mark" aria-hidden="true"><i></i><i></i><i></i></span> MARBLE BALL <span>RESULTADO OFICIAL</span></div>
+  <h1 id="reportTitle"></h1><div id="reportTrack"></div>
+  <div id="reportPodium"></div>
+  <div class="report-table">
+   <div class="report-row report-head"><span>POS</span><span>ESFERA</span><span>MELHOR VOLTA</span><span id="reportTotalHead">TEMPO TOTAL</span><span>LÍDER</span></div>
+   <div id="reportRows"></div>
+  </div>
+  <footer><span id="reportPhoto"></span><span id="reportPage"></span></footer>
+ </section>
  <div id="programWipe" aria-hidden="true" hidden><div class="wipe-brand"><span class="marble-mark" aria-hidden="true"><i></i><i></i><i></i></span><div><small>MARBLE BALL</small><strong id="wipeLabel">REPLAY</strong></div></div></div>
-</main><script type="module" src="tv.js?v=1.5.0-33b4986dbdb2"></script></body></html>
+</main><script type="module" src="tv.js?v=1.6.0-71ae480eee70"></script></body></html>
