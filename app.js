@@ -1236,8 +1236,11 @@ const studio=mountStudio({
  startRace:()=>{if(!canStartRemoteRace())return false;if($('results').open)$('results').close();return startSession('race')},
  tick:now=>frame(now,true),
  apply:c=>{if(reviewOpen)return;buttonMode(c.mode);rank=Math.min(c.rank,race.balls.length);selected=rank?race.standings()[rank-1].id:c.selected;$('byRank').checked=!!rank;manual=c.manual;$('fixedCam').value=manual;setAerialZoom(c.zoom);setOnboardRear(c.rear);if(renderer)renderer.aerialPan=c.pan.slice();updateUI()},
+ flagAvailable:id=>{const flag=(race.yellowFlags||[]).find(f=>f.id===id);return !!(flag&&replay.flagClip(flag))},
+ flagReplay:id=>{if(reviewOpen||replay.playing)return false;const flag=(race.yellowFlags||[]).find(f=>f.id===id);if(!flag||!replay.startFlag(flag))return false;showInlineReplay();return true},
  replay:type=>{if(reviewOpen)return false;if(type==='live'){replay.stop();return true}return !!replay.start(false)}
 });
+let lastPreview=-Infinity;
 function frame(now,external=false){
  if(external&&!document.hidden)return;
  if(!external&&document.hidden&&(studio.active()||studio.remoteActive())){requestAnimationFrame(frame);return}
@@ -1265,8 +1268,9 @@ function frame(now,external=false){
  }
  // O canvas mantém o último quadro enquanto a cortina se fecha; o primeiro
  // quadro do outro modo é desenhado quando a cortina cobre toda a imagem.
- if(!document.hidden&&!transition.hold&&renderer&&!$('trackEditor').open&&(!race.catchup||race.state==='finished'||picture)){
-  let caption=renderer.render(picture||race,picture?'replay':mode,selected,manual,real,prefs.showLabels),el=$('cameraCaption');
+ if(!document.hidden&&!transition.hold&&renderer&&!$('trackEditor').open&&(!race.catchup||race.state==='finished'||picture)&&(!studio.active()||transition.changed||now-lastPreview>=(document.hasFocus()?38:75))){
+  const previewDT=Math.min(.2,Math.max(0,(now-lastPreview)/1000));lastPreview=now;renderer.previewPriority=studio.active();
+  let caption=renderer.render(picture||race,picture?'replay':mode,selected,manual,previewDT,prefs.showLabels),el=$('cameraCaption');
   if(el.textContent!==caption)el.textContent=caption;
   const plan=picture||mode==='broadcast'?renderer.tvPlan:null;
   const kind=plan?.kind||mode,focus=plan?.ids.join(',')||'',positions=plan?.positions.join(',')||'';

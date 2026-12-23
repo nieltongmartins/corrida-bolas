@@ -10,7 +10,7 @@ try{
  browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{}),args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const context=await browser.newContext({viewport:{width:1280,height:900}}),host=await context.newPage(),errors=[];host.on('pageerror',e=>errors.push(e.message));await host.goto('http://127.0.0.1:'+server.address().port);
  await host.waitForFunction(()=>document.querySelectorAll('#leaderboard tr').length===22);
- await host.locator('#driverCount').selectOption('4');await host.locator('#studioBtn').click();
+ await host.locator('#driverCount').selectOption('4');await host.locator('#studioBtn').click();await host.locator('#studio-towerMode').selectOption('always');
  assert.equal(await host.locator('#studioPairingQR').isVisible(),false);
  const [tv]=await Promise.all([host.waitForEvent('popup'),host.locator('#studioOpen').click()]);tv.on('pageerror',e=>errors.push(e.message));await tv.setViewportSize({width:560,height:900});
  await tv.locator('#hud').waitFor({state:'visible',timeout:20000});
@@ -23,6 +23,7 @@ try{
  await mkdir('screenshots',{recursive:true});await tv.screenshot({path:'screenshots/studio-vertical.png'});
  assert.equal(await tv.locator('button').count(),0);assert.equal(await tv.locator('#studioPairingQR').count(),0);
  await host.locator('#studio-format').selectOption('16:9');await tv.waitForFunction(()=>document.querySelector('#hud').dataset.model==='D');
+
  await host.locator('#studio-clean').check();await tv.locator('#hud').waitFor({state:'hidden'});
  assert.equal(await tv.locator('#raceHeader').isVisible(),false);assert.equal(await tv.locator('#timingTower').isVisible(),false);
  await host.locator('#studio-clean').uncheck();
@@ -44,16 +45,20 @@ try{
   r.caution(r.balls[0],5,'Impacto de teste','impact');
   const ch=new BroadcastChannel('marble-tv-'+token),descriptor=trackDescriptor(t);let seq=0,last=0,current=[false,'9:16',false,1,4];
   window.studioFixture=(replay,format='9:16',clean=false,scale=1,margin=4)=>{current=[replay,format,clean,scale,margin];last=performance.now();const picture=replay?{...r,standings:()=>r.standings(),replayPlan:{kind:'replay',ids:[r.balls[0].id],positions:[1],shot:0,key:'test'}}:null;
-   ch.postMessage({type:'frame',seq:++seq,descriptor,frame:makeProgramFrame(r,picture,cameraState({mode:'chase',rank:2}),studioSettings({format,clean,scale,margin}),null,1)});
+   ch.postMessage({type:'frame',seq:++seq,descriptor,frame:makeProgramFrame(r,picture,cameraState({mode:'chase',rank:2}),studioSettings({format,clean,scale,margin,towerMode:'always'}),null,1)});
   };
   ch.onmessage=e=>{if(e.data.type==='hello'||e.data.type==='tick'&&performance.now()-last>150)window.studioFixture(...current)};
+  window.studioFinish=()=>{
+   r.state='finished';r.time=100;
+   for(const [i,b] of r.balls.entries()){b.status='finished';b.laps=5;b.finish=80+i*.7;b.best=14+i*.1}
+   window.studioFixture(false,'16:9');
+  };
   window.studioFixture(false);
  },{token,rev:release.revision});
  await fixture.locator('#timingTower').waitFor({state:'visible'});
- assert.equal(await fixture.locator('.tower-row').count(),8);
+ assert.equal(await fixture.locator('.tower-row').count(),5);
  assert.equal(await fixture.locator('.tower-row[data-rank="2"] .tr-interval').textContent(),'+0.200');
- assert.match(await fixture.locator('#flagReason').textContent(),/Impacto de teste/);
- assert.equal(await fixture.locator('#flagAlert').isVisible(),true);
+ assert.equal(await fixture.locator('#flagAlert').isVisible(),false);
  assert(await fixture.evaluate(()=>{const a=document.querySelector('#raceHeader').getBoundingClientRect(),b=document.querySelector('#timingTower').getBoundingClientRect(),h=document.querySelector('#hud').getBoundingClientRect();return a.bottom<=b.top&&b.bottom<h.top}));
  await fixture.screenshot({path:'screenshots/studio-timing-vertical.png'});
  await host.evaluate(()=>window.studioFixture(false,'16:9'));
@@ -79,6 +84,18 @@ try{
  await fixture.locator('#programWipe').waitFor({state:'hidden'});
  await host.evaluate(()=>window.studioFixture(true,'16:9',true));
  await fixture.locator('#hud').waitFor({state:'hidden'});assert.equal(await fixture.locator('#programWipe').isVisible(),false);
+ await host.evaluate(()=>window.studioFinish());
+ await fixture.locator('#resultReport').waitFor({state:'visible'});
+ assert.match(await fixture.locator('#reportTitle').textContent(),/Bandeirada final/);
+ assert.equal(await fixture.locator('#reportPodium>div').count(),3);
+ assert(await fixture.locator('#reportRows .report-row').count()>=3);
+ assert.equal(await fixture.locator('#hud').isVisible(),false);
+ await fixture.screenshot({path:'screenshots/studio-final-report.png'});
+ await host.evaluate(()=>window.studioFixture(true,'16:9'));
+ await fixture.locator('#replay').waitFor({state:'visible'});
+ assert.equal(await fixture.locator('#resultReport').isVisible(),false);
+ await host.evaluate(()=>window.studioFixture(false,'16:9'));
+ await fixture.locator('#resultReport').waitFor({state:'visible'});
  await fixture.close();
  // Test the actual mobile controller at phone width with a deterministic transport double.
  const phone=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
@@ -108,10 +125,12 @@ try{
  assert.equal(await phone.locator('#remoteStartRace').isEnabled(),true);
  await phone.evaluate(()=>window.testStatus('Desconectado',false));
  assert.equal(await phone.locator('#remoteStartRace').isEnabled(),false);
- await phone.evaluate(s=>{window.testStatus('Conectado',true);window.testState({...s,flags:{enabled:true,total:1,sectors:[2],history:[{id:1,name:'Verde',sector:2,lap:1,time:'0:12.300',reason:'Choque de teste',count:1,active:true}]}})},state);
+ await phone.evaluate(s=>{window.testStatus('Conectado',true);window.testState({...s,replaySerial:7,flags:{enabled:true,total:1,sectors:[2],history:[{id:1,replayReady:true,name:'Verde',sector:2,lap:1,time:'0:12.300',reason:'Choque de teste',count:1,active:true}]}})},state);
  await phone.locator('#remoteFlags').click();
  assert.match(await phone.locator('#remoteFlagList').textContent(),/Choque de teste/);
  assert.equal(await phone.locator('#remoteFlags').getAttribute('data-active'),'true');
+ await phone.locator('#remoteFlagList button').click();
+ assert.deepEqual(await phone.evaluate(()=>window.sent.at(-1)),{type:'flagReplay',value:'7:1'});
  await phone.evaluate(s=>window.testState({...s,flags:{enabled:false}}),state);
  assert.equal(await phone.locator('#remoteFlags').isVisible(),false);assert.equal(await phone.locator('#remoteFlagPanel').isVisible(),false);
  assert.deepEqual(errors,[]);await phone.close();console.log('Studio: janela sem controles, proporções, limpeza, seleção de câmera e corrida sincronizada OK');

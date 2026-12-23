@@ -21,8 +21,8 @@ class Mesh{
  cylinder(center,r,h,color,n=12,r2=r){let [x,y,z]=center;for(let i=0;i<n;i++){let a=i/n*TAU,b=(i+1)/n*TAU,pt=(q,R,Y)=>[x+Math.cos(q)*R,Y,z+Math.sin(q)*R];
  this.quad(pt(a,r,y),pt(a,r2,y+h),pt(b,r2,y+h),pt(b,r,y),color);this.tri([x,y+h,z],pt(b,r2,y+h),pt(a,r2,y+h),color)}}
 }
-const VERT=`attribute vec3 aPos;attribute vec3 aNorm;attribute vec3 aCol;uniform mat4 uVP;uniform vec3 uOffset;uniform vec3 uScale;uniform float uAngle;uniform float uSpin;uniform vec4 uQuat;varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;
-void main(){float c=cos(uAngle),s=sin(uAngle),q=cos(uSpin),r=sin(uSpin);vec3 p=aPos*uScale;vec3 n=aNorm;
+const VERT=`attribute vec3 aPos;attribute vec3 aNorm;attribute vec3 aCol;uniform mat4 uVP;uniform vec3 uOffset;uniform vec3 uScale;uniform float uAngle;uniform float uSpin;uniform float uStatic;uniform vec4 uQuat;varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;
+void main(){if(uStatic>.5){vWorld=aPos;vN=aNorm;vCol=aCol;vLocal=aPos;gl_Position=uVP*vec4(aPos,1.);return;}float c=cos(uAngle),s=sin(uAngle),q=cos(uSpin),r=sin(uSpin);vec3 p=aPos*uScale;vec3 n=aNorm;
 p=vec3(p.x,p.y*q-p.z*r,p.y*r+p.z*q);n=vec3(n.x,n.y*q-n.z*r,n.y*r+n.z*q);
 p=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);n=vec3(n.x*c+n.z*s,n.y,-n.x*s+n.z*c);
 p=p+2.*cross(uQuat.xyz,cross(uQuat.xyz,p)+uQuat.w*p);n=n+2.*cross(uQuat.xyz,cross(uQuat.xyz,n)+uQuat.w*n);
@@ -46,13 +46,13 @@ function sphereMesh(){let m=new Mesh(),p=(a,b)=>[Math.sin(a)*Math.cos(b),Math.co
 function discMesh(){let m=new Mesh();for(let i=0;i<28;i++){let a=i/28*TAU,b=(i+1)/28*TAU;m.tri([0,0,0],[Math.cos(b),0,Math.sin(b)],[Math.cos(a),0,Math.sin(a)],[1,1,1])}return m}
 function ringMesh(){let m=new Mesh();for(let i=0;i<32;i++){let a=i/32*TAU,b=(i+1)/32*TAU,pt=(q,r)=>[Math.cos(q)*r,0,Math.sin(q)*r];m.quad(pt(a,1),pt(a,.79),pt(b,.79),pt(b,1),[1,1,1])}return m}
 function upQuat(up){const v=cross([0,1,0],up),q=[...v,1+up[1]],d=Math.hypot(...q)||1;return q.map(x=>x/d)}
-function terrain(track){
+function terrain(track,program=false){
  let m=new Mesh(),theme=track.config.theme,grass=theme==='desert'?[.52,.38,.23]:theme==='city'?[.21,.30,.29]:[.17,.33,.20],asphalt=[.22,.245,.265],wall=[.24,.27,.29],white=[.92,.94,.93],red=[.83,.10,.12];
  // miniature board, landscaped flat base and support pillars
  const custom=track.config.id?.startsWith('custom-'),fitted=custom||track.config.series==='gp2025'&&track.config.coordinateScale===1,bounds=track.samples.reduce((b,p)=>[Math.min(b[0],p.x),Math.min(b[1],p.z),Math.max(b[2],p.x),Math.max(b[3],p.z)],[Infinity,Infinity,-Infinity,-Infinity]);
  const cx=(bounds[0]+bounds[2])/2,cz=(bounds[1]+bounds[3])/2,bw=bounds[2]-bounds[0]+42,bh=bounds[3]-bounds[1]+42;
  m.box(fitted?[cx,-.7,cz]:[0,-.7,0],fitted?[bw,1.4,bh]:track.length>700?[365,1.4,230]:[180,1.4,140],grass);
- if(track.length>1800)m.chunkSize=120;
+ if(track.length>1800)m.chunkSize=120;else if(program)m.chunkSize=32;
  let t=track,n=Math.min(t.samples.length,10000),step=t.length/n;
  // Consulta local para apoios, inclusive com traçados extensos e várias passagens em níveis diferentes.
  const cells=new Map(),key=(x,z)=>Math.floor(x/10)+':'+Math.floor(z/10);
@@ -385,24 +385,35 @@ export function fixedShot(track,b,previous,dt,manual=-1,serial=0){
  // Panning from the stationary eye follows the passage, then holds the trailing view.
  return {idx,serial,id:b.id,elapsed:idx===previous?.idx?elapsed:0,eye,target:manual<0?ballCenter(track,b):target,fov:low?70:55,name:c.name,low};
 }
+function meshBounds(m){
+ const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+ for(let i=0;i<m.a.length;i+=9)for(let j=0;j<3;j++){min[j]=Math.min(min[j],m.a[i+j]);max[j]=Math.max(max[j],m.a[i+j])}
+ return {center:min.map((v,i)=>(v+max[i])*.5),half:min.map((v,i)=>(max[i]-v)*.5)};
+}
+function frustumPlanes(vp){
+ return [0,1,2].flatMap(i=>[-1,1].map(sign=>[vp[3]+sign*vp[i],vp[7]+sign*vp[i+4],vp[11]+sign*vp[i+8],vp[15]+sign*vp[i+12]]));
+}
+function inFrustum(bounds,planes){
+ return !bounds||planes.every(p=>p[3]+p[0]*bounds.center[0]+p[1]*bounds.center[1]+p[2]*bounds.center[2]+Math.abs(p[0])*bounds.half[0]+Math.abs(p[1])*bounds.half[1]+Math.abs(p[2])*bounds.half[2]>=0);
+}
 export class Renderer{
- constructor(canvas,labels){this.canvas=canvas;this.labels=labels;let gl=this.gl=canvas.getContext('webgl',{antialias:true,alpha:false,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL indisponível neste navegador.');
+ constructor(canvas,labels,{program=false}={}){this.canvas=canvas;this.labels=labels;this.programPerformance=program;let gl=this.gl=canvas.getContext('webgl',{antialias:!program,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!gl)throw Error('WebGL indisponível neste navegador.');
  const compile=(type,src)=>{let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
  let p=this.program=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,VERT));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,FRAG));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
- this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uVP','uOffset','uScale','uAngle','uSpin','uQuat','uEye','uTint','uSecond','uThird','uFourth','uStops','uFog','uFogRange','uBall','uUnlit'])this.u[x]=gl.getUniformLocation(p,x);
+ this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uVP','uOffset','uScale','uAngle','uSpin','uStatic','uQuat','uEye','uTint','uSecond','uThird','uFourth','uStops','uFog','uFogRange','uBall','uUnlit'])this.u[x]=gl.getUniformLocation(p,x);
+ this.attribs=Object.values(this.a);for(const loc of this.attribs)gl.enableVertexAttribArray(loc);
  gl.enable(gl.DEPTH_TEST);this.sphere=this.buffer(sphereMesh());
  const post=new Mesh();
  for(const [y,h,r,v] of [[0,.15,1,.28],[.15,.52,1,1],[.67,.17,1,.32],[.84,.28,1,1],[1.12,POST_HEIGHT-1.12,1,.72]])
   post.cylinder([0,y,0],r,h,[v,v,v],20);
  this.post=this.buffer(post);const beam=new Mesh();beam.box([0,0,0],[1,1,1],[1,1,1]);this.beam=this.buffer(beam);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.director=new BroadcastDirector();this.tvDirection=null;
  }
- buffer(m){let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
+ buffer(m){this.boundMesh=null;let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
  setTrack(t){this.track=t;this.aerialBounds=aerialBounds(t);for(const b of this.static||[])this.gl.deleteBuffer(b.b);
-  const mesh=terrain(t);this.static=[this.buffer(mesh),...[...mesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z}))];
+  const mesh=terrain(t,this.programPerformance);this.static=[this.buffer(mesh),...[...mesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z,bounds:this.programPerformance?meshBounds(m):null}))];
   this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.fixedState=null;this.director.reset();this.tvDirection=null}
  dispose(){for(const b of [...(this.static||[]),this.sphere,this.post,this.beam,this.disc,this.ring])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
- draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0,quat=[0,0,0,1]){let gl=this.gl,u=this.u;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);
- Object.values(this.a).forEach((loc,i)=>{gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12)});
+ draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0,quat=[0,0,0,1]){let gl=this.gl,u=this.u;if(this.boundMesh!==mesh.b){this.boundMesh=mesh.b;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);this.attribs.forEach((loc,i)=>gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12));}
  gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
  // Desloca olho e alvo pelo mesmo vetor horizontal: não muda altura,
  // inclinação, distância ao alvo nem campo de visão.
@@ -471,15 +482,15 @@ export class Renderer{
  }
  render(race,mode,selected,manual,dt,showLabels=true){
   let gl=this.gl,canvas=this.canvas;
-  const mobile=window.matchMedia('(max-width: 760px), (pointer: coarse)').matches,targetRatio=Math.min(window.devicePixelRatio||1,mobile?1.25:1.6);
+  const mobile=window.matchMedia('(max-width: 760px), (pointer: coarse)').matches,targetRatio=Math.min(window.devicePixelRatio||1,this.programPerformance?1:this.previewPriority?.8:mobile?1.25:1.6);
   this.frameEMA=this.frameEMA===undefined?dt:this.frameEMA*.94+dt*.06;
   if(this.resolutionScale===undefined){this.resolutionScale=1;this.scaleCheck=performance.now()}
-  if(performance.now()-this.scaleCheck>2000){if(this.frameEMA>.043)this.resolutionScale=Math.max(.7,this.resolutionScale-.15);else if(this.frameEMA<.022)this.resolutionScale=Math.min(1,this.resolutionScale+.10);this.scaleCheck=performance.now()}
-  const ratio=Math.max(.75,targetRatio*this.resolutionScale),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
+  if(performance.now()-this.scaleCheck>(this.programPerformance?850:2000)){if(this.programPerformance){if(this.frameEMA>.022)this.resolutionScale=Math.max(.5,this.resolutionScale*(this.frameEMA>.040?.75:.88));else if(this.frameEMA<.0175)this.resolutionScale=Math.min(1,this.resolutionScale+.05)}else{if(this.frameEMA>.043)this.resolutionScale=Math.max(.7,this.resolutionScale-.15);else if(this.frameEMA<.022)this.resolutionScale=Math.min(1,this.resolutionScale+.10)}this.scaleCheck=performance.now()}
+  const ratio=Math.max(this.programPerformance||this.previewPriority?.5:.75,targetRatio*this.resolutionScale),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}if(this.labels.width!==w||this.labels.height!==h){this.labels.width=w;this.labels.height=h}let ctx=this.labels.getContext('2d');ctx.clearRect(0,0,w,h);
   gl.viewport(0,0,w,h);let sky=this.track.config.theme==='desert'?[.53,.65,.72]:[.38,.52,.60];gl.clearColor(...sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   let fov=this.camera(race,mode,selected,manual,dt,w/h),range=cameraRange(mode,this.eye,this.target),vp=mul(perspective(fov/180*PI,w/h,range.near,range.far),look(this.eye,this.target));
-  gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);gl.uniform2f(this.u.uFogRange,range.fogStart,range.fogEnd);for(const m of this.static)if(m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<range.visibility)this.draw(m);
+  gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);gl.uniform2f(this.u.uFogRange,range.fogStart,range.fogEnd);const planes=this.programPerformance?frustumPlanes(vp):null;gl.uniform1f(this.u.uStatic,1);for(const m of this.static)if((m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<range.visibility)&&(!planes||inFrustum(m.bounds,planes)))this.draw(m);gl.uniform1f(this.u.uStatic,0);
   // Belt slats move uphill independently of camera and paused time.
   const t=this.track;let belts=t.belts;
   for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*10.5)%2.5;s<end;s+=2.5){let p=t.at(s);if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>Math.max(400,range.visibility-130))continue;this.draw(this.disc,t.point(s,0,.065),[.16,1,Math.max(2.5,p.width/2-.6)],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}

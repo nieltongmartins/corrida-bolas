@@ -590,3 +590,5 @@ button[aria-expanded=true]>.panel-chevron{transform:translateY(2px) rotate(225de
 .studio-pairing-qr p{margin:0;line-height:1.5;color:#bed3e6}
 .studio-pairing-qr canvas{display:block;background:#fff;width:320px;max-width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated;border-radius:2px}
 #studioDialog .studio-advanced-firebase{margin:8px 0 12px;padding:8px 10px}
+
+#studioPerformance{font-variant-numeric:tabular-nums;color:#a4dccc;font-size:.85rem}#studioPerformance[data-low=true]{color:#ffbf75}

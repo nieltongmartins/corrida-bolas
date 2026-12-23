@@ -30,7 +30,7 @@ function updateFlags(flags){
  btn.textContent=flags?.sectors?.length?'⚑ Amarela · '+flags.sectors.map(x=>'S'+x).join(' / '):'⚑ Bandeiras'+(flags?.total?' · '+flags.total:'');
  btn.setAttribute('aria-expanded',String(flagsOpen));panel.hidden=!flagsOpen;
  if(!flagsOpen)return;
- const signature=JSON.stringify(flags);
+ const signature=JSON.stringify([state?.replaySerial,flags]);
  if(signature===flagSignature)return;flagSignature=signature;
  $('remoteFlagSummary').textContent=flags.sectors?.length?'Amarela em '+flags.sectors.map(x=>'S'+x).join(' / '):flags.total?'Pista liberada · '+flags.total+' ocorrências':'Nenhuma ocorrência registrada.';
  const items=flags.history||[],list=$('remoteFlagList');
@@ -39,7 +39,10 @@ function updateFlags(flags){
   const head=document.createElement('strong');head.textContent='S'+f.sector+' · '+f.name;
   const p=document.createElement('p');p.textContent=f.reason;
   const meta=document.createElement('small');meta.textContent='V'+f.lap+' · '+f.time+' · '+(f.active?'EM VIGOR':'ENCERRADA')+(f.count>1?' · '+f.count+' registros':'');
-  card.append(head,p,meta);return card;
+  const play=document.createElement('button');play.type='button';play.dataset.flagId=f.id;play.disabled=!f.replayReady;
+  play.textContent=f.replayReady?'▶ Enviar replay à TV':'Replay indisponível ou preparando…';
+  play.onclick=()=>send('flagReplay',String(state.replaySerial)+':'+f.id);
+  card.append(head,p,meta,play);return card;
  }));
  if(flags.total>items.length){const note=document.createElement('small');note.textContent='Últimas '+items.length+' de '+flags.total+' ocorrências.';list.append(note)}
 }

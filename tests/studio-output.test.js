@@ -72,3 +72,52 @@ test('bandeiras repassam somente condição real, histórico limitado e nenhum a
  const control=makeControlState(r,frame,cameraState({}),studioSettings({}),false);assert.equal(control.flags.total,1);
  assert.equal(studioSettings({}).tower,true);assert.equal(studioSettings({tower:false}).tower,false);
 });
+
+test('passagens: ordem oficial na linha, tempo da volta e diferenças reais',async()=>{
+ const {lapCrossings,TimingEditorial,passagePage}=await import('../studio-timing.js');
+ const order=[{id:7,laps:2,sensorTimes:{20:71},lapTimes:[36,35]},{id:4,laps:2,sensorTimes:{20:70},lapTimes:[34,36]},{id:3,laps:1,sensorTimes:{10:38},lapTimes:[38]}];
+ const race={mode:'race',track:{sensorCount:10}};
+ const crossings=lapCrossings(race,order);
+ assert.deepEqual(crossings.rows.map(r=>r.id),[4,7]);assert.equal(crossings.rows[1].leader,'+1.000 s');assert.equal(crossings.total,3);
+ const editorial=new TimingEditorial(),f={serial:1,state:'running',time:71,camera:{mode:'chase'},crossings};
+ assert.equal(editorial.update(f,0),'passages');
+ assert.equal(editorial.update(f,6100),null);
+ order[2].sensorTimes[20]=79;order[2].lapTimes.push(41);
+ f.crossings=lapCrossings(race,order);f.time=79;
+ assert.equal(editorial.update(f,8000),'passages');
+ assert.deepEqual(passagePage(f.crossings,2).rows.map(r=>r.id),[4,3]);
+ assert.equal(editorial.update({...f,replay:true},8500),null);
+ assert.equal(editorial.update(f,15000,'passages'),null);
+ assert.equal(editorial.update(f,15000,'always'),'summary');
+ assert.equal(new TimingEditorial().update({...f,time:100},0),null);
+ const auto=new TimingEditorial(),live={serial:2,state:'running',time:3,camera:{mode:'overview'}};
+ assert.equal(auto.update(live,0),null);assert.equal(auto.update(live,19000),'summary');
+ assert.equal(auto.update({...live,camera:{mode:'onboard'}},19050),null);assert.equal(auto.update(live,24000),null);
+});
+test('buffer de vídeo interpola movimento e rotação, não mistura replay, reinício ou mudança de estado',async()=>{
+ const {ProgramFrameBuffer,ProgramRateMeter}=await import('../studio-motion.js');
+ const b=new ProgramFrameBuffer(),sample=(s,serial=1,replay=false)=>({serial,replay,state:'running',time:s/10,balls:[{id:1,s,x:s,h:0,v:10,status:'active',q:s?[0,0,1,0]:[0,0,0,1]}]});
+ b.push(sample(0),0);b.push(sample(10),20);b.push(sample(20),40);
+ const mid=b.sample(62);assert(mid.balls[0].s>10&&mid.balls[0].s<20);
+ assert(Math.abs(Math.hypot(...mid.balls[0].q)-1)<1e-9);
+ b.push(sample(30,1,true),65);assert.equal(b.sample(65).balls[0].s,30);
+ b.push(sample(0,2),80);assert.equal(b.sample(80).balls[0].s,0);
+ const m=new ProgramRateMeter(0);for(let i=0;i<60;i++){m.draw();m.packet()}
+ assert.deepEqual(m.read(1000),{fps:60,signal:60});
+});
+
+test('relatório oficial e solicitação de replay de bandeira vinculada à sessão',async()=>{
+ const {resultSnapshot}=await import('../studio-state.js');
+ const r=new Race(makeTrack(TRACKS[0],1,0,true),defaultDrivers(),{driverCount:3,flags:true});
+ r.state='running';r.time=1;r.caution(r.balls[0],5,'Impacto','impact');
+ const flag=r.yellowFlags[0];assert(flag);
+ const c=makeControlState(r,{serial:6},cameraState({}),studioSettings({}),false,id=>id===flag.id);
+ assert.equal(c.flags.history[0].replayReady,true);assert.equal(c.replaySerial,6);
+ assert.deepEqual(sanitizeCommand({type:'flagReplay',value:'6:1'}),{type:'flagReplay',value:'6:1'});
+ for(const value of [1,'-1:2','x:2','1:2:3','1:123456789'])assert.equal(sanitizeCommand({type:'flagReplay',value}),null);
+ const rules=JSON.parse(readFileSync(new URL('../database.rules.json',import.meta.url),'utf8')).rules.marbleRooms.$room.inbox;
+ assert.match(rules['.validate'],/flagReplay/);
+ assert.equal(resultSnapshot(r),null);r.state='finished';r.time=60;
+ for(const [i,b] of r.balls.entries()){b.status=i===2?'retired':'finished';b.finish=i===2?null:50+i;b.best=22+i;b.laps=2}
+ const result=resultSnapshot(r);assert.equal(result.rows.length,3);assert.equal(result.rows[0].total,'0:50.000');assert.equal(result.rows[2].total,'DNF');assert.equal(result.photo,1);
+});

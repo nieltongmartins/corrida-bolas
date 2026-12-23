@@ -1,3 +1,4 @@
+import {LOCAL_INTERVAL} from './studio-motion.js';
 import {BroadcastDirector} from './broadcast.js';
 import {studioSettings,cameraState,makeProgramFrame,makeControlState,trackDescriptor,pairToken,shareURL,sanitizeCommand} from './studio-state.js';
 import {showPairingQR,clearPairingQR} from './studio-qr.js';
@@ -8,18 +9,18 @@ const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 const STATUS='studioStatus';
 export function mountStudio(api){
  const token=pairToken(),channel=typeof BroadcastChannel==='function'?new BroadcastChannel('marble-tv-'+token):null;
- let settings=studioSettings(load('marble-studio',{})),program=cameraState(api.camera()),lastViewer=-Infinity,lastLocal=-Infinity,lastRemote=-Infinity,previousRace,previousTrack,previousSerial,serial=0,descriptor,frame,seq=0,remote=null,connecting=false,offset=0,expires=0,off=[],publishing=false,lastAck='',clockBusy=false,trackPending=false,trackRevision=0;
+ let settings=studioSettings(load('marble-studio',{})),program=cameraState(api.camera()),lastViewer=-Infinity,lastLocal=-Infinity,lastRemote=-Infinity,previousRace,previousTrack,previousSerial,serial=0,descriptor,frame,seq=0,remote=null,connecting=false,offset=0,expires=0,off=[],publishing=false,lastAck='',clockBusy=false,trackPending=false,trackRevision=0,localRevision=-1,lastTick=-Infinity,frameStamp=0,lastDescriptor=-Infinity;
  const director=new BroadcastDirector();
  const status=t=>$(STATUS).textContent=t;
  const active=()=>performance.now()-lastViewer<2500;
  const path=k=>remote.client.ref(remote.client.db,'marbleRooms/'+remote.room+(k?'/'+k:''));
  function drawFields(){
-  for(const k of ['format','model','opacity','scale','margin'])$('studio-'+k).value=settings[k];
+  for(const k of ['format','model','opacity','scale','margin','towerMode'])$('studio-'+k).value=settings[k];
   for(const k of ['clean','tower','map','labels','director'])$('studio-'+k).checked=settings[k];
   $('studioSend').disabled=!settings.director;
  }
  function setting(k,v){const before=settings;settings=studioSettings({...settings,[k]:v,...(k==='format'?{model:v==='16:9'?'D':'B'}:{})});if(k==='director'&&settings.director&&!before.director)program=cameraState(api.camera());save('marble-studio',settings);drawFields()}
- for(const k of ['format','model','opacity','scale','margin','clean','tower','map','labels','director'])$('studio-'+k).onchange=e=>setting(k,e.target.type==='checkbox'?e.target.checked:e.target.value);
+ for(const k of ['format','model','opacity','scale','margin','towerMode','clean','tower','map','labels','director'])$('studio-'+k).onchange=e=>setting(k,e.target.type==='checkbox'?e.target.checked:e.target.value);
  $('studioSend').onclick=()=>{program=cameraState(api.camera());status('Câmera da prévia enviada ao vivo.')};
  $('studioBtn').onclick=()=>{$('studioDialog').showModal();drawFields()};
  $('studioClose').onclick=()=>$('studioDialog').close();
@@ -30,11 +31,29 @@ export function mountStudio(api){
   if(!w)status('Pop-up bloqueado. Abra o link da transmissão em outra aba.');else status('Transmissão aberta. Pode mudar de câmera nesta janela.');
   $('studioLocalLink').href=url.href;$('studioLocalLink').hidden=false;
  };
- function localFrame(){if(frame&&channel)channel.postMessage({type:'frame',seq,descriptor,frame})}
- if(channel)channel.onmessage=e=>{if(!['hello','tick'].includes(e.data?.type))return;lastViewer=performance.now();if(e.data.type==='hello')localFrame();if(document.hidden&&!clockBusy){clockBusy=true;try{api.tick(performance.now())}finally{clockBusy=false}}};
+ function localFrame(force=false){
+  if(!frame||!channel)return;
+  const now=performance.now(),sendTrack=force||localRevision!==trackRevision||now-lastDescriptor>2000;
+  channel.postMessage({type:'frame',seq,trackRevision,sentAt:frameStamp,...(sendTrack?{descriptor}:{}),frame});
+  if(sendTrack){localRevision=trackRevision;lastDescriptor=now}
+ }
+ function tickHidden(now){if(document.hidden&&!clockBusy&&now-lastTick>=8){lastTick=now;clockBusy=true;try{api.tick(now)}finally{clockBusy=false}}}
+ const performanceStatus=$('studioPerformance');
+ function reportRate(m){
+  if(!m||!Number.isFinite(m.fps)||!Number.isFinite(m.signal))return;
+  performanceStatus.textContent='TV: '+m.fps+' FPS renderizados · sinal '+m.signal+' quadros/s · '+m.width+' × '+m.height+(m.fps<45?' · abaixo da meta de 45 FPS':' · fluidez dentro da meta');
+  performanceStatus.dataset.low=String(m.fps<45);
+ }
+ setInterval(()=>{if(!active()){
+  performanceStatus.textContent='TV: aguardando janela local para medir FPS.';
+  delete performanceStatus.dataset.low;
+  if(remote)tickHidden(performance.now());
+ }},1000);
+ if(channel)channel.onmessage=e=>{if(!['hello','tick'].includes(e.data?.type))return;lastViewer=performance.now();if(e.data.type==='hello')localFrame(true);reportRate(e.data.metrics);tickHidden(performance.now())};
  function remoteCommand(raw){
   const cmd=sanitizeCommand(raw);if(!cmd)return false;
   if(cmd.type==='startRace')return api.startRace();
+  if(cmd.type==='flagReplay'){const [session,id]=cmd.value.split(':').map(Number);return session===serial&&api.flagReplay(id)}
   if(['clean','format','model'].includes(cmd.type)){setting(cmd.type,cmd.value);return true}
   // Remote changes always go directly to program, never silently change a staged preview.
   if(!settings.director)program=cameraState(api.camera());
@@ -84,11 +103,11 @@ export function mountStudio(api){
   if(!active()&&!remote)return;
   if(hold)return;
   const plan=program.mode==='broadcast'?director.update(race,dt):null;
-  if(now-lastLocal>=32){frame=makeProgramFrame(race,picture,program,settings,plan,serial);seq++;lastLocal=now;if(active())localFrame()}
+  if(now-lastLocal>=(active()?LOCAL_INTERVAL:100)){frame=makeProgramFrame(race,picture,program,settings,plan,serial);seq++;lastLocal=now;frameStamp=performance.timeOrigin+now;if(active())localFrame()}
   if(remote&&Date.now()+offset>=expires){stop();return}
   if(remote&&frame&&!publishing&&!trackPending&&now-lastRemote>=(remote.viewer?200:1000)){
    lastRemote=now;publishing=true;const current=remote;
-   const data={state:{heartbeat:remote.client.serverTimestamp(),...makeControlState(race,frame,program,settings,api.canStart())},...(remote.viewer?{frame:JSON.stringify({seq,frame,trackRevision})}:{})};
+   const data={state:{heartbeat:remote.client.serverTimestamp(),...makeControlState(race,frame,program,settings,api.canStart(),api.flagAvailable)},...(remote.viewer?{frame:JSON.stringify({seq,frame,trackRevision})}:{})};
    remote.client.update(path(''),data).catch(e=>status(connectionError(e))).finally(()=>{if(remote===current)publishing=false});
   }
  }
