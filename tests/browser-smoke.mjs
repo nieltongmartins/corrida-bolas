@@ -47,7 +47,7 @@ try{
  assert.equal(await page.locator('#renderError').isVisible(),false);
  const release=JSON.parse(await readFile('release.json','utf8'));
  assert.equal(await page.locator('.build').textContent(),'V'+release.version);
- for(const path of ['style.css','app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js','replay.js','championship.js','circuits.js','grand-prix.js'])assert.equal(assets.get('/'+path),release.revision,path);
+ for(const path of ['style.css','app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js','replay.js','championship.js','circuits.js','grand-prix.js','routes.js'])assert.equal(assets.get('/'+path),release.revision,path);
  assert.equal(await page.locator('#leaderboard tr').count(),22);
  await mkdir('screenshots',{recursive:true});await page.screenshot({path:'screenshots/desktop.png'});
  assert.equal(await page.locator('#trackSelect optgroup[data-group=gp] option').count(),24);
@@ -326,7 +326,7 @@ try{
  await eventPage.locator('#champBtn').click();
  assert.equal(await eventPage.locator('#roundTrack optgroup[data-group=gp] option').count(),24);await eventPage.locator('#gpCalendarPreset').click();
  assert.equal(await eventPage.locator('#draftRounds li').count(),24);assert.match(await eventPage.locator('#draftRounds li').first().textContent(),/🇦🇺/);assert.match(await eventPage.locator('#draftRounds li').last().textContent(),/🇦🇪/);
- await eventPage.locator('#originalCalendarPreset').click();assert.equal(await eventPage.locator('#draftRounds li').count(),4);
+ await eventPage.locator('#originalCalendarPreset').click();assert.equal(await eventPage.locator('#draftRounds li').count(),5);assert.match(await eventPage.locator('#draftRounds li').last().textContent(),/Vale das Encruzilhadas/);
  while(await eventPage.locator('#draftRounds li').count())await eventPage.locator('#draftRounds li button').first().click();
  await eventPage.locator('#roundTrack').selectOption('canyon');await eventPage.locator('#addRound').click();
  await eventPage.locator('#seasonLaps').fill('1');await eventPage.locator('#seasonQual').fill('1');await eventPage.locator('#seasonObstacles').fill('0');
