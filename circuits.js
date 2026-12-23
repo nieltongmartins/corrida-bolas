@@ -1,3 +1,4 @@
+import {routeIssue,MAX_ROUTES} from './routes.js';
 import {capsuleIssue} from './battle.js';
 import {makeTrack,WIDTH,PIECE_SPANS,pieceIssue,MIXED_PIECES} from './physics.js';
 export const VIADUCT={
@@ -5,8 +6,28 @@ export const VIADUCT={
  points:[[-62,-32],[-30,-34],[30,34],[62,32],[73,0],[62,-32],[30,-34],[-30,34],[-62,32],[-73,0]],
  height:42,liftStart:.84,escape:[[.27,.32],[.67,.72]],cameras:Array.from({length:12},(_,i)=>(i+.4)/12)
 };
+// Circuito largo e original: quatro curvas amplas com ramais independentes.
+export const CROSSROADS={
+ id:'encruzilhada',name:'Vale das Encruzilhadas',tag:'Montanha · atalhos e rampas',theme:'mountain',coordinateScale:1,
+ points:[[-125,-110],[70,-110],[160,-55],[160,85],[85,155],[-45,155],[-100,85],[-210,85],[-240,-30],[-210,-110]],
+ roadWidth:12,height:78,liftStart:.82,pointProfiles:Array.from({length:10},()=>({radius:42})),
+ features:[
+  {type:'shortcut',start:.1345,end:.2095,side:1,separation:14,rise:-1},
+  {type:'shortcut',start:.224,end:.304,side:-1,separation:16,rise:5},
+  {type:'shortcut',start:.345,end:.425,side:1,separation:20,rise:1},
+  {type:'shortcut',start:.438,end:.512,side:-1,separation:15,rise:8},
+  {type:'shortcut',start:.537,end:.637,side:1,separation:18,rise:-3},
+  {type:'shortcut',start:.7135,end:.7965,side:1,separation:19,rise:3},
+  ...[
+   ['boost',.065,1,1.3],['jump',.103,-1,1],['brake',.323,1,1.1],
+   ['boost',.414,-1,1.4],['jump',.456,1,.85],['brake',.525,-1,1.15],
+   ['boost',.686,1,1.4],['jump',.700,-1,1.1]
+  ].map(([type,start,side,power])=>({type,start,side,power}))
+ ],cameras:Array.from({length:18},(_,i)=>(i+.4)/18),overpass:true
+};
 export const EDITOR_LIMITS={points:384,features:160,length:12000,coordinate:12000};
 export const ELEMENTS={
+ shortcut:{name:'Ramal alternativo (atalho / desvio)',color:'#4bd9d1',segment:true},
  tunnel:{name:'Túnel iluminado',color:'#a8b6fe',segment:true},
  lift:{name:'Esteira / subida',color:'#ffc35f',segment:true},
  escape:{name:'Área de escape',color:'#bca476',segment:true},
@@ -55,7 +76,7 @@ function normalizeFeatures(raw){
   const segment=ELEMENTS[f.type].segment,start=round(f.start);
   if(!segment)return {type:f.type,start,side:f.side===-1?-1:1,...(PIECE_SPANS[f.type]?{power:clamp(Number(f.power)||1,.55,1.7)}:{}),...(f.type==='camera'?{cameraStyle:['low','high','sector'].includes(f.cameraStyle)?f.cameraStyle:'low'}:{})};
   if(typeof f.end!=='number'||!Number.isFinite(f.end)||f.end<=f.start||f.end>=1)throw Error('Selecione início e fim do trecho em ordem, sem cruzar a largada.');
-  return {type:f.type,start,end:round(f.end),...(f.type==='lift'?{rise:clamp(Number(f.rise)||0,0,30)}:{})};
+  return {type:f.type,start,end:round(f.end),...(f.type==='lift'?{rise:clamp(Number(f.rise)||0,0,30)}:{}),...(f.type==='shortcut'?{side:f.side===-1?-1:1,separation:clamp(Number(f.separation)||14,9,45),rise:clamp(Number(f.rise)||0,-18,25)}:{})};
  });
 }
 export function draftConfig(raw,id=raw?.id){
@@ -76,6 +97,7 @@ export function draftConfig(raw,id=raw?.id){
  const height=clamp(+raw.height||28,16,120),theme=['mountain','city','desert'].includes(raw.theme)?raw.theme:'mountain';
  const liftStart=clamp(Number(raw.liftStart)||.83,.65,.89);
  const features=normalizeFeatures(defaultFeatures({...raw,escape:raw.escape??[[.22,.28],[.61,.67]]}));
+ if(features.filter(f=>f.type==='shortcut').length>MAX_ROUTES)throw Error('Máximo de '+MAX_ROUTES+' ramais por circuito.');
  const midLift=Array.isArray(raw.midLift)&&raw.midLift.length===2&&raw.midLift.every(Number.isFinite)&&raw.midLift[0]>0&&raw.midLift[1]>raw.midLift[0]&&raw.midLift[1]<liftStart&&features.some(f=>f.type==='lift'&&Math.abs(f.start-raw.midLift[0])<1e-6&&Math.abs(f.end-raw.midLift[1])<1e-6)?raw.midLift:undefined;
  const midLiftProfile=midLift&&Array.isArray(raw.midLiftProfile)&&raw.midLiftProfile.length===2&&raw.midLiftProfile.every(Number.isFinite)&&raw.midLiftProfile[0]>=.2&&raw.midLiftProfile[0]<raw.midLiftProfile[1]&&raw.midLiftProfile[1]<=1?[...raw.midLiftProfile]:undefined;
  return {id:typeof id==='string'&&/^custom-[a-z0-9-]{1,52}$/.test(id)?id:'custom-'+Date.now().toString(36),name,tag:'Circuito personalizado',theme,points,roadWidth,...(pointProfiles?{pointProfiles}:{}),height,liftStart,...(midLift?{midLift}:{}),...(midLiftProfile?{midLiftProfile}:{}),coordinateScale:raw.coordinateScale===1?1:undefined,escape:[],features,cameras:Array.from({length:Math.min(96,Math.max(12,Math.ceil(points.length/2)))},(_,i)=>(i+.4)/Math.min(96,Math.max(12,Math.ceil(points.length/2)))),overpass:true,randomObstacles:clamp(Math.round(Number(raw.randomObstacles??raw.obstacles)||0),0,25)};
@@ -83,11 +105,13 @@ export function draftConfig(raw,id=raw?.id){
 // A mesma regra usada no editor e na validação definitiva, com motivo individual.
 function sectionIssue(t,f,others){
  const L=t.length;
+ if(f.type==='shortcut')return routeIssue(t,f,others);
  if((f.end-f.start)*L<(f.type==='lift'?12:5))return 'trecho curto demais.';
  if(f.start*L<12||f.end*L>L-24)return 'muito perto da largada/grid.';
  if(['lift','escape','tunnel'].includes(f.type)&&f.start<.94&&f.end>t.config.liftStart)return 'Sobre a esteira principal.';
  if(f.type==='lift'&&f.end>=t.config.liftStart-.01&&f.rise)return 'Deixe espaço antes da esteira principal.';
  if(f.type==='lift'&&f.rise>Math.min(30,(f.end-f.start)*L*.45))return 'Subida muito íngreme: alongue ou diminua a altura.';
+ if(['lift','escape','tunnel'].includes(f.type)&&others.some(g=>g!==f&&g.type==='shortcut'&&f.start<g.end&&g.start<f.end))return 'Trecho sobre um ramal alternativo.';
  const overlap=others.find(g=>g!==f&&ELEMENTS[g.type]?.segment&&f.start<g.end&&g.start<f.end&&((['lift','escape','tunnel'].includes(f.type)&&['lift','escape','tunnel'].includes(g.type))||(['grip','polished'].includes(f.type)&&['grip','polished'].includes(g.type))));
  return overlap?'trechos incompatíveis sobrepostos: '+ELEMENTS[overlap.type].name+'.':'';
 }
@@ -119,8 +143,8 @@ export function suggestPlacement(raw,index,feature=raw.features?.[index]){
  if(!feature)return null;
  const others=(raw.features||[]).filter((_,i)=>i!==index);
  const {track:t}=inspectFeatures({...raw,features:others});
- const L=t.length,dist=ELEMENTS[feature.type].segment?Math.max((feature.end-feature.start)*L,feature.type==='lift'?Math.max(12,(feature.rise||0)/.45):5):0;
- const step=Math.max(1,L/2400),target=feature.start*L;
+ const L=t.length,dist=ELEMENTS[feature.type].segment?Math.max((feature.end-feature.start)*L,feature.type==='shortcut'?45:feature.type==='lift'?Math.max(12,(feature.rise||0)/.45):5):0;
+ const step=feature.type==='shortcut'?Math.max(5,L/120):Math.max(1,L/2400),target=feature.start*L;
  if(!Number.isFinite(dist)||dist>L-40)return null;
  for(let d=0;d<L;d+=step)for(const sign of d===0?[1]:[1,-1]){
   const s=target+d*sign;if(s<.01||s+dist>=L)continue;
@@ -179,4 +203,43 @@ export function validateCircuit(raw,{id=raw?.id,seed=2026,obstacles=raw?.randomO
   const key=x+':'+z;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(a);
  }
  return {config,track:t};
+}
+
+// O esboço só contém coordenadas planas; nenhum ponto é secretamente movido.
+// Caso seja necessário, a planta inteira é ampliada mantendo proporções e
+// o desnível solicitado. As junções fechadas e cruzamentos passam na mesma
+// validação usada por pistas importadas e pelo jogo.
+export function generateCircuitFromSketch(raw,order=null){
+ if(!Array.isArray(raw?.points)||raw.points.length<3)throw Error('Coloque no mínimo três pontos livres.');
+ const n=raw.points.length;
+ if(order!==null&&(!Array.isArray(order)||order.length!==n||new Set(order).size!==n||order.some(i=>!Number.isInteger(i)||i<0||i>=n)))throw Error('Conecte todos os pontos, sem repetir nenhum, ou use a ordem de criação.');
+ const ids=order||raw.points.map((_,i)=>i),points=ids.map(i=>raw.points[i]),height=Number(raw.height);
+ if(!Number.isFinite(height)||height<16||height>120)throw Error('Escolha um desnível entre 16 e 120 m.');
+ if(points.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)))throw Error('Pontos inválidos.');
+ const center=[0,1].map(k=>points.reduce((sum,p)=>sum+p[k],0)/n);
+ const shortest=Math.min(...points.map((a,i)=>Math.hypot(a[0]-points[(i+1)%n][0],a[1]-points[(i+1)%n][1])));
+ if(shortest<.1)throw Error('Há pontos coincidentes. Afaste-os antes de gerar.');
+ let error='Não foi possível gerar o traçado.';
+ for(const factor of [1,1.25,1.6,2,2.5,3.2,4,5,6.4,8]){
+  if(shortest*factor<8)continue;
+  const scaled=points.map(p=>p.map((v,k)=>center[k]+(v-center[k])*factor));
+  const profiles=scaled.map((p,i)=>{
+   const a=scaled[(i+n-1)%n],b=scaled[(i+1)%n],leg=Math.min(Math.hypot(p[0]-a[0],p[1]-a[1]),Math.hypot(p[0]-b[0],p[1]-b[1]));
+   return {radius:clamp(leg*.42,13,60)};
+  });
+  // Primeiro mede o eixo arredondado; em seguida reserva esteira suficiente
+  // para a altura escolhida. Não desfaz o desnível para tornar o mapa válido.
+  const candidate={...raw,points:scaled,pointProfiles:profiles,features:[],midLift:undefined,midLiftProfile:undefined,coordinateScale:1,height,randomObstacles:0};
+  try{
+   const base=draftConfig(candidate),t=makeTrack(base,0,0,true);
+   const desired=clamp(Number(raw.liftStart)||.83,.65,.89);
+   const liftStart=Math.min(desired,.94-1.5*(height-2.2)/(t.length*.65));
+   if(liftStart<.65||t.length<120){error='Traçado curto para o desnível selecionado.';continue}
+   const v=validateCircuit({...candidate,liftStart},{obstacles:0});
+   let min=Infinity,max=-Infinity,slope=0;
+   for(const p of v.track.samples){min=Math.min(min,p.y);max=Math.max(max,p.y);slope=Math.max(slope,Math.abs(p.slope))}
+   return {...v,scale:factor,altitude:[min,max],maxSlope:slope};
+  }catch(e){error=e.message}
+ }
+ throw Error('Não foi possível gerar uma pista segura com a altura escolhida. '+error+' Revise a ordem dos pontos, o espaço entre curvas ou a altura.');
 }

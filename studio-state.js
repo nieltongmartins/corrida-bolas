@@ -24,7 +24,7 @@ export function sanitizeCommand(c){
  return null;
 }
 export const trackDescriptor=t=>({config:t.config,seed:t.layoutSeed,quantity:t.randomCount,advanced:t.advanced,level:t.competitionLevel,mix:t.obstacleMix});
-const copyBall=b=>({id:b.id,name:b.name,color:b.color,extra:b.extra||[],s:b.s,x:b.x,h:b.h||0,v:b.v,q:b.q,fallPos:b.fallPos||null,status:b.status,laps:b.laps,best:Number.isFinite(b.best)?b.best:null,finish:b.finish??null,battle:b.battle?{inventory:b.battle.inventory,effects:b.battle.effects}:null});
+const copyBall=b=>({id:b.id,name:b.name,color:b.color,extra:b.extra||[],routeId:b.routeId??null,s:b.s,x:b.x,h:b.h||0,v:b.v,q:b.q,fallPos:b.fallPos||null,status:b.status,laps:b.laps,best:Number.isFinite(b.best)?b.best:null,finish:b.finish??null,battle:b.battle?{inventory:b.battle.inventory,effects:b.battle.effects}:null});
 // Timing uses real sensor crossings, last completed laps and official finish times.
 export function timingSnapshot(race,order=race.standings()){
  const qual=race.mode==='qual',final=race.state==='finished',out=b=>['retired','falling','eliminated'].includes(b.status);

@@ -1,3 +1,10 @@
+## V1.7.0 — Vale das Encruzilhadas e oficina de traçados
+
+- Novo circuito original **Vale das Encruzilhadas**: aproximadamente 1,13 km no traçado principal, 78 m de desnível configurado, seis ramais físicos (quatro mais curtos e dois mais longos) e oito rampas fixadas. Os ramais têm piso, paredes, inclinação e comprimento próprios; as esferas entram pela faixa lateral e retornam naturalmente à pista principal. O verde identifica trechos mais curtos e o âmbar, desvios mais longos. Distância menor não garante tempo menor: velocidade, relevo e colisões influenciam a vantagem.
+- A assistência do Arcade/Competitivo pode orientar suavemente a escolha de faixa antes da bifurcação conforme a semente e a esfera, sem teleportar ou alterar artificialmente a cronometragem. Sem assistência, a entrada depende da posição física da esfera. As câmeras, replays e transmissão preservam os ramais percorridos.
+- Em **Editor de circuitos → Novo esboço plano**, toque/clique para marcar pontos isolados. É possível conectá-los na ordem de inclusão ou usar **Definir ordem dos pontos** e clicar na sequência desejada. Ajuste largura, altura e raios; **Gerar pista 3D** fecha a volta, avalia as curvas e o retorno, ajusta a escala horizontal quando necessário (até 8×, mantendo proporções e altura), valida a inclinação e abre a prévia. Traçados inválidos recebem diagnóstico para correção, em vez de serem salvos sem validação.
+- No editor já conectado, **Ramal alternativo (atalho / desvio)** permite definir início, fim, lado, afastamento lateral e desnível adicional. O sistema mede a diferença de comprimento e verifica colisões de geometria, curvas, rampas de retorno, túneis, escapes e outros ramais. Obstáculos fixados adicionais continuam disponíveis. Salve como circuito personalizado ou exporte o JSON.
+
 ## V1.3.0 — Marble Battle e obstáculos personalizados
 
 - **Controle de prova → Modalidade → Marble Battle** ativa 16 poderes originais de velocidade, ataque, defesa e especiais. Marble Classic e o nível Arcade continuam sendo os padrões para novos perfis; o formato de eliminação segue independente.

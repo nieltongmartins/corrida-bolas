@@ -592,3 +592,7 @@ button[aria-expanded=true]>.panel-chevron{transform:translateY(2px) rotate(225de
 #studioDialog .studio-advanced-firebase{margin:8px 0 12px;padding:8px 10px}
 
 #studioPerformance{font-variant-numeric:tabular-nums;color:#a4dccc;font-size:.85rem}#studioPerformance[data-low=true]{color:#ffbf75}
+
+.sketch-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;padding:9px 10px;border:1px solid #294959;border-radius:8px;background:#10293955}
+.sketch-tools strong{font-size:.8rem;color:#93d9d5}.sketch-tools button{font-size:.78rem}
+@media(max-width:600px){.sketch-tools .editor-inline{width:100%;display:flex;flex-wrap:wrap}.sketch-tools button{flex:1;min-width:125px}}

@@ -6,7 +6,8 @@ import {BroadcastGraphics,ReplayWipe,lapClockState,sectorComparison} from './bro
 import {advancePlayback,sanitizePace} from './playback.js';
 import {createUpdateController} from './updates.js';
 import {ReplayDirector} from './replay.js';
-import {VIADUCT,validateCircuit,draftConfig,defaultFeatures,worldPoints,ELEMENTS,EDITOR_LIMITS,inspectFeatures,suggestPlacement,autoPieces} from './circuits.js';
+import {trackForBall} from './routes.js';
+import {VIADUCT,CROSSROADS,generateCircuitFromSketch,validateCircuit,draftConfig,defaultFeatures,worldPoints,ELEMENTS,EDITOR_LIMITS,inspectFeatures,suggestPlacement,autoPieces} from './circuits.js';
 import {GP_METADATA,trackGroups,trackLabel,directionLabel} from './grand-prix.js';
 import {DEFAULT_POINTS,MAX_ROUNDS,parsePoints,makeSeason,summarizeRace,scoreRound,seasonStandings,emptyArchive,archiveResult,refreshPendingGPLayouts} from './championship.js';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), STORAGE='arena-marble-racing-v1';
@@ -17,7 +18,7 @@ let customTracks=[];
 for(const config of (Array.isArray(readJSON(CUSTOM_KEY,[]))?readJSON(CUSTOM_KEY,[]):[]).slice(0,16)){
  try{if(/^custom-/.test(config?.id))customTracks.push({...validateCircuit(config,{id:config.id,obstacles:0}).config,randomObstacles:config.randomObstacles})}catch{}
 }
-const catalog=()=>[...ALL_TRACKS,VIADUCT,...customTracks];
+const catalog=()=>[...ALL_TRACKS,VIADUCT,CROSSROADS,...customTracks];
 let archive=readJSON(ARCHIVE_KEY,emptyArchive());
 if(!archive||!Array.isArray(archive.history)||!Array.isArray(archive.records)||!Array.isArray(archive.previous))archive=emptyArchive();
 const persistArchive=()=>writeJSON(ARCHIVE_KEY,archive);
@@ -104,7 +105,7 @@ function updateOptions(){
  const counts=track.obstacles.reduce((m,o)=>{m[o.type]=(m[o.type]||0)+1;return m},{});
  $('courseInfo').textContent=track.obstacles.length?
   Object.entries({boost:'rampas aceleradoras',brake:'rampas desaceleradoras',pin:'pinos fixos',moving:'móveis',deflector:'defletores',fork:'bifurcações',jump:'rampas de salto',rotor:'giradores',gate:'portões',chicane:'chicanes',bumpers:'trios elásticos',sweeper:'braços oscilantes'}).filter(([k])=>counts[k]).map(([k,label])=>counts[k]+' '+label).join(' · '):'Pista livre';
- $('routeKey').hidden=!track.obstacles.length;
+ $('routeKey').hidden=!track.obstacles.length&&!track.routes?.length;$('shortcutKey').hidden=!track.routes?.length;
  $('trackName').textContent=track.config.name;const gp=GP_METADATA[track.config.id];$('trackFlag').hidden=!gp;$('trackFlag').textContent=gp?.flag||'';$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.belts.length+' '+(track.belts.length===1?'esteira mecânica':'esteiras mecânicas'))+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos'+(track.placedRandomCount<track.randomCount?' ('+track.placedRandomCount+' de '+track.randomCount+' aleatórios solicitados; limite seguro)':'')+(track.obstacles.some(o=>o.manual)?' ('+track.obstacles.filter(o=>o.manual).length+' fixados no editor)':'');$('entryCount').textContent=prefs.driverCount+' inscrições';if(race.battle)$('trackMeta').textContent+=' · '+race.battle.capsules.length/3+' pontos de poder'+(race.battle.capsules.length/3<prefs.battle.rows&&prefs.battle.automatic?' (limite seguro)':'');
 }
 function applyMapVisibility(){$('miniMap').hidden=!prefs.showMap;$('transmissionFooter').classList.toggle('map-off',!prefs.showMap)}
@@ -140,11 +141,11 @@ const normalizeQuery=value=>String(value??'').normalize('NFD').replace(/[\u0300-
 function trackPreview(c){
  if(catalogPreviews.has(c))return catalogPreviews.get(c);
  const t=makeTrack(c,0,0,true),samples=t.samples.filter((p,i)=>i%Math.max(1,Math.ceil(t.samples.length/850))===0);
- const bounds=samples.reduce((b,p)=>[Math.min(b[0],p.x),Math.max(b[1],p.x),Math.min(b[2],p.z),Math.max(b[3],p.z)],[Infinity,-Infinity,Infinity,-Infinity]);
+ const bounds=[...samples,...(t.routes||[]).flatMap(r=>r.points)].reduce((b,p)=>[Math.min(b[0],p.x),Math.max(b[1],p.x),Math.min(b[2],p.z),Math.max(b[3],p.z)],[Infinity,-Infinity,Infinity,-Infinity]);
  const scale=Math.min(206/Math.max(1,bounds[1]-bounds[0]),91/Math.max(1,bounds[3]-bounds[2]));
  const points=samples.map(p=>[110+(p.x-(bounds[0]+bounds[1])/2)*scale,55+(p.z-(bounds[2]+bounds[3])/2)*scale]);
  const start=t.at(0),arrow=t.at(t.length*.035);
- const result={points,length:Math.round(t.length),tunnel:t.tunnels.length>0,start:[points[0][0],points[0][1],start.tx,start.tz],arrow:[110+(arrow.x-(bounds[0]+bounds[1])/2)*scale,55+(arrow.z-(bounds[2]+bounds[3])/2)*scale,arrow.tx,arrow.tz]};catalogPreviews.set(c,result);return result;
+ const result={points,routes:(t.routes||[]).map(r=>({delta:r.delta,points:r.points.map(p=>[110+(p.x-(bounds[0]+bounds[1])/2)*scale,55+(p.z-(bounds[2]+bounds[3])/2)*scale])})),length:Math.round(t.length),tunnel:t.tunnels.length>0,start:[points[0][0],points[0][1],start.tx,start.tz],arrow:[110+(arrow.x-(bounds[0]+bounds[1])/2)*scale,55+(arrow.z-(bounds[2]+bounds[3])/2)*scale,arrow.tx,arrow.tz]};catalogPreviews.set(c,result);return result;
 }
 // Bandeirada e seta usam a tangente real do motor; nunca uma direção estimada pela imagem.
 function courseMarker(ctx,x,y,tx,tz,arrow=false){
@@ -157,6 +158,7 @@ function previewCanvas(c,data){
  const el=document.createElement('canvas');el.width=440;el.height=220;el.setAttribute('aria-hidden','true');const ctx=el.getContext('2d');
  if(!ctx||!data)return el;ctx.scale(2,2);ctx.beginPath();data.points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.lineJoin='round';ctx.lineCap='round';
  ctx.strokeStyle='#43596a';ctx.lineWidth=6;ctx.stroke();ctx.strokeStyle='#d8e6ed';ctx.lineWidth=2.5;ctx.stroke();
+ for(const r of data.routes||[]){ctx.beginPath();r.points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle=r.delta<0?'#35dfb2':'#ffc35f';ctx.lineWidth=1.8;ctx.stroke()}
  courseMarker(ctx,...data.start);courseMarker(ctx,...data.arrow,true);return el;
 }
 function renderTrackCatalog(){
@@ -469,7 +471,7 @@ function updateUI(){
  if(!busy||prefs.graphicsMode==='panel')standingsTable(order);
  paintBall($('selectedBall'),b);$('selectedName').textContent=String(b.id).padStart(2,'0')+' · '+b.name;$('selectedSpeed').textContent=(b.status==='active'?Math.abs(b.v)*3.6:0).toFixed(1);
  if(!busy||prefs.graphicsMode==='panel'){
- $('telemetryName').textContent=b.name+' · Nº '+String(b.id).padStart(2,'0');$('driverStatus').textContent={active:b.stranded?'IMOBILIZADA':track.at(b.s).lift?'ESTEIRA':Math.abs(b.x)>track.widthAt(b.s)/2-.6?'ESCAPE':'EM PISTA',finished:'CONCLUÍDA',retired:'ABANDONO',eliminated:'ELIMINADA',falling:'SAÍDA DE PISTA',waiting:'AGUARDANDO',grid:'GRID'}[b.status];$('lastLap').textContent=formatTime(b.last??Infinity);$('driverBest').textContent=formatTime(b.best);$('driverMass').textContent=b.mass.toFixed(1)+' g';$('driverSector').textContent='S'+(Math.floor(track.at(b.s).t*3)+1);$('driverGrip').textContent=Math.round(b.grip*100)+'%';$('driverDistance').textContent=Math.max(0,Math.floor(b.s))+' m';
+ $('telemetryName').textContent=b.name+' · Nº '+String(b.id).padStart(2,'0');$('driverStatus').textContent={active:b.stranded?'IMOBILIZADA':b.routeId?'RAMAL '+b.routeId:track.at(b.s).lift?'ESTEIRA':Math.abs(b.x)>track.widthAt(b.s)/2-.6?'ESCAPE':'EM PISTA',finished:'CONCLUÍDA',retired:'ABANDONO',eliminated:'ELIMINADA',falling:'SAÍDA DE PISTA',waiting:'AGUARDANDO',grid:'GRID'}[b.status];$('lastLap').textContent=formatTime(b.last??Infinity);$('driverBest').textContent=formatTime(b.best);$('driverMass').textContent=b.mass.toFixed(1)+' g';$('driverSector').textContent='S'+(Math.floor(track.at(b.s).t*3)+1);$('driverGrip').textContent=Math.round(b.grip*100)+'%';$('driverDistance').textContent=Math.max(0,Math.floor(b.s))+' m';
  $('driverJumps').textContent=(b.jumps||0)+' / '+(b.landings||0);$('driverContacts').textContent=(b.ballHits||0)+' / '+(b.wallHits||0)+' / '+(b.obstacleHits||0);
  $('driverSurface').textContent=b.air?'NO AR':({asphalt:'Asfalto',grip:'Alta aderência',polished:'Polida',gravel:'Brita'}[track.surface(b.s,b.x)]||'—');
  $('driverSplits').textContent=(b.lastSector||[]).map(x=>x===null?'—':x.toFixed(2)+'s').join(' · ');
@@ -814,9 +816,10 @@ function drawMap(picture=race){
  const cv=$('map'),w=240,h=168;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
  const ctx=cv.getContext('2d');
  if(mapCache?.track!==track){
-  const samples=track.samples,minX=Math.min(...samples.map(p=>p.x)),maxX=Math.max(...samples.map(p=>p.x)),minZ=Math.min(...samples.map(p=>p.z)),maxZ=Math.max(...samples.map(p=>p.z));
+  const samples=track.samples,bounds=[...samples,...(track.routes||[]).flatMap(r=>r.points)].reduce((a,p)=>[Math.min(a[0],p.x),Math.max(a[1],p.x),Math.min(a[2],p.z),Math.max(a[3],p.z)],[Infinity,-Infinity,Infinity,-Infinity]),[minX,maxX,minZ,maxZ]=bounds;
   const scale=Math.min((w-24)/(maxX-minX),(h-24)/(maxZ-minZ)),x=p=>w/2+(p.x-(minX+maxX)/2)*scale,y=p=>h/2+(p.z-(minZ+maxZ)/2)*scale;
   const bg=document.createElement('canvas');bg.width=w;bg.height=h;const g=bg.getContext('2d');g.beginPath();samples.forEach((p,i)=>i?g.lineTo(x(p),y(p)):g.moveTo(x(p),y(p)));g.closePath();g.strokeStyle='#d9e5ee';g.lineWidth=8;g.lineJoin='round';g.stroke();g.strokeStyle='#526477';g.lineWidth=4;g.stroke();
+  for(const r of track.routes||[]){g.beginPath();r.points.forEach((p,i)=>i?g.lineTo(x(p),y(p)):g.moveTo(x(p),y(p)));g.strokeStyle=r.delta<0?'#35dfb2':'#ffc35f';g.lineWidth=2.5;g.stroke()}
   for(let i=0;i<samples.length;i+=3){let p=samples[i];if(p.lift){g.fillStyle='#ffcf62';g.fillRect(x(p)-1,y(p)-1,2,2)}}
   for(const o of track.obstacles){
    const fork=track.at(o.s);g.fillStyle=ELEMENTS[o.type]?.color||'#35dfb2';const size=['fork','jump','chicane'].includes(o.type)?5:3;g.fillRect(x(fork)-size/2,y(fork)-size/2,size,size);
@@ -829,7 +832,7 @@ function drawMap(picture=race){
  const leader=picture.standings()[0],active=picture.balls.filter(b=>!['waiting','retired','finished','eliminated'].includes(b.status));
  // Mapa considera a posição lateral real, com líder e esfera escolhida destacados.
  const ordered=active.sort((a,b)=>Number(a.id===selected||a.id===leader.id)-Number(b.id===selected||b.id===leader.id));
- for(let b of ordered){const world=track.point(b.s,b.x),p={x:world[0],z:world[2]},chosen=b.id===selected,first=b.id===leader.id;
+ for(let b of ordered){const world=trackForBall(track,b).point(b.s,b.x),p={x:world[0],z:world[2]},chosen=b.id===selected,first=b.id===leader.id;
   ctx.beginPath();ctx.arc(x(p),y(p),chosen||first?5:3.5,0,Math.PI*2);ctx.fillStyle=b.color;ctx.fill();
   if(chosen||first){ctx.strokeStyle=first?'#f9de80':'#fff';ctx.lineWidth=2;ctx.stroke()}
  }
@@ -927,6 +930,7 @@ $('historyBtn').onclick=openHistory;$('closeHistory').onclick=()=>$('history').c
 $('backupArchive').onclick=()=>downloadJSON({version:1,...archive},'arena-marble-resultados.json');
 
 // Studio: coordenadas em metros independentes do zoom, peças ancoradas ao progresso da volta.
+let editorSketch=false,sketchOrder=[];
 let editorPoints=[],editorFeatures=[],editorValidated=null,editorGeometry=null,editorBaseMidLift,editorBaseMidLiftProfile,selectedElement=-1,editorTool='draw',pendingStart=null,historyEditor=[],editorProfiles=[],editorIssues=[],selectedPoint=-1,placingElement=false,movingElement=false,previewRenderer=null,previewTrack=null,previewTimer=null,previewAngle=.8;
 const editor=$('editorCanvas'),ec=editor.getContext('2d'),EW=editor.width,EH=editor.height;
 const view={x:0,z:0,zoom:2};let gesture=null,touches=new Map();
@@ -934,10 +938,11 @@ const zoomLimit=v=>clamp(v,.018,16),toScreen=([x,z])=>[EW/2+(x-view.x)*view.zoom
 const fromScreen=(x,y)=>[view.x+(x-EW/2)/view.zoom,view.z+(y-EH/2)/view.zoom].map(v=>Math.round(v*1000)/1000);
 const note=m=>$('editorNote').textContent=m;
 const clone=v=>JSON.parse(JSON.stringify(v));
-function snapshot(){historyEditor.push({points:clone(editorPoints),profiles:clone(editorProfiles),features:clone(editorFeatures),midLift:editorBaseMidLift,midLiftProfile:editorBaseMidLiftProfile,width:$('editorWidth').value});if(historyEditor.length>50)historyEditor.shift()}
+function snapshot(){historyEditor.push({points:clone(editorPoints),profiles:clone(editorProfiles),features:clone(editorFeatures),midLift:editorBaseMidLift,midLiftProfile:editorBaseMidLiftProfile,width:$('editorWidth').value,sketch:editorSketch,order:sketchOrder.slice(),height:$('editorHeight').value,lift:$('editorLiftStart').value,name:$('editorName').value,theme:$('editorTheme').value,obstacles:$('editorObstacles').value});if(historyEditor.length>50)historyEditor.shift()}
 function editorInput(){return {name:$('editorName').value,points:editorPoints,pointProfiles:editorProfiles,roadWidth:+$('editorWidth').value,coordinateScale:1,height:+$('editorHeight').value,theme:$('editorTheme').value,liftStart:+$('editorLiftStart').value/100,midLift:editorBaseMidLift,midLiftProfile:editorBaseMidLiftProfile,features:editorFeatures,randomObstacles:clamp(Math.round(+$('editorObstacles').value)||0,0,25)}}
 function buildGeometry(){
  editorValidated=null;
+ if(editorSketch){editorGeometry=null;editorIssues=[];return}
  try{const result=inspectFeatures({...editorInput(),name:$('editorName').value||'Rascunho'});editorGeometry=result.track;editorIssues=result.issues}
  catch(e){editorGeometry=null;editorIssues=editorFeatures.map(()=> 'Ajuste primeiro o traçado.')}
 }
@@ -968,7 +973,7 @@ function renderPreview(){
 }
 function pointFields(){
  const p=editorPoints[selectedPoint],profile=editorProfiles[selectedPoint]||{};
- $('pointInspector').hidden=!p;
+ $('pointInspector').hidden=!p;$('smoothPoint').disabled=editorSketch;
  if(!p)return;
  $('pointTitle').textContent='Ponto '+(selectedPoint+1)+' de '+editorPoints.length;
  $('pointX').value=+p[0].toFixed(2);$('pointZ').value=+p[1].toFixed(2);
@@ -1002,8 +1007,8 @@ function drawEditor(){
  const x0=((EW/2-view.x*view.zoom)%px+px)%px,y0=((EH/2-view.z*view.zoom)%px+px)%px;
  ec.strokeStyle='#203449';ec.lineWidth=1;for(let x=x0;x<EW;x+=px){ec.beginPath();ec.moveTo(x,0);ec.lineTo(x,EH);ec.stroke()}for(let y=y0;y<EH;y+=px){ec.beginPath();ec.moveTo(0,y);ec.lineTo(EW,y);ec.stroke()}
  const t=editorValidated?.track||editorGeometry,road=Math.max(3,(+$('editorWidth').value||7.2)*view.zoom);
- const path=t?t.samples.filter((_,i)=>i%Math.max(1,Math.floor(1/(t.ds*view.zoom)))===0).map(p=>[p.x,p.z]):editorPoints;
- if(path.length>1){pathScreen(path,path.length>2);ec.strokeStyle=editorValidated?'#96bbc9':'#7d90a4';ec.lineWidth=road+3;ec.stroke();ec.strokeStyle='#304355';ec.lineWidth=road;ec.stroke();
+ const path=editorSketch?sketchOrder.map(i=>editorPoints[i]).filter(Boolean):t?t.samples.filter((_,i)=>i%Math.max(1,Math.floor(1/(t.ds*view.zoom)))===0).map(p=>[p.x,p.z]):editorPoints;
+ if(path.length>1){pathScreen(path,editorSketch?path.length===editorPoints.length:path.length>2);ec.strokeStyle=editorValidated?'#96bbc9':'#7d90a4';ec.lineWidth=editorSketch?2:road+3;ec.stroke();ec.strokeStyle='#304355';ec.lineWidth=editorSketch?1:road;ec.stroke();
   ec.strokeStyle='#dce7eb';ec.lineWidth=1;ec.setLineDash([5,6]);ec.stroke();ec.setLineDash([])}
  if(t){
   if(editorProfiles.some(p=>p?.width!=null)){
@@ -1012,9 +1017,12 @@ function drawEditor(){
    pathScreen(edges,true);ec.fillStyle='#334a58';ec.fill();ec.strokeStyle='#b4c5cf';ec.lineWidth=1.5;ec.stroke();
   }
   pathScreen(zonePath(t,t.config.liftStart,.94));ec.strokeStyle='#ffc35f';ec.lineWidth=Math.max(3,road*.62);ec.stroke();
+  for(const r of t.routes||[]){
+   pathScreen(r.points.map(p=>[p.x,p.z]));ec.strokeStyle=r.delta<0?'#35dfb2':'#ffc35f';ec.lineWidth=Math.max(2.5,4.6*view.zoom);ec.stroke();
+  }
   editorFeatures.forEach((f,i)=>{
    const meta=ELEMENTS[f.type],chosen=i===selectedElement,color=editorIssues[i]?'#ff5b6c':meta.color;
-   if(meta.segment){
+   if(meta.segment&&f.type!=='shortcut'){
     pathScreen(zonePath(t,f.start,f.end));ec.strokeStyle=color;ec.lineWidth=Math.max(chosen?9:4,road*(chosen?.93:.67));ec.globalAlpha=chosen?1:.82;ec.stroke();ec.globalAlpha=1;
    }
    const p=t.at(f.start*t.length),[x,y]=toScreen([p.x,p.z]);if(x<-20||y<-20||x>EW+20||y>EH+20)return;
@@ -1028,16 +1036,17 @@ function drawEditor(){
  // Controles menores quando se afasta a planta, sem poluir o mapa.
  editorPoints.forEach((p,i)=>{const [x,y]=toScreen(p);if(x<-10||y<-10||x>EW+10||y>EH+10)return;const r=editorTool==='elements'?3:editorPoints.length>60?4:6;
   ec.beginPath();ec.arc(x,y,i===0?7:r,0,Math.PI*2);ec.fillStyle=i===selectedPoint?'#ffd166':i===0?'#35dfb2':editorTool==='elements'?'#8299ac':'#d0e1eb';ec.fill();
-  if(editorTool!=='elements'&&editorPoints.length<=60){ec.fillStyle='#09121c';ec.font='bold 9px system-ui';ec.textAlign='center';ec.textBaseline='middle';ec.fillText(i+1,x,y)}
+  if(editorTool!=='elements'&&editorPoints.length<=60){ec.fillStyle='#09121c';ec.font='bold 9px system-ui';ec.textAlign='center';ec.textBaseline='middle';ec.fillText(editorSketch&&sketchOrder.includes(i)?sketchOrder.indexOf(i)+1:editorSketch?'•':i+1,x,y)}
  });
  ec.fillStyle='#a4b9ca';ec.font='12px system-ui';ec.textAlign='left';ec.textBaseline='alphabetic';ec.fillText(spacing+' m por quadrícula',12,EH-12);
  $('editorStats').textContent=(t?Math.round(t.length).toLocaleString('pt-BR')+' m · ':'')+editorPoints.length+' pontos · '+editorFeatures.length+' elementos manuais · '+Math.round(view.zoom*50)+'%';
- $('undoPoint').disabled=!historyEditor.length;
+ $('undoPoint').disabled=!historyEditor.length;$('connectSketch').disabled=!editorSketch||editorPoints.length<3;$('generateSketch').disabled=!editorSketch||editorPoints.length<3;for(const id of ['addElement','pickElement','autoPieces','suggestElement','validateTrack','saveTrack','exportTrack'])$(id).disabled=editorSketch;
+ $('sketchStatus').textContent=editorSketch?(sketchOrder.length?sketchOrder.length+'/'+editorPoints.length+' pontos conectados':'Planta livre · '+editorPoints.length+' pontos isolados'):'Pista 3D · traçado conectado';
 }
 function setEditorTool(tool){
  editorTool=tool;pendingStart=null;placingElement=false;movingElement=false;editor.style.cursor=tool==='pan'?'grab':tool==='delete'?'not-allowed':'crosshair';
  document.querySelectorAll('[data-editor-tool]').forEach(b=>{b.classList.toggle('active',b.dataset.editorTool===tool);b.setAttribute('aria-pressed',String(b.dataset.editorTool===tool))});
- $('editorHelp').textContent={draw:'Toque para adicionar ao final do traçado; arraste um ponto para ajustar. O circuito fecha automaticamente.',select:'Toque ou arraste um ponto; ajuste altura, largura e raio no painel.',insert:'Toque perto de uma ligação para inserir um ponto entre os existentes.',delete:'Toque em um ponto de controle para removê-lo.',pan:'Arraste a planta para explorar. Use +/−, a roda do mouse ou dois dedos para zoom.',elements:'Toque num marcador para editar ou arraste para reposicionar. Use Marcar na planta para criar um novo.'}[tool];drawEditor()
+ $('editorHelp').textContent={draw:editorSketch?'Toque em qualquer local vazio para adicionar um ponto isolado.':'Toque para adicionar ao final do traçado; arraste um ponto para ajustar. O circuito fecha automaticamente.',connect:'Toque nos pontos na ordem em que a esfera deverá percorrer o circuito. A primeira marca será a largada.',select:'Toque ou arraste um ponto; ajuste altura, largura e raio no painel.',insert:'Toque perto de uma ligação para inserir um ponto entre os existentes.',delete:'Toque em um ponto de controle para removê-lo.',pan:'Arraste a planta para explorar. Use +/−, a roda do mouse ou dois dedos para zoom.',elements:'Toque num marcador para editar ou arraste para reposicionar. Use Marcar na planta para criar um novo.'}[tool];drawEditor()
 }
 function canvasPosition(e){
  const rect=editor.getBoundingClientRect(),scale=Math.min(rect.width/EW,rect.height/EH);
@@ -1055,11 +1064,11 @@ function nearestProgress(x,y){
  return Math.sqrt(best)*view.zoom<=Math.max(26,5*view.zoom)?clamp(s/t.length,.0001,.9999):null
 }
 function elementFields(){
- const meta=ELEMENTS[$('elementType').value];$('elementEndLabel').hidden=!meta.segment;$('elementSideLabel').hidden=meta.segment||!['pin','deflector','gate','jump','fork','stand','boxes','camera','chicane','bumpers','sweeper'].includes($('elementType').value);$('elementRiseLabel').hidden=$('elementType').value!=='lift';$('elementPowerLabel').hidden=!['boost','brake','jump','fork','moving','rotor','gate','sweeper','bumpers','chicane'].includes($('elementType').value);$('elementCameraLabel').hidden=$('elementType').value!=='camera';
+ const meta=ELEMENTS[$('elementType').value];$('elementEndLabel').hidden=!meta.segment;$('elementSideLabel').hidden=meta.segment&&$('elementType').value!=='shortcut'||!['shortcut','pin','deflector','gate','jump','fork','stand','boxes','camera','chicane','bumpers','sweeper'].includes($('elementType').value);const shortcut=$('elementType').value==='shortcut';$('elementRiseLabel').hidden=!shortcut&&$('elementType').value!=='lift';$('elementRise').min=shortcut?-18:0;$('elementRise').max=shortcut?25:30;$('elementSeparationLabel').hidden=!shortcut;$('elementPowerLabel').hidden=!['boost','brake','jump','fork','moving','rotor','gate','sweeper','bumpers','chicane'].includes($('elementType').value);$('elementCameraLabel').hidden=$('elementType').value!=='camera';
 }
 function selectElement(i){
  selectedElement=i;const f=editorFeatures[i];
- if(f){$('elementType').value=f.type;$('elementStart').value=(f.start*100).toFixed(2);$('elementEnd').value=((f.end??Math.min(.99,f.start+.08))*100).toFixed(2);$('elementSide').value=f.side===1?'1':'-1';$('elementRise').value=f.rise??8;$('elementPower').value=String([.65,1,1.35,1.65].reduce((a,b)=>Math.abs(b-(f.power??1))<Math.abs(a-(f.power??1))?b:a,1));$('elementCamera').value=f.cameraStyle||'low';elementFields()}
+ if(f){$('elementType').value=f.type;$('elementStart').value=(f.start*100).toFixed(2);$('elementEnd').value=((f.end??Math.min(.99,f.start+.08))*100).toFixed(2);$('elementSide').value=f.side===1?'1':'-1';$('elementRise').value=f.rise??8;$('elementSeparation').value=f.separation??14;$('elementPower').value=String([.65,1,1.35,1.65].reduce((a,b)=>Math.abs(b-(f.power??1))<Math.abs(a-(f.power??1))?b:a,1));$('elementCamera').value=f.cameraStyle||'low';elementFields()}
  renderElements();drawEditor()
 }
 function renderElements(){
@@ -1067,7 +1076,7 @@ function renderElements(){
  editorFeatures.forEach((f,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(i===selectedElement));const a=document.createElement('span'),name=document.createElement('strong'),c=document.createElement('span');
   name.style.color=editorIssues[i]?'#ff7888':ELEMENTS[f.type].color;name.textContent=(i+1)+'. '+ELEMENTS[f.type].name;
   a.append(name);if(editorIssues[i]){const err=document.createElement('small');err.textContent=editorIssues[i];err.className='element-issue';a.append(err);b.classList.add('invalid-element')}
-  c.textContent=(f.start*100).toFixed(1)+'%'+(f.end!==undefined?'–'+(f.end*100).toFixed(1)+'%':'');b.append(a,c);b.onclick=()=>selectElement(i);list.append(b)
+  const r=f.type==='shortcut'?editorGeometry?.routes?.find(r=>Math.abs(r.feature.start-f.start)<.00001):null;c.textContent=r?(r.delta<0?'−':'+')+Math.abs(r.delta).toFixed(1)+' m':(f.start*100).toFixed(1)+'%'+(f.end!==undefined?'–'+(f.end*100).toFixed(1)+'%':'');if(r)b.title='Comprimento real '+r.length.toFixed(1)+' m; trecho principal '+r.mainLength.toFixed(1)+' m';b.append(a,c);b.onclick=()=>selectElement(i);list.append(b)
  });
  $('updateElement').disabled=selectedElement<0;$('removeElement').disabled=selectedElement<0;$('moveElement').disabled=selectedElement<0;
  const count=editorIssues.filter(Boolean).length;
@@ -1076,9 +1085,10 @@ function renderElements(){
 }
 function formElement(start=null,end=null){
  const type=$('elementType').value,meta=ELEMENTS[type],a=start??Number($('elementStart').value)/100,b=end??Number($('elementEnd').value)/100;
- return {type,start:a,...(meta.segment?{end:b,...(type==='lift'?{rise:clamp(Number($('elementRise').value)||0,0,30)}:{})}:{side:+$('elementSide').value,...(PIECE_SPANS[type]?{power:+$('elementPower').value||1}:{}),...(type==='camera'?{cameraStyle:$('elementCamera').value}:{})})};
+ return {type,start:a,...(type==='shortcut'?{side:+$('elementSide').value,separation:clamp(Number($('elementSeparation').value)||14,9,45),rise:clamp(Number($('elementRise').value)||0,-18,25)}:{}),...(meta.segment?{end:b,...(type==='lift'?{rise:clamp(Number($('elementRise').value)||0,0,30)}:{})}:{side:+$('elementSide').value,...(PIECE_SPANS[type]?{power:+$('elementPower').value||1}:{}),...(type==='camera'?{cameraStyle:$('elementCamera').value}:{})})};
 }
 function putElement(update=false,start=null,end=null){
+ if(editorSketch){note('Gere a pista 3D antes de adicionar elementos.');return}
  const type=$('elementType').value,meta=ELEMENTS[type],a=start??Number($('elementStart').value)/100,b=end??Number($('elementEnd').value)/100;
  if(!(a>0&&a<1)||meta.segment&&!(b>a&&b<1)){note('Defina uma posição válida ou um início anterior ao fim (sem cruzar a largada).');return}
  if(!update&&editorFeatures.length>=EDITOR_LIMITS.features){note('Limite de '+EDITOR_LIMITS.features+' elementos atingido.');return}
@@ -1098,12 +1108,14 @@ function pickAt(x,y){
  putElement(false,a,u)
 }
 function validateDraft(){
+ if(editorSketch)throw Error('Conclua o esboço em Gerar pista 3D antes de validar ou salvar.');
  const v=validateCircuit(editorInput(),{seed:prefs.seed,obstacles:editorInput().randomObstacles});
  editorValidated=v;editorGeometry=v.track;editorIssues=editorFeatures.map(()=>'');renderElements();queuePreview();
- drawEditor();note('Traçado válido · '+Math.round(v.track.length).toLocaleString('pt-BR')+' m · '+v.track.obstacles.filter(o=>o.manual).length+' peças fixadas · '+v.track.randomCount+' aleatórias · '+v.track.tunnels.length+' túnel(is).');return v
+ drawEditor();note('Traçado válido · '+Math.round(v.track.length).toLocaleString('pt-BR')+' m · '+v.track.routes.length+' ramal(is) · '+v.track.obstacles.filter(o=>o.manual).length+' peças fixadas · '+v.track.randomCount+' aleatórias · '+v.track.tunnels.length+' túnel(is).');return v
 }
 function safeValidate(){try{return validateDraft()}catch(e){editorValidated=null;drawEditor();note(e.message);return null}}
 function loadEditor(config,copyName=true){
+ editorSketch=false;sketchOrder=[];
  editorPoints=worldPoints(config);editorProfiles=editorPoints.map((_,i)=>({...config.pointProfiles?.[i]}));selectedPoint=-1;editorFeatures=defaultFeatures(config);editorBaseMidLift=config.midLift;editorBaseMidLiftProfile=config.midLiftProfile;selectedElement=-1;historyEditor=[];pendingStart=null;
  $('editorName').value=(config.name+(copyName?' (cópia)':'')).slice(0,36);$('editorWidth').value=config.roadWidth??7.2;$('editorHeight').value=config.height;$('editorTheme').value=config.theme;$('editorLiftStart').value=(config.liftStart??.83)*100;
  $('editorObstacles').value=config.randomObstacles??prefs.obstacles;buildGeometry();setEditorTool('draw');fitEditor();renderElements();pointFields();queuePreview();note('Edite o traçado e os elementos. Valide antes de salvar.')
@@ -1135,10 +1147,11 @@ $('smoothPoint').onclick=()=>{
  if(selectedPoint<0||editorPoints.length<3)return;snapshot();const i=selectedPoint,N=editorPoints.length,a=editorPoints[(i+N-1)%N],b=editorPoints[(i+1)%N],p=editorPoints[i];
  editorPoints[i]=p.map((v,j)=>v*.82+(a[j]+b[j])*.09);editorProfiles[i]={...editorProfiles[i],radius:Math.min(60,Math.max(18,(editorProfiles[i]?.radius??13)*1.25))};changed('Curva suavizada. Confira o novo traçado.');
 };
-$('deletePoint').onclick=()=>{if(selectedPoint<0)return;snapshot();editorPoints.splice(selectedPoint,1);editorProfiles.splice(selectedPoint,1);selectedPoint=-1;changed('Ponto removido.')};
+$('deletePoint').onclick=()=>{if(selectedPoint<0)return;snapshot();editorPoints.splice(selectedPoint,1);editorProfiles.splice(selectedPoint,1);sketchOrder=[];selectedPoint=-1;changed('Ponto removido.')};
 $('moveElement').onclick=()=>{if(selectedElement<0)return;setEditorTool('elements');movingElement=true;note('Toque na nova posição. O comprimento do trecho será mantido.');editor.scrollIntoView({block:'nearest',behavior:'smooth'})};
 $('suggestElement').onclick=()=>{
  try{
+  if(editorSketch){note('Gere a pista 3D antes de buscar posições.');return}
   const existing=selectedElement>=0&&editorFeatures[selectedElement].type===$('elementType').value,feature=existing?editorFeatures[selectedElement]:formElement();
   const candidate=suggestPlacement(editorInput(),existing?selectedElement:-1,feature);
   if(!candidate){note('Não encontrei uma posição livre. Reduza o trecho ou altere o traçado.');return}
@@ -1191,15 +1204,37 @@ function pointerEnd(e,cancel=false){
  if(gesture.pointer!==e.pointerId)return;
  const g=gesture;gesture=null;if(g.kind==='point'){changed();return}if(g.kind==='element'){changed('Elemento reposicionado.');selectElement(selectedElement);return}
  if(cancel||g.kind!=='tap')return;const [x,y]=canvasPosition(e),i=hitPoint(x,y);
- if(editorTool==='elements'){pickAt(x,y);return}
- if(editorTool==='delete'){if(i>=0){snapshot();editorPoints.splice(i,1);editorProfiles.splice(i,1);selectedPoint=-1;changed()}return}
- if(editorTool==='insert'){const segment=nearestSegment(x,y);if(segment>=0&&editorPoints.length<EDITOR_LIMITS.points){snapshot();editorPoints.splice(segment+1,0,fromScreen(x,y));editorProfiles.splice(segment+1,0,{});selectedPoint=segment+1;changed()}else note('Toque perto de uma ligação existente.');return}
+ if(editorTool==='connect'){
+  if(i<0){note('Toque em um ponto isolado existente.');return}
+  if(sketchOrder.includes(i)){note('Esse ponto já foi conectado. Use Desfazer ou refaça a ordem.');return}
+  snapshot();sketchOrder.push(i);drawEditor();note(sketchOrder.length===editorPoints.length?'Todos os pontos conectados. Escolha a altura e clique em Gerar pista 3D.':'Selecione o próximo ponto.');return
+ }
+ if(editorTool==='elements'){if(editorSketch){note('Gere a pista 3D antes de posicionar elementos.');return}pickAt(x,y);return}
+ if(editorTool==='delete'){if(i>=0){snapshot();editorPoints.splice(i,1);editorProfiles.splice(i,1);sketchOrder=[];selectedPoint=-1;changed()}return}
+ if(editorTool==='insert'){if(editorSketch){note('Use Desenhar para colocar pontos livres.');return}const segment=nearestSegment(x,y);if(segment>=0&&editorPoints.length<EDITOR_LIMITS.points){snapshot();editorPoints.splice(segment+1,0,fromScreen(x,y));editorProfiles.splice(segment+1,0,{});selectedPoint=segment+1;changed()}else note('Toque perto de uma ligação existente.');return}
  if(['draw','select'].includes(editorTool)&&i>=0){selectPoint(i);return}
- if(editorTool==='draw'&&i<0){if(editorPoints.length>=EDITOR_LIMITS.points){note('Limite de pontos atingido.');return}snapshot();editorPoints.push(fromScreen(x,y));editorProfiles.push({});selectedPoint=editorPoints.length-1;changed()}
+ if(editorTool==='draw'&&i<0){if(editorPoints.length>=EDITOR_LIMITS.points){note('Limite de pontos atingido.');return}snapshot();editorPoints.push(fromScreen(x,y));editorProfiles.push({});if(editorSketch)sketchOrder=[];selectedPoint=editorPoints.length-1;changed()}
 }
 editor.onpointerup=e=>pointerEnd(e);editor.onpointercancel=e=>pointerEnd(e,true);
-$('undoPoint').onclick=()=>{const v=historyEditor.pop();if(!v)return;editorPoints=v.points;editorProfiles=v.profiles||editorPoints.map(()=>({}));$('editorWidth').value=v.width||7.2;selectedPoint=-1;editorFeatures=v.features;editorBaseMidLift=v.midLift;editorBaseMidLiftProfile=v.midLiftProfile;selectedElement=-1;changed('Última alteração desfeita.')};
-$('clearPoints').onclick=()=>{snapshot();editorPoints=[];editorProfiles=[];selectedPoint=-1;editorFeatures=[];selectedElement=-1;editorBaseMidLift=undefined;editorBaseMidLiftProfile=undefined;changed('Planta limpa. Toque para construir um novo circuito.');setEditorTool('draw');fitEditor()};
+$('undoPoint').onclick=()=>{const v=historyEditor.pop();if(!v)return;editorSketch=!!v.sketch;sketchOrder=v.order||[];if(v.height)$('editorHeight').value=v.height;if(v.lift)$('editorLiftStart').value=v.lift;if(v.name)$('editorName').value=v.name;if(v.theme)$('editorTheme').value=v.theme;if(v.obstacles!==undefined)$('editorObstacles').value=v.obstacles;editorPoints=v.points;editorProfiles=v.profiles||editorPoints.map(()=>({}));$('editorWidth').value=v.width||7.2;selectedPoint=-1;editorFeatures=v.features;editorBaseMidLift=v.midLift;editorBaseMidLiftProfile=v.midLiftProfile;selectedElement=-1;if(!editorSketch&&editorTool==='connect')setEditorTool('draw');changed('Última alteração desfeita.')};
+function newSketch(){
+ snapshot();editorSketch=true;sketchOrder=[];editorPoints=[];editorProfiles=[];selectedPoint=-1;editorFeatures=[];selectedElement=-1;editorBaseMidLift=undefined;editorBaseMidLiftProfile=undefined;
+ $('editorName').value='Meu circuito';$('editorObstacles').value=0;
+ setEditorTool('draw');changed('Planta livre. Marque os pontos onde deseja passar e escolha a altura.');fitEditor();
+}
+$('clearPoints').onclick=newSketch;$('newSketch').onclick=newSketch;
+$('connectSketch').onclick=()=>{if(!editorSketch)return;snapshot();sketchOrder=[];setEditorTool('connect');note('Selecione a largada e os demais pontos na ordem do percurso.')};
+$('generateSketch').onclick=()=>{
+ try{
+  if(!editorSketch)return;
+  const v=generateCircuitFromSketch(editorInput(),sketchOrder.length?sketchOrder:null);
+  snapshot();editorSketch=false;sketchOrder=[];editorPoints=v.config.points;editorProfiles=v.config.pointProfiles;editorFeatures=v.config.features;selectedPoint=-1;selectedElement=-1;
+  $('editorLiftStart').value=+(v.config.liftStart*100).toFixed(3);
+  buildGeometry();editorValidated=v;editorGeometry=v.track;setEditorTool('draw');fitEditor();renderElements();pointFields();
+  const msg='Pista gerada · '+Math.round(v.track.length)+' m · altura '+v.config.height+' m · inclinação máxima '+Math.round(v.maxSlope*100)+'%'+(v.scale!==1?' · planta ampliada '+v.scale+'× mantendo proporções':'')+'.';
+  note(msg);$('previewPanel').hidden=false;$('togglePreview').textContent='Ocultar prévia 3D';queuePreview();
+ }catch(e){note(e.message)}
+};
 $('scaleTrack').onclick=()=>{const f=Number($('editorScale').value);if(!Number.isFinite(f)||f<.1||f>20||!editorPoints.length){note('Informe um multiplicador entre 0,1 e 20.');return}snapshot();const x=editorPoints.reduce((s,p)=>s+p[0],0)/editorPoints.length,z=editorPoints.reduce((s,p)=>s+p[1],0)/editorPoints.length;editorPoints=editorPoints.map(p=>[x+(p[0]-x)*f,z+(p[1]-z)*f]);changed('Dimensões alteradas. Os elementos mantêm suas posições relativas.');fitEditor()};
 $('validateTrack').onclick=safeValidate;
 for(const id of ['editorHeight','editorWidth','editorTheme','editorLiftStart','editorObstacles','editorName'])$(id).onchange=()=>changed('Configuração alterada. Valide antes de salvar.');

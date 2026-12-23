@@ -8,7 +8,7 @@ const read=name=>readFileSync(resolve(root,name),'utf8');
 const write=(name,value)=>writeFileSync(resolve(root,name),value);
 const {version}=JSON.parse(read('package.json'));
 if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Versão inválida no package.json');
-const modules=['app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js','replay.js','championship.js','circuits.js','grand-prix.js','battle.js','studio-state.js','studio-timing.js','studio-motion.js','studio-host.js','studio-firebase.js','studio-qr.js','qrcode-vendor.js','studio-client.js','tv.js','remote.js'];
+const modules=['app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js','replay.js','championship.js','circuits.js','routes.js','grand-prix.js','battle.js','studio-state.js','studio-timing.js','studio-motion.js','studio-host.js','studio-firebase.js','studio-qr.js','qrcode-vendor.js','studio-client.js','tv.js','remote.js'];
 const pages={ 'tv.html':'tv.js', 'remote.html':'remote.js' };
 const files=['style.css','studio-tv.css',...modules];
 const html=read('index.html');

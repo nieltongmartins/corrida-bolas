@@ -6,14 +6,14 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const battleSnapshot=race=>race.battle?{settings:{visual:race.battle.settings.visual},capsules:race.battle.capsules.map(c=>({...c})),traps:race.battle.traps.map(({hitIds,...tr})=>({...tr}))}:null;
 const snapshot=(race)=>({time:race.time,battle:battleSnapshot(race),order:race.standings().map(b=>b.id),balls:race.balls.map(b=>({
  battle:b.battle?{inventory:b.battle.inventory.slice(),effects:Object.fromEntries(Object.entries(b.battle.effects).map(([k,e])=>[k,{...e}])),personality:b.battle.personality,last:b.battle.last}:null,
- id:b.id,name:b.name,color:b.color,extra:b.extra?.slice(),s:b.s,x:b.x,h:b.h||0,air:b.air,v:b.v,vx:b.vx,q:[...b.q],
+ id:b.id,name:b.name,color:b.color,extra:b.extra?.slice(),routeId:b.routeId??null,s:b.s,x:b.x,h:b.h||0,air:b.air,v:b.v,vx:b.vx,q:[...b.q],
  fallPos:b.fallPos?.slice(),retireReason:b.retireReason,status:b.status,laps:b.laps,lapStart:b.lapStart,finish:b.finish,best:b.best,last:b.last,lapSplits:b.lapSplits?.slice(),lapDelta:b.lapDelta?.slice(),lastLapSplits:b.lastLapSplits?.slice(),lastLapDelta:b.lastLapDelta?.slice(),stranded:b.stranded,eliminatedLap:b.eliminatedLap,finishReason:b.finishReason
 }))});
 function interpolate(a,b,t){
  if(!b||a===b)return {...a,time:t,order:a.order.slice(),balls:a.balls.map(x=>({...x,q:x.q.slice(),extra:x.extra?.slice(),fallPos:x.fallPos?.slice()}))};
  const k=Math.max(0,Math.min(1,(t-a.time)/(b.time-a.time||1)));
  return {time:t,battle:(k<.5?a:b).battle,order:(k<.5?a.order:b.order).slice(),balls:a.balls.map(x=>{
-  const y=b.balls.find(p=>p.id===x.id);if(!y)return x;
+  const y=b.balls.find(p=>p.id===x.id);if(!y)return x;if(x.routeId!==y.routeId)return k<.5?x:y;
   const q=x.q.map((v,i)=>lerp(v,y.q[i]*(x.q.reduce((sum,n,j)=>sum+n*y.q[j],0)<0?-1:1),k)),l=Math.hypot(...q)||1;
   return {...(k<.5?x:y),extra:(k<.5?x:y).extra?.slice(),fallPos:(k<.5?x:y).fallPos?.slice(),s:lerp(x.s,y.s,k),x:lerp(x.x,y.x,k),h:lerp(x.h,y.h,k),...(x.fallPos&&y.fallPos?{fallPos:x.fallPos.map((v,i)=>lerp(v,y.fallPos[i],k))}:{}),v:lerp(x.v,y.v,k),q:q.map(v=>v/l)};
  })};
