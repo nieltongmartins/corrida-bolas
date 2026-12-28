@@ -474,7 +474,7 @@ export class Race{
   this.raceFormat=raceFormat==='combat'?'combat':'classic';this.assistance=assistance!==false;this.realisticEscape=realisticEscape===true;this.finishGrace=clamp(Number(finishGrace)||0,0,120);this.track=track;this.flagsEnabled=flags!==false;this.driverCount=Math.max(this.raceFormat==='combat'?2:1,countDrivers(driverCount));this.drivers=sanitizeDrivers(drivers).slice(0,this.driverCount);this.laps=this.raceFormat==='combat'?combatLaps(this.driverCount):clamp(Math.floor(+laps)||5,1,30);this.qualLaps=clamp(Math.floor(+qualLaps)||2,1,5);this.seed=seed;this.retire=retire;this.autoRace=autoRace===true;this.wallRestitution=clamp(+wallRestitution||.64,.15,.95);this.ballRestitution=clamp(+ballRestitution||.72,.15,.95);this.wallFriction=clamp(+wallFriction||.18,.03,.6);this.grid=[];this.serial=0;this.reset('race');
  }
  reset(mode='race'){
-  this.serial++;this.mode=mode;if(this.raceFormat==='combat')this.laps=combatLaps(this.driverCount);this.combatRound=0;this.exitOrder=[];this.winnerId=null;this.winBySurvival=false;this.firstFinish=null;this.catchup=false;this.catchupAt=null;this.allQuietSince=null;this.time=0;this.countdown=3;this.state='ready';this.events=[];this.eventSequence=0;this.random=rng(this.seed+(mode==='qual'?81:0));this.finishOrder=[];this.incidents=[];this.intermission=0;this.qualifiedResults=null;this.yellowUntil=[0,0,0];this.yellowFlags=[];this.flagSequence=0;this.overtakes=0;
+  this.serial++;this.mode=mode;if(this.raceFormat==='combat')this.laps=combatLaps(this.driverCount);this.combatRound=0;this.exitOrder=[];this.winnerId=null;this.winBySurvival=false;this.firstFinish=null;this.catchup=false;this.catchupAt=null;this.allQuietSince=null;this.time=0;this.countdown=3;this.state='ready';this.events=[];this.eventSequence=0;this.soundEvents=[];this.soundSequence=0;this.soundContactTimes=new Map();this.random=rng(this.seed+(mode==='qual'?81:0));this.finishOrder=[];this.incidents=[];this.intermission=0;this.qualifiedResults=null;this.yellowUntil=[0,0,0];this.yellowFlags=[];this.flagSequence=0;this.overtakes=0;
   if(mode==='qual')this.grid=[];
   const order=this.grid.length===this.driverCount&&mode==='race'&&this.grid.every(id=>this.drivers.some(d=>d.id===id))?this.grid:this.drivers.map(d=>d.id);
   this.balls=order.map((id,i)=>{
@@ -492,7 +492,14 @@ export class Race{
  }
  start(){if(this.state==='ready'){this.state='countdown';this.countdown=3;}else if(this.state==='paused')this.state=this.previousState||'running'}
  pause(){if(['running','countdown','intermission'].includes(this.state)){this.previousState=this.state;this.state='paused'}}
- emit(kind,message,ball,details={}){this.events.unshift({seq:++this.eventSequence,kind,message,id:ball?.id,time:this.time,...details});this.events.length=Math.min(48,this.events.length)}
+ sound(kind,b,power,key=kind+':'+b.id,details={}){
+  const previous=this.soundContactTimes.get(key)??-Infinity;
+  if(this.time-previous<.105)return;
+  this.soundContactTimes.set(key,this.time);
+  this.soundEvents.push({seq:++this.soundSequence,time:this.time,kind,power,position:ballCenter(this.track,b).slice(),...details});
+  if(this.soundEvents.length>64)this.soundEvents.shift();
+ }
+ emit(kind,message,ball,details={}){if(kind==='power'&&ball&&['use','hit','defend','collect'].includes(details.action))this.sound('power',ball,1,'power:'+ball.id+':'+details.action,{action:details.action});this.events.unshift({seq:++this.eventSequence,kind,message,id:ball?.id,time:this.time,...details});this.events.length=Math.min(48,this.events.length)}
  get natural(){return this.mode==='race'&&!this.assistance}
  get competitive(){return this.mode==='race'&&this.competitionLevel==='competitive'}
  get strictEscape(){return this.mode==='race'&&this.retire&&this.realisticEscape}
@@ -529,10 +536,11 @@ export class Race{
  stepFall(b,dt){
   b.fallTime+=dt;b.fallVelocity[1]-=9.81*dt;b.fallPos=b.fallPos.map((x,i)=>x+b.fallVelocity[i]*dt);
   b.q=integrateOrientation(b.q,b.omega,dt);
-  if(b.fallPos[1]<=RADIUS||b.fallTime>8){b.fallPos[1]=RADIUS;this.retireBall(b,b.retireReason,b.fallKind)}
+  if(b.fallPos[1]<=RADIUS||b.fallTime>8){b.fallPos[1]=RADIUS;this.sound('fall',b,Math.abs(b.fallVelocity[1]));this.retireBall(b,b.retireReason,b.fallKind)}
  }
 
  impact(b,power,kind){
+  if(kind!=='ball')this.sound(kind,b,power);
   b.impact=Math.max(b.impact||0,clamp(power/7,.1,1));b.impactKind=kind;
   if(kind==='wall')b.wallHits=(b.wallHits||0)+1;else if(kind==='ball')b.ballHits=(b.ballHits||0)+1;
   if(power>2.8&&this.time-(b.lastImpact??-999)>2.8){if(power>5.8)this.caution(b,3.5,kind==='wall'?'Impacto forte na barreira':kind==='obstacle'?'Impacto forte em obstáculo':'Colisão forte entre esferas','impact:'+kind);b.lastImpact=this.time;this.emit('impact',b.name+(kind==='wall'?' tocou a barreira':kind==='obstacle'?' colidiu com um obstáculo':' sofreu uma colisão'),b,{power,contact:kind})}
@@ -763,6 +771,7 @@ export class Race{
   b.vx*=.82;
   if(impact>1.3){b.vy=surfaceRate+impact*.28;b.h=.004;b.air=true}
   else{b.air=false;b.vy=0}
+  if(impact>.45)this.sound('landing',b,impact);
   if(impact>3.2)this.emit('landing',b.name+' aterrissou após um salto',b,{power:impact});
  }
  step(dt=STEP){
@@ -945,7 +954,7 @@ export class Race{
      const jt=Math.min(mu*j,speed/(sum+RADIUS*RADIUS*(inertiaInv(a)+inertiaInv(b))));
      const impulse=sub3(scale3(n,j),scale3(dir,jt));
      impulseBody(a,fa,scale3(impulse,-1),ra);impulseBody(b,fb,impulse,rb);if(a.air)a.vy-=impulse[1]*ia;if(b.air)b.vy+=impulse[1]*ib;
-     if(-vn>.40){this.impact(a,-vn,'ball');this.impact(b,-vn,'ball')}
+     if(-vn>.40){this.sound('ball',a,-vn,'ball:'+Math.min(a.id,b.id)+':'+Math.max(a.id,b.id));this.impact(a,-vn,'ball');this.impact(b,-vn,'ball')}
     }
    }
    for(let b of displaced)if(b.status==='active'){if(b.routeId)routeTransition(t,b,b.s);this.wallContact(b)}

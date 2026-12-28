@@ -115,3 +115,5 @@ body{display:grid;place-items:center}
 .report-row,.report-head{grid-template-columns:2.1em minmax(0,1fr) 4.6em 5.3em 3.5em}
 .report-head>span:first-child{font-size:.8em;text-align:center}
 @container(max-width:400px){.report-row,.report-head{grid-template-columns:1.8em minmax(0,1fr) 4.25em 4.95em 3em}}
+
+#tvAudio{position:absolute;z-index:30;right:8px;top:8px;background:#18232bd9;color:#fff;border:1px solid #72808b;border-radius:6px;padding:5px 8px;font-size:11px;opacity:.8}#tvAudio[aria-pressed=true]{opacity:.25}#tvAudio:hover,#tvAudio:focus-visible{opacity:1}

@@ -1,3 +1,4 @@
+import {RaceAudio,audioSettings,AUDIO_DEFAULTS} from './audio.js';
 import {mountStudio} from './studio-host.js';
 import {POWERS,battleSettings} from './battle.js';
 import {TRACKS,ALL_TRACKS,GP_TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,countDrivers,formatTime,formatGap,STEP,MAX_DRIVERS,PIECE_SPANS,combatLaps,COMPETITION_LEVELS,competitionRules,OBSTACLE_TYPES,obstacleMix,resizeObstacleMix} from './physics.js';
@@ -35,7 +36,7 @@ function readPrefs(){try{return JSON.parse(localStorage.getItem(STORAGE)||'{}')}
 function settingsFrom(raw={}){
  if(!raw||typeof raw!=='object')raw={};
  const obstacles=Number.isInteger(raw.obstacles)?clamp(raw.obstacles,0,25):8;
- return {obstacles,obstacleMix:resizeObstacleMix(raw.obstacleMix,obstacles),battle:battleSettings(raw.battle),track:catalog().some(t=>t.id===raw.track)?raw.track:TRACKS[0].id,advanced:raw.advanced!==false,flags:raw.flags!==false,replays:raw.replays!==false,laps:clamp(Math.floor(+raw.laps)||5,1,30),qualLaps:clamp(Math.floor(+raw.qualLaps)||2,1,5),seed:clamp(Math.floor(+raw.seed)||2026,1,2147483647),...competitionRules(raw),finishGrace:clamp(Math.round(Number(raw.finishGrace)||45),15,120),raceFormat:raw.raceFormat==='combat'?'combat':'classic',driverCount:Math.max(raw.raceFormat==='combat'?2:1,countDrivers(raw.driverCount)),autoRace:raw.autoRace!==false,wallRestitution:clamp(Number(raw.wallRestitution)||.64,.15,.95),ballRestitution:clamp(Number(raw.ballRestitution)||.72,.15,.95),wallFriction:clamp(Number(raw.wallFriction)||.18,.03,.6),graphicsMode:['auto','clean','panel'].includes(raw.graphicsMode)?raw.graphicsMode:'auto',basePace:sanitizePace(raw.basePace),showMap:raw.showMap!==false,showLabels:raw.showLabels===true,drivers:sanitizeDrivers(raw.drivers)};
+ return {audio:audioSettings(raw.audio),obstacles,obstacleMix:resizeObstacleMix(raw.obstacleMix,obstacles),battle:battleSettings(raw.battle),track:catalog().some(t=>t.id===raw.track)?raw.track:TRACKS[0].id,advanced:raw.advanced!==false,flags:raw.flags!==false,replays:raw.replays!==false,laps:clamp(Math.floor(+raw.laps)||5,1,30),qualLaps:clamp(Math.floor(+raw.qualLaps)||2,1,5),seed:clamp(Math.floor(+raw.seed)||2026,1,2147483647),...competitionRules(raw),finishGrace:clamp(Math.round(Number(raw.finishGrace)||45),15,120),raceFormat:raw.raceFormat==='combat'?'combat':'classic',driverCount:Math.max(raw.raceFormat==='combat'?2:1,countDrivers(raw.driverCount)),autoRace:raw.autoRace!==false,wallRestitution:clamp(Number(raw.wallRestitution)||.64,.15,.95),ballRestitution:clamp(Number(raw.ballRestitution)||.72,.15,.95),wallFriction:clamp(Number(raw.wallFriction)||.18,.03,.6),graphicsMode:['auto','clean','panel'].includes(raw.graphicsMode)?raw.graphicsMode:'auto',basePace:sanitizePace(raw.basePace),showMap:raw.showMap!==false,showLabels:raw.showLabels===true,drivers:sanitizeDrivers(raw.drivers)};
 }
 let prefs=settingsFrom(readPrefs()),track;
 try{track=makeTrack(catalog().find(t=>t.id===prefs.track),prefs.seed,prefs.obstacles,prefs.advanced,prefs.competitionLevel,prefs.obstacleMix)}
@@ -739,17 +740,17 @@ function updateCompetitionForm(level,applyPreset=true){
 }
 $('competitionSelect').onchange=e=>updateCompetitionForm(e.target.value);
 for(const id of ['retireToggle','assistanceToggle','escapeRiskToggle'])$(id).onchange=()=>updateCompetitionForm('custom',false);
-function applyForm(p){formBase=p;fillBattleForm(p.battle);updateCompetitionForm(p.competitionLevel,false);$('advancedToggle').checked=p.advanced;$('flagsToggle').checked=p.flags;$('autoReplayToggle').checked=p.replays;$('configCount').value=p.driverCount;$('qualLaps').value=p.qualLaps;$('seed').value=p.seed;$('retireToggle').checked=p.retire;$('assistanceToggle').checked=p.assistance;$('escapeRiskToggle').checked=p.realisticEscape;$('finishGrace').value=p.finishGrace;$('autoRace').checked=p.autoRace;$('wallRestitution').value=Math.round(p.wallRestitution*100);$('ballRestitution').value=Math.round(p.ballRestitution*100);$('wallFriction').value=Math.round(p.wallFriction*100);$('basePace').value=p.basePace;fillDriverConfig(p.drivers)}
+function applyForm(p){formBase=p;for(const k of ['enabled','spatial'])$('audio-'+k).checked=p.audio[k];for(const k of ['master','impacts','rolling','crowd','cues'])$('audio-'+k).value=p.audio[k];fillBattleForm(p.battle);updateCompetitionForm(p.competitionLevel,false);$('advancedToggle').checked=p.advanced;$('flagsToggle').checked=p.flags;$('autoReplayToggle').checked=p.replays;$('configCount').value=p.driverCount;$('qualLaps').value=p.qualLaps;$('seed').value=p.seed;$('retireToggle').checked=p.retire;$('assistanceToggle').checked=p.assistance;$('escapeRiskToggle').checked=p.realisticEscape;$('finishGrace').value=p.finishGrace;$('autoRace').checked=p.autoRace;$('wallRestitution').value=Math.round(p.wallRestitution*100);$('ballRestitution').value=Math.round(p.ballRestitution*100);$('wallFriction').value=Math.round(p.wallFriction*100);$('basePace').value=p.basePace;fillDriverConfig(p.drivers)}
 function formSettings(){let drivers=Array.from($('driverConfig').rows).map((tr,i)=>{const name=tr.querySelector('input[type=text]'),[mass,grip]=tr.querySelectorAll('input[type=number]');
  const [color,...colors]=tr.querySelectorAll('input[type=color]:not([hidden])');
- return{id:i+1,extra:colors.map(el=>el.value),name:name.value,color:color.value,mass:+mass.value,grip:+grip.value/100}});return settingsFrom({...prefs,...formBase,battle:readBattleForm(),advanced:$('advancedToggle').checked,flags:$('flagsToggle').checked,replays:$('autoReplayToggle').checked,qualLaps:$('qualLaps').value,seed:$('seed').value,competitionLevel:$('competitionSelect').value,retire:$('retireToggle').checked,assistance:$('assistanceToggle').checked,realisticEscape:$('escapeRiskToggle').checked,finishGrace:$('finishGrace').value,driverCount:$('configCount').value,autoRace:$('autoRace').checked,wallRestitution:+$('wallRestitution').value/100,ballRestitution:+$('ballRestitution').value/100,wallFriction:+$('wallFriction').value/100,basePace:$('basePace').value,drivers})}
+ return{id:i+1,extra:colors.map(el=>el.value),name:name.value,color:color.value,mass:+mass.value,grip:+grip.value/100}});return settingsFrom({...prefs,...formBase,audio:readAudioForm(),battle:readBattleForm(),advanced:$('advancedToggle').checked,flags:$('flagsToggle').checked,replays:$('autoReplayToggle').checked,qualLaps:$('qualLaps').value,seed:$('seed').value,competitionLevel:$('competitionSelect').value,retire:$('retireToggle').checked,assistance:$('assistanceToggle').checked,realisticEscape:$('escapeRiskToggle').checked,finishGrace:$('finishGrace').value,driverCount:$('configCount').value,autoRace:$('autoRace').checked,wallRestitution:+$('wallRestitution').value/100,ballRestitution:+$('ballRestitution').value/100,wallFriction:+$('wallFriction').value/100,basePace:$('basePace').value,drivers})}
 $('settingsBtn').onclick=()=>{applyForm(prefs);$('settingsNote').textContent='As alterações serão aplicadas a uma nova sessão e invalidarão o grid anterior.';$('settings').showModal()};
-$('closeSettings').onclick=()=>$('settings').close();$('defaultsBtn').onclick=()=>applyForm(settingsFrom({...prefs,drivers:defaultDrivers(),qualLaps:2,seed:2026,competitionLevel:'arcade',battle:battleSettings(),obstacleMix:obstacleMix(),finishGrace:45,autoRace:true,wallRestitution:.64,ballRestitution:.72,wallFriction:.18,basePace:1.65}));
+$('closeSettings').onclick=()=>$('settings').close();$('defaultsBtn').onclick=()=>applyForm(settingsFrom({...prefs,audio:AUDIO_DEFAULTS,drivers:defaultDrivers(),qualLaps:2,seed:2026,competitionLevel:'arcade',battle:battleSettings(),obstacleMix:obstacleMix(),finishGrace:45,autoRace:true,wallRestitution:.64,ballRestitution:.72,wallFriction:.18,basePace:1.65}));
 $('randomizeBtn').onclick=()=>{if(!$('settingsForm').reportValidity())return;let draft=formSettings(),seed=Math.floor(Math.random()*2147483646)+1;draft.drivers=randomizeDrivers(draft.drivers,seed,draft.driverCount,{colors:$('randomColors').checked});draft.seed=seed;applyForm(draft);$('settingsNote').textContent='Esferas ativas e obstáculos sorteados. Salve para aplicar.'};
 $('settingsForm').onsubmit=e=>{e.preventDefault();const draft=formSettings();let next=track;
  try{if(track.config.id!==draft.track||track.layoutSeed!==draft.seed||track.randomCount!==draft.obstacles||track.advanced!==draft.advanced||track.competitionLevel!==draft.competitionLevel||JSON.stringify(track.obstacleMix)!==JSON.stringify(draft.obstacleMix))next=makeTrack(catalog().find(t=>t.id===draft.track),draft.seed,draft.obstacles,draft.advanced,draft.competitionLevel,draft.obstacleMix)}
  catch{$('settingsNote').textContent='O circuito não comporta esta configuração de obstáculos.';return}
- prefs=draft;if(track!==next){track=next;manual=-1;renderer?.setTrack(track)}let saved=save();createRace();$('settings').close();toast(saved?'Configurações salvas neste navegador.':'Configurações aplicadas; armazenamento indisponível.')};
+ prefs=draft;updateAudioButton();if(prefs.audio.enabled)raceAudio.unlock();if(track!==next){track=next;manual=-1;renderer?.setTrack(track)}let saved=save();createRace();$('settings').close();toast(saved?'Configurações salvas neste navegador.':'Configurações aplicadas; armazenamento indisponível.')};
 $('exportBtn').onclick=()=>{if(!$('settingsForm').reportValidity())return;let blob=new Blob([JSON.stringify({version:4,...formSettings()},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='arena-marble-config.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('importFile').onchange=async e=>{let file=e.target.files[0];if(!file)return;try{if(file.size>100000)throw Error('Arquivo muito grande.');let raw=JSON.parse(await file.text());if(!Array.isArray(raw.drivers)||raw.drivers.length<1||raw.drivers.length>MAX_DRIVERS)throw Error('Esperadas de 1 a 22 esferas.');if(raw.driverCount===undefined&&raw.drivers.length<MAX_DRIVERS)raw.driverCount=raw.drivers.length;let p=settingsFrom(raw);applyForm(p);$('settingsNote').textContent='Configuração importada. Clique em Salvar para aplicar pista, regulamento e esferas.'}catch(err){$('settingsNote').textContent='Não foi possível importar: '+err.message}finally{e.target.value=''}};
 // Composição de obstáculos: o total é separado dos tipos, mantendo a escolha exata.
@@ -800,16 +801,21 @@ function updatePowerHud(b){
  $('powerHudName').textContent=b.name+' · '+st.inventory.length+'/2 · '+st.personality;$('powerHudStatus').textContent=status;
  $('powerSlots').replaceChildren();for(let i=0;i<2;i++){const def=POWERS[st.inventory[i]],slot=document.createElement('div'),icon=document.createElement('b'),name=document.createElement('span');slot.className='power-slot';slot.style.setProperty('--power-color',def?.color||'#526477');icon.textContent=def?.icon||'—';name.textContent=def?.name||'Vazio';slot.title=name.textContent;slot.append(icon,name);$('powerSlots').append(slot)}
 }
-// Sons originais sintetizados, opcionais, sem arquivos externos nem reprodução automática.
-let battleAudio=null,audioRace=null,audioSerial=-1,audioSequence=0;
-document.addEventListener('pointerdown',()=>{if(!prefs.battle.enabled||!prefs.battle.sound)return;try{battleAudio??=new (window.AudioContext||window.webkitAudioContext)();if(battleAudio.state==='suspended')battleAudio.resume().catch(()=>{})}catch{}},{passive:true});
-function playBattleAudio(){
- if(audioRace!==race||audioSerial!==race.serial){audioRace=race;audioSerial=race.serial;audioSequence=0}
- const recent=race.events.filter(e=>e.seq>audioSequence);audioSequence=race.eventSequence;
- if(!race.battle||!prefs.battle.sound||battleAudio?.state!=='running'||replay.playing)return;
- const e=recent.find(e=>e.kind==='power'&&['use','hit','defend','collect'].includes(e.action));if(!e)return;
- const osc=battleAudio.createOscillator(),gain=battleAudio.createGain(),now=battleAudio.currentTime;
- osc.type=e.action==='hit'?'triangle':'sine';osc.frequency.setValueAtTime(e.action==='hit'?180:e.action==='collect'?620:420,now);osc.frequency.exponentialRampToValueAtTime(e.action==='hit'?85:820,now+.14);gain.gain.setValueAtTime(.045,now);gain.gain.exponentialRampToValueAtTime(.001,now+.17);osc.connect(gain);gain.connect(battleAudio.destination);osc.start();osc.stop(now+.18);
+const raceAudio=new RaceAudio();let audioPreviewUntil=0;
+function readAudioForm(){return audioSettings(Object.fromEntries(['enabled','spatial','master','impacts','rolling','crowd','cues'].map(k=>[k,['enabled','spatial'].includes(k)?$('audio-'+k).checked:Number($('audio-'+k).value)])))}
+function unlockAudio(){if(prefs.audio.enabled)raceAudio.unlock()}
+document.addEventListener('pointerdown',unlockAudio,{passive:true});
+document.addEventListener('keydown',unlockAudio,{passive:true});
+$('audioPreview').onclick=async()=>{if(!await raceAudio.unlock())return;await raceAudio.loading;const p=readAudioForm();audioPreviewUntil=performance.now()+400;raceAudio.level(raceAudio.master,p.master/100,.01);raceAudio.sample('ball',p.impacts/100*.65);};
+$('audioMute').onclick=async()=>{prefs.audio.enabled=!prefs.audio.enabled;save();if(prefs.audio.enabled)await raceAudio.unlock();else raceAudio.silence();updateAudioButton()};
+function updateAudioButton(){$('audioMute').textContent=prefs.audio.enabled?'🔊 Som':'🔇 Som';$('audioMute').setAttribute('aria-pressed',String(prefs.audio.enabled))}
+updateAudioButton();
+let lastSoundRace=null,soundSession=0;
+function updateRaceAudio(picture,transition){
+ if(performance.now()<audioPreviewUntil)return;
+ if(lastSoundRace!==race){lastSoundRace=race;soundSession++}
+ const view=picture||race;
+ raceAudio.update(view,track,renderer,{...prefs.audio,battle:prefs.battle.sound},{key:soundSession+':'+race.serial+':'+(picture?picture.replayPlan.key:'live'),replay:!!picture,paused:transition.hold||!!replay.playing?.paused,muted:studio.audioActive()||(!picture&&race.catchup)});
 }
 function drawMap(picture=race){
  if(!prefs.showMap)return;
@@ -1265,6 +1271,7 @@ function syncWipe(now){
 }
 function canStartRemoteRace(){return canStartSession()&&![...document.querySelectorAll('dialog[open]')].some(d=>!['studioDialog','results'].includes(d.id))}
 const studio=mountStudio({
+ audio:()=>({...prefs.audio,battle:prefs.battle.sound}),
  camera:()=>({mode,selected,rank,manual,zoom:aerialZoom,rear:onboardRear,pan:renderer?.aerialPan||[0,0,0]}),
  track:()=>track,count:()=>race.balls.length,
  canStart:canStartRemoteRace,
@@ -1313,7 +1320,8 @@ function frame(now,external=false){
   if(el.dataset.focus!==focus)el.dataset.focus=focus;
   if(el.dataset.positions!==positions)el.dataset.positions=positions;
  }
- if(now-lastUI>200){playBattleAudio();updateUI();lastUI=now}
+ updateRaceAudio(picture,transition);
+ if(now-lastUI>200){updateUI();lastUI=now}
  studio.publish(race,track,picture,now,real,transition.hold);
  if(!document.hidden&&!transition.hold&&prefs.showMap&&now-lastMap>140&&(!race.catchup||race.state==='finished'||picture)){drawMap(picture||race);lastMap=now}
  if(!external)requestAnimationFrame(frame);

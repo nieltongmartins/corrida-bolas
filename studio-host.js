@@ -9,6 +9,7 @@ const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 const STATUS='studioStatus';
 export function mountStudio(api){
  const token=pairToken(),channel=typeof BroadcastChannel==='function'?new BroadcastChannel('marble-tv-'+token):null;
+ let audioViewer=-Infinity;
  let settings=studioSettings(load('marble-studio',{})),program=cameraState(api.camera()),lastViewer=-Infinity,lastLocal=-Infinity,lastRemote=-Infinity,previousRace,previousTrack,previousSerial,serial=0,descriptor,frame,seq=0,remote=null,connecting=false,offset=0,expires=0,off=[],publishing=false,lastAck='',clockBusy=false,trackPending=false,trackRevision=0,localRevision=-1,lastTick=-Infinity,frameStamp=0,lastDescriptor=-Infinity;
  const director=new BroadcastDirector();
  const status=t=>$(STATUS).textContent=t;
@@ -49,7 +50,7 @@ export function mountStudio(api){
   delete performanceStatus.dataset.low;
   if(remote)tickHidden(performance.now());
  }},1000);
- if(channel)channel.onmessage=e=>{if(!['hello','tick'].includes(e.data?.type))return;lastViewer=performance.now();if(e.data.type==='hello')localFrame(true);reportRate(e.data.metrics);tickHidden(performance.now())};
+ if(channel)channel.onmessage=e=>{if(!['hello','tick'].includes(e.data?.type))return;lastViewer=performance.now();if(e.data.type==='tick'&&e.data.audioReady)audioViewer=lastViewer;else if(e.data.type==='tick')audioViewer=-Infinity;if(e.data.type==='hello')localFrame(true);reportRate(e.data.metrics);tickHidden(performance.now())};
  function remoteCommand(raw){
   const cmd=sanitizeCommand(raw);if(!cmd)return false;
   if(cmd.type==='startRace')return api.startRace();
@@ -103,7 +104,7 @@ export function mountStudio(api){
   if(!active()&&!remote)return;
   if(hold)return;
   const plan=program.mode==='broadcast'?director.update(race,dt):null;
-  if(now-lastLocal>=(active()?LOCAL_INTERVAL:100)){frame=makeProgramFrame(race,picture,program,settings,plan,serial);seq++;lastLocal=now;frameStamp=performance.timeOrigin+now;if(active())localFrame()}
+  if(now-lastLocal>=(active()?LOCAL_INTERVAL:100)){frame=makeProgramFrame(race,picture,program,settings,plan,serial,api.audio?.()||null);seq++;lastLocal=now;frameStamp=performance.timeOrigin+now;if(active())localFrame()}
   if(remote&&Date.now()+offset>=expires){stop();return}
   if(remote&&frame&&!publishing&&!trackPending&&now-lastRemote>=(remote.viewer?200:1000)){
    lastRemote=now;publishing=true;const current=remote;
@@ -111,5 +112,5 @@ export function mountStudio(api){
    remote.client.update(path(''),data).catch(e=>status(connectionError(e))).finally(()=>{if(remote===current)publishing=false});
   }
  }
- return {publish,active,remoteActive:()=>!!remote};
+ return {publish,active,audioActive:()=>active()&&performance.now()-audioViewer<2500,remoteActive:()=>!!remote};
 }
