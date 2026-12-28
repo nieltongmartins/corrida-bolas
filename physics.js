@@ -1,3 +1,4 @@
+import {BELT_SPEED} from './belts.js';
 import {MarbleBattle,battleSettings,hasPowerEffect} from './battle.js';
 import {attachRoutes,trackForBall,routeTransition,guideRoute} from './routes.js';
 import {GP_LAYOUTS,GP_CALENDAR} from './grand-prix.js';
@@ -802,7 +803,7 @@ export class Race{
    const material=t.surface(b.s,b.x),gripFactor=material==='grip'?1.3:material==='polished'?.56:1;
    const rampSlope=t.advanced?(t.ramp(b.s+.12,b.x)-t.ramp(b.s-.12,b.x))/.24:0;
    const grav=-9.81*(p.slope+rampSlope)/1.4,drag=(.045+.0045*b.v*b.v)*(5/b.mass),roll=(.045+.09*b.grip)*(material==='grip'?1.25:material==='polished'?.64:1);
-   if(p.lift){b.v+=(10.5-b.v)*dt*5;b.vx*=Math.exp(-dt*4);b.vx+=-b.x*dt*.45}
+   if(p.lift){b.v+=(BELT_SPEED-b.v)*dt*5;b.vx*=Math.exp(-dt*4);b.vx+=-b.x*dt*.45}
    else {
     // Vácuo de uma esfera próxima à frente.
     const draft=this.mode==='race'&&!runoff&&(!this.natural||b.v>2)&&this.balls.some(a=>a.status==='active'&&a.routeId===b.routeId&&a.s>b.s&&a.s-b.s<5&&Math.abs(a.x-b.x)<1.15);

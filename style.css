@@ -596,3 +596,15 @@ button[aria-expanded=true]>.panel-chevron{transform:translateY(2px) rotate(225de
 .sketch-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;padding:9px 10px;border:1px solid #294959;border-radius:8px;background:#10293955}
 .sketch-tools strong{font-size:.8rem;color:#93d9d5}.sketch-tools button{font-size:.78rem}
 @media(max-width:600px){.sketch-tools .editor-inline{width:100%;display:flex;flex-wrap:wrap}.sketch-tools button{flex:1;min-width:125px}}
+
+/* V1.8.3 · seletor de acabamento da esteira, amostra compacta. */
+.belt-config{display:flex;gap:13px;align-items:center;margin:9px 0;min-width:0}
+.belt-config-fields{display:grid;gap:5px;flex:1;min-width:0}.belt-config-fields label{font-weight:700;color:#b9c9dc;font-size:12px}.belt-config-fields select{width:100%;max-width:340px}.belt-config-fields p{margin:2px 0}
+.belt-preview{position:relative;overflow:hidden;width:115px;height:75px;flex:0 0 115px;border:4px solid #425057;border-top:0;border-bottom:0;border-radius:5px;background:repeating-linear-gradient(0deg,#272d32 0,#4e575d 2px,#3b444a 3px,#353e44 14px,#10161a 15px,#10161a 17px);box-shadow:inset 0 0 12px #0006}
+.belt-preview:before,.belt-preview:after{content:'';position:absolute;top:0;bottom:0;width:5px;background:repeating-linear-gradient(0deg,#e4e6e5 0 9px,#e13338 9px 18px)}.belt-preview:before{left:0}.belt-preview:after{right:0}
+.belt-preview[data-style=rubber]{background:repeating-linear-gradient(0deg,#12191c 0 3px,#232d31 4px 13px,#353d40 14px 16px)}.belt-preview[data-style=rollers]{background:repeating-linear-gradient(0deg,#161c20 0,#4b555e 2px,#a8b0b7 4px,#535e67 7px,#161c20 10px)}
+.belt-preview[data-style=sport]{background:linear-gradient(90deg,#162b2c 5%,#2bf2bc 8%,#171e23 10%,#171e23 90%,#2bf2bc 92%,#162b2c 95%)}
+.belt-preview[data-style=sport] i{position:absolute;left:40%;top:46%;width:22%;height:22%;border:solid #626f76;border-width:3px 3px 0 0;transform:rotate(-45deg)}
+.belt-preview[data-style=random]{background:linear-gradient(135deg,#262e32 25%,#50595f 25% 50%,#8c979f 50% 75%,#27a78c 75%)}
+@media(max-width:460px){.belt-preview{width:84px;height:68px;flex-basis:84px}.belt-config{gap:8px}}
+#footerVersion{font-weight:700;color:#a4b7c9}

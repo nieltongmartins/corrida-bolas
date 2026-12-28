@@ -12,3 +12,5 @@ As amostras abaixo foram recortadas das prévias MP3 de alta qualidade disponibi
 | buzzer | [Racing Buzzer — magnuswaker](https://freesound.org/people/magnuswaker/sounds/641042/) | CC0 1.0 |
 
 As amostras de colisão CC BY 4.0 exigem que este crédito, o link da licença e a indicação das modificações acompanhem a redistribuição.
+
+O ruído mecânico das esteiras da V1.8.3 é sintetizado internamente por Web Audio (sem amostra externa), de acordo com o tipo e a velocidade do transporte.

@@ -104,7 +104,7 @@ export function mountStudio(api){
   if(!active()&&!remote)return;
   if(hold)return;
   const plan=program.mode==='broadcast'?director.update(race,dt):null;
-  if(now-lastLocal>=(active()?LOCAL_INTERVAL:100)){frame=makeProgramFrame(race,picture,program,settings,plan,serial,api.audio?.()||null);seq++;lastLocal=now;frameStamp=performance.timeOrigin+now;if(active())localFrame()}
+  if(now-lastLocal>=(active()?LOCAL_INTERVAL:100)){frame=makeProgramFrame(race,picture,program,settings,plan,serial,api.audio?.()||null,api.beltStyle?.());seq++;lastLocal=now;frameStamp=performance.timeOrigin+now;if(active())localFrame()}
   if(remote&&Date.now()+offset>=expires){stop();return}
   if(remote&&frame&&!publishing&&!trackPending&&now-lastRemote>=(remote.viewer?200:1000)){
    lastRemote=now;publishing=true;const current=remote;
