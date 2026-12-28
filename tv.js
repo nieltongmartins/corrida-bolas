@@ -10,7 +10,16 @@ import {TimingEditorial,passagePage} from './studio-timing.js';
 import {joinStudio} from './studio-client.js';
 const $=id=>document.getElementById(id);
 const tvAudio=new RaceAudio();let tvSound=false;
-$('tvAudio').onclick=async()=>{tvSound=!tvSound;if(tvSound)tvSound=await tvAudio.unlock();else tvAudio.silence();$('tvAudio').textContent=tvSound?'🔊 Som':'🔇 Som';$('tvAudio').setAttribute('aria-pressed',String(tvSound));};
+let audioTogglePending=false;
+async function toggleProgramAudio(){
+ if(audioTogglePending)return;audioTogglePending=true;
+ try{if(tvSound){tvSound=false;tvAudio.silence()}else tvSound=await tvAudio.unlock();
+ $('program').dataset.audioEnabled=String(tvSound);
+ }finally{audioTogglePending=false}
+}
+// Preserve the clean broadcast image: the scene itself is the audio gesture.
+$('program').addEventListener('click',toggleProgramAudio);
+document.addEventListener('keydown',e=>{if(!e.repeat&&e.key.toLowerCase()==='m')toggleProgramAudio()});
 let renderer,track,key='',frame=null,sequence=-1,lastSignal=-Infinity,lastRender=performance.now(),lastHud=0,facade={},remote=false,connected=false,trackRevision=-1,pendingFrame=null,localChannel=null,lastTick=-Infinity;
 let motion=new ProgramFrameBuffer();const meter=new ProgramRateMeter(performance.now()),editorial=new TimingEditorial();
 const wipe=new ReplayWipe(),reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');let displayedFrame=null,lastReport='',reportEpoch=0,reportSerial=-1,lastTower='',towerEpoch=performance.now(),towerSerial=-1;
