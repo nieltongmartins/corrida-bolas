@@ -707,10 +707,21 @@ export class Race{
   let active=this.balls.filter(b=>b.status==='active');
   const falling=this.balls.filter(b=>b.status==='falling');
   if(this.combat){
-   // Todos os sensores do passo já foram registrados. A classificação do
-   // instante da passagem do líder decide quem sai; não a ordem do array.
-   while(active.length>1&&Math.max(...active.map(b=>b.laps))>this.combatRound){
-    this.combatRound++;const last=[...active].sort((a,b)=>a.s-b.s||b.id-a.id)[0];this.eliminate(last,this.combatRound);
+   // A eliminação da volta N só é decidida quando todas as esferas em
+   // prova, menos uma, completarem N. A passagem do líder não é o gatilho.
+   while(active.length>1){
+    const lap=this.combatRound+1,pending=active.filter(b=>b.laps<lap);
+    if(pending.length>1)break;
+    // Os sensores de todas as esferas já foram registrados neste passo.
+    // Se ambas cruzaram no mesmo passo, desempate pelo instante interpolado
+    // da passagem, independentemente da ordem do array ou posição pós-linha.
+    const sensor=lap*this.track.sensorCount;
+    const last=pending[0]||active.reduce((a,b)=>{
+     const ta=a.sensorTimes[sensor],tb=b.sensorTimes[sensor];
+     if(Number.isFinite(ta)&&Number.isFinite(tb)&&ta!==tb)return tb>ta?b:a;
+     return b.s<a.s||b.s===a.s&&b.id>a.id?b:a;
+    });
+    this.combatRound=lap;this.eliminate(last,lap);
     active=active.filter(b=>b!==last);
    }
   }

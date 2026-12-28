@@ -5,16 +5,16 @@
 <title>Arena Marble Racing · Corrida de Esferas</title>
 <meta name="theme-color" content="#0a111d">
 <!-- release:begin -->
-<meta name="app-version" content="1.8.3">
-<meta name="app-revision" content="1.8.3-816f0e2937d8">
-<link rel="stylesheet" href="style.css?v=1.8.3-816f0e2937d8">
-<script type="importmap">{"imports":{"./belts.js":"./belts.js?v=1.8.3-816f0e2937d8","./audio.js":"./audio.js?v=1.8.3-816f0e2937d8","./app.js":"./app.js?v=1.8.3-816f0e2937d8","./physics.js":"./physics.js?v=1.8.3-816f0e2937d8","./renderer.js":"./renderer.js?v=1.8.3-816f0e2937d8","./broadcast.js":"./broadcast.js?v=1.8.3-816f0e2937d8","./playback.js":"./playback.js?v=1.8.3-816f0e2937d8","./updates.js":"./updates.js?v=1.8.3-816f0e2937d8","./replay.js":"./replay.js?v=1.8.3-816f0e2937d8","./championship.js":"./championship.js?v=1.8.3-816f0e2937d8","./circuits.js":"./circuits.js?v=1.8.3-816f0e2937d8","./routes.js":"./routes.js?v=1.8.3-816f0e2937d8","./grand-prix.js":"./grand-prix.js?v=1.8.3-816f0e2937d8","./battle.js":"./battle.js?v=1.8.3-816f0e2937d8","./studio-state.js":"./studio-state.js?v=1.8.3-816f0e2937d8","./studio-timing.js":"./studio-timing.js?v=1.8.3-816f0e2937d8","./studio-motion.js":"./studio-motion.js?v=1.8.3-816f0e2937d8","./studio-host.js":"./studio-host.js?v=1.8.3-816f0e2937d8","./studio-firebase.js":"./studio-firebase.js?v=1.8.3-816f0e2937d8","./studio-qr.js":"./studio-qr.js?v=1.8.3-816f0e2937d8","./qrcode-vendor.js":"./qrcode-vendor.js?v=1.8.3-816f0e2937d8","./studio-client.js":"./studio-client.js?v=1.8.3-816f0e2937d8","./tv.js":"./tv.js?v=1.8.3-816f0e2937d8","./remote.js":"./remote.js?v=1.8.3-816f0e2937d8"}}</script>
+<meta name="app-version" content="1.8.4">
+<meta name="app-revision" content="1.8.4-50b5b4876ac3">
+<link rel="stylesheet" href="style.css?v=1.8.4-50b5b4876ac3">
+<script type="importmap">{"imports":{"./belts.js":"./belts.js?v=1.8.4-50b5b4876ac3","./audio.js":"./audio.js?v=1.8.4-50b5b4876ac3","./app.js":"./app.js?v=1.8.4-50b5b4876ac3","./physics.js":"./physics.js?v=1.8.4-50b5b4876ac3","./renderer.js":"./renderer.js?v=1.8.4-50b5b4876ac3","./broadcast.js":"./broadcast.js?v=1.8.4-50b5b4876ac3","./playback.js":"./playback.js?v=1.8.4-50b5b4876ac3","./updates.js":"./updates.js?v=1.8.4-50b5b4876ac3","./replay.js":"./replay.js?v=1.8.4-50b5b4876ac3","./championship.js":"./championship.js?v=1.8.4-50b5b4876ac3","./circuits.js":"./circuits.js?v=1.8.4-50b5b4876ac3","./routes.js":"./routes.js?v=1.8.4-50b5b4876ac3","./grand-prix.js":"./grand-prix.js?v=1.8.4-50b5b4876ac3","./battle.js":"./battle.js?v=1.8.4-50b5b4876ac3","./studio-state.js":"./studio-state.js?v=1.8.4-50b5b4876ac3","./studio-timing.js":"./studio-timing.js?v=1.8.4-50b5b4876ac3","./studio-motion.js":"./studio-motion.js?v=1.8.4-50b5b4876ac3","./studio-host.js":"./studio-host.js?v=1.8.4-50b5b4876ac3","./studio-firebase.js":"./studio-firebase.js?v=1.8.4-50b5b4876ac3","./studio-qr.js":"./studio-qr.js?v=1.8.4-50b5b4876ac3","./qrcode-vendor.js":"./qrcode-vendor.js?v=1.8.4-50b5b4876ac3","./studio-client.js":"./studio-client.js?v=1.8.4-50b5b4876ac3","./tv.js":"./tv.js?v=1.8.4-50b5b4876ac3","./remote.js":"./remote.js?v=1.8.4-50b5b4876ac3"}}</script>
 <!-- release:end -->
 </head>
 <body>
 <header class="topbar">
  <a class="brand" href="./"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ARENA <b>MARBLE</b><small>RACING SIMULATOR</small></span></a>
- <div class="header-right"><span class="build">V1.8.3</span><button id="studioBtn" class="button primary" type="button">▣ Estúdio TV</button><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Modo imersivo em tela cheia" title="Modo imersivo">⛶</button></div>
+ <div class="header-right"><span class="build">V1.8.4</span><button id="studioBtn" class="button primary" type="button">▣ Estúdio TV</button><button id="settingsBtn" class="button secondary" type="button">⚙ Configurações</button><button id="fullscreenBtn" class="button icon-button" type="button" aria-label="Modo imersivo em tela cheia" title="Modo imersivo">⛶</button></div>
 </header>
 <main id="main">
  <div class="topline"><div><div class="eyebrow">CENTRAL DE TRANSMISSÃO</div><h1 class="track-title"><span id="trackFlag" aria-hidden="true" hidden></span><span id="trackName">Serra do Vento</span></h1><p id="trackMeta"></p><p id="courseInfo"></p><p id="routeKey"><span>» Acelera</span> · <span>═ Reduz</span> · <span>↔ Pino móvel</span><span id="shortcutKey" hidden> · <b style="color:#35dfb2">Atalho</b> / <b style="color:#ffc35f">Desvio</b></span></p></div><div class="track-picker"><label for="trackSelect">Circuito</label><div class="track-picker-controls"><select id="trackSelect" aria-label="Selecionar circuito"></select><button type="button" class="button secondary" id="trackCatalogBtn">▦ Catálogo</button></div></div></div>
@@ -198,6 +198,6 @@
  <div class="dialog-actions"><button id="exportTrack" type="button">Exportar circuito</button><label class="button secondary file-label">Importar circuito<input id="importTrack" type="file" accept=".json,application/json"></label><button id="saveTrack" class="button primary" type="button">Salvar e pilotar</button></div>
  </dialog>
  <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=1.8.3-816f0e2937d8"></script>
+<script type="module" src="app.js?v=1.8.4-50b5b4876ac3"></script>
 </body>
 </html>
