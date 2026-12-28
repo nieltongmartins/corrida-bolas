@@ -1,3 +1,4 @@
+import {BELT_STYLES,BELT_DEFAULT,beltPreference,beltStyle} from './belts.js';
 import {RaceAudio,audioSettings,AUDIO_DEFAULTS} from './audio.js';
 import {mountStudio} from './studio-host.js';
 import {POWERS,battleSettings} from './battle.js';
@@ -36,12 +37,22 @@ function readPrefs(){try{return JSON.parse(localStorage.getItem(STORAGE)||'{}')}
 function settingsFrom(raw={}){
  if(!raw||typeof raw!=='object')raw={};
  const obstacles=Number.isInteger(raw.obstacles)?clamp(raw.obstacles,0,25):8;
- return {audio:audioSettings(raw.audio),obstacles,obstacleMix:resizeObstacleMix(raw.obstacleMix,obstacles),battle:battleSettings(raw.battle),track:catalog().some(t=>t.id===raw.track)?raw.track:TRACKS[0].id,advanced:raw.advanced!==false,flags:raw.flags!==false,replays:raw.replays!==false,laps:clamp(Math.floor(+raw.laps)||5,1,30),qualLaps:clamp(Math.floor(+raw.qualLaps)||2,1,5),seed:clamp(Math.floor(+raw.seed)||2026,1,2147483647),...competitionRules(raw),finishGrace:clamp(Math.round(Number(raw.finishGrace)||45),15,120),raceFormat:raw.raceFormat==='combat'?'combat':'classic',driverCount:Math.max(raw.raceFormat==='combat'?2:1,countDrivers(raw.driverCount)),autoRace:raw.autoRace!==false,wallRestitution:clamp(Number(raw.wallRestitution)||.64,.15,.95),ballRestitution:clamp(Number(raw.ballRestitution)||.72,.15,.95),wallFriction:clamp(Number(raw.wallFriction)||.18,.03,.6),graphicsMode:['auto','clean','panel'].includes(raw.graphicsMode)?raw.graphicsMode:'auto',basePace:sanitizePace(raw.basePace),showMap:raw.showMap!==false,showLabels:raw.showLabels===true,drivers:sanitizeDrivers(raw.drivers)};
+ return {audio:audioSettings(raw.audio),beltStyle:beltPreference(raw.beltStyle),obstacles,obstacleMix:resizeObstacleMix(raw.obstacleMix,obstacles),battle:battleSettings(raw.battle),track:catalog().some(t=>t.id===raw.track)?raw.track:TRACKS[0].id,advanced:raw.advanced!==false,flags:raw.flags!==false,replays:raw.replays!==false,laps:clamp(Math.floor(+raw.laps)||5,1,30),qualLaps:clamp(Math.floor(+raw.qualLaps)||2,1,5),seed:clamp(Math.floor(+raw.seed)||2026,1,2147483647),...competitionRules(raw),finishGrace:clamp(Math.round(Number(raw.finishGrace)||45),15,120),raceFormat:raw.raceFormat==='combat'?'combat':'classic',driverCount:Math.max(raw.raceFormat==='combat'?2:1,countDrivers(raw.driverCount)),autoRace:raw.autoRace!==false,wallRestitution:clamp(Number(raw.wallRestitution)||.64,.15,.95),ballRestitution:clamp(Number(raw.ballRestitution)||.72,.15,.95),wallFriction:clamp(Number(raw.wallFriction)||.18,.03,.6),graphicsMode:['auto','clean','panel'].includes(raw.graphicsMode)?raw.graphicsMode:'auto',basePace:sanitizePace(raw.basePace),showMap:raw.showMap!==false,showLabels:raw.showLabels===true,drivers:sanitizeDrivers(raw.drivers)};
 }
 let prefs=settingsFrom(readPrefs()),track;
 try{track=makeTrack(catalog().find(t=>t.id===prefs.track),prefs.seed,prefs.obstacles,prefs.advanced,prefs.competitionLevel,prefs.obstacleMix)}
 catch{prefs.track=TRACKS[0].id;track=makeTrack(TRACKS[0],prefs.seed,prefs.obstacles,prefs.advanced,prefs.competitionLevel,prefs.obstacleMix)}
 let race=new Race(track,prefs.drivers,prefs),renderer=null,mode='broadcast',selected=1,manual=-1,accum=0,last=performance.now(),lastUI=0,lastMap=0,shownResults=false,toastTimer,formBase=null;
+let beltRace=null,beltSerial=-1,randomBelt=BELT_DEFAULT;
+function activeBeltStyle(){
+ if(prefs.beltStyle!=='random')return beltStyle(prefs.beltStyle);
+ if(beltRace!==race||beltSerial!==race.serial){
+  beltRace=race;beltSerial=race.serial;const keys=Object.keys(BELT_STYLES);
+  // Visual-only randomness, never the seeded simulation RNG.
+  randomBelt=keys[Math.floor(Math.random()*keys.length)];
+ }
+ return randomBelt;
+}
 let lastPowerHud='',rank=0,incidentSignature='',resultReplay=false,finishAt=0;
 let reviewOpen=false,reviewList=[],reviewIndex=-1,reviewEndedAt=0;
 let aerialZoom=1,onboardRear=false,aerialDragEnabled=true,aerialDrag=null;const wipe=new ReplayWipe(),reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -740,12 +751,18 @@ function updateCompetitionForm(level,applyPreset=true){
 }
 $('competitionSelect').onchange=e=>updateCompetitionForm(e.target.value);
 for(const id of ['retireToggle','assistanceToggle','escapeRiskToggle'])$(id).onchange=()=>updateCompetitionForm('custom',false);
-function applyForm(p){formBase=p;for(const k of ['enabled','spatial','crowdEnabled','rollingEnabled'])$('audio-'+k).checked=p.audio[k];for(const k of ['master','impacts','crowd','cues','rolling'])$('audio-'+k).value=p.audio[k];fillBattleForm(p.battle);updateCompetitionForm(p.competitionLevel,false);$('advancedToggle').checked=p.advanced;$('flagsToggle').checked=p.flags;$('autoReplayToggle').checked=p.replays;$('configCount').value=p.driverCount;$('qualLaps').value=p.qualLaps;$('seed').value=p.seed;$('retireToggle').checked=p.retire;$('assistanceToggle').checked=p.assistance;$('escapeRiskToggle').checked=p.realisticEscape;$('finishGrace').value=p.finishGrace;$('autoRace').checked=p.autoRace;$('wallRestitution').value=Math.round(p.wallRestitution*100);$('ballRestitution').value=Math.round(p.ballRestitution*100);$('wallFriction').value=Math.round(p.wallFriction*100);$('basePace').value=p.basePace;fillDriverConfig(p.drivers)}
+function updateBeltPreview(){
+ const selected=$('beltStyle').value,style=beltStyle(selected);
+ $('beltPreview').dataset.style=selected;
+ $('beltDescription').textContent=selected==='random'?'Sorteia um dos quatro acabamentos ao iniciar cada prova; a transmissão acompanha a escolha.':BELT_STYLES[style].description;
+}
+$('beltStyle').addEventListener('change',updateBeltPreview);
+function applyForm(p){formBase=p;$('beltStyle').value=p.beltStyle;updateBeltPreview();for(const k of ['enabled','spatial','crowdEnabled','rollingEnabled','beltEnabled'])$('audio-'+k).checked=p.audio[k];for(const k of ['master','impacts','crowd','cues','rolling','belt'])$('audio-'+k).value=p.audio[k];fillBattleForm(p.battle);updateCompetitionForm(p.competitionLevel,false);$('advancedToggle').checked=p.advanced;$('flagsToggle').checked=p.flags;$('autoReplayToggle').checked=p.replays;$('configCount').value=p.driverCount;$('qualLaps').value=p.qualLaps;$('seed').value=p.seed;$('retireToggle').checked=p.retire;$('assistanceToggle').checked=p.assistance;$('escapeRiskToggle').checked=p.realisticEscape;$('finishGrace').value=p.finishGrace;$('autoRace').checked=p.autoRace;$('wallRestitution').value=Math.round(p.wallRestitution*100);$('ballRestitution').value=Math.round(p.ballRestitution*100);$('wallFriction').value=Math.round(p.wallFriction*100);$('basePace').value=p.basePace;fillDriverConfig(p.drivers)}
 function formSettings(){let drivers=Array.from($('driverConfig').rows).map((tr,i)=>{const name=tr.querySelector('input[type=text]'),[mass,grip]=tr.querySelectorAll('input[type=number]');
  const [color,...colors]=tr.querySelectorAll('input[type=color]:not([hidden])');
- return{id:i+1,extra:colors.map(el=>el.value),name:name.value,color:color.value,mass:+mass.value,grip:+grip.value/100}});return settingsFrom({...prefs,...formBase,audio:readAudioForm(),battle:readBattleForm(),advanced:$('advancedToggle').checked,flags:$('flagsToggle').checked,replays:$('autoReplayToggle').checked,qualLaps:$('qualLaps').value,seed:$('seed').value,competitionLevel:$('competitionSelect').value,retire:$('retireToggle').checked,assistance:$('assistanceToggle').checked,realisticEscape:$('escapeRiskToggle').checked,finishGrace:$('finishGrace').value,driverCount:$('configCount').value,autoRace:$('autoRace').checked,wallRestitution:+$('wallRestitution').value/100,ballRestitution:+$('ballRestitution').value/100,wallFriction:+$('wallFriction').value/100,basePace:$('basePace').value,drivers})}
+ return{id:i+1,extra:colors.map(el=>el.value),name:name.value,color:color.value,mass:+mass.value,grip:+grip.value/100}});return settingsFrom({...prefs,...formBase,beltStyle:$('beltStyle').value,audio:readAudioForm(),battle:readBattleForm(),advanced:$('advancedToggle').checked,flags:$('flagsToggle').checked,replays:$('autoReplayToggle').checked,qualLaps:$('qualLaps').value,seed:$('seed').value,competitionLevel:$('competitionSelect').value,retire:$('retireToggle').checked,assistance:$('assistanceToggle').checked,realisticEscape:$('escapeRiskToggle').checked,finishGrace:$('finishGrace').value,driverCount:$('configCount').value,autoRace:$('autoRace').checked,wallRestitution:+$('wallRestitution').value/100,ballRestitution:+$('ballRestitution').value/100,wallFriction:+$('wallFriction').value/100,basePace:$('basePace').value,drivers})}
 $('settingsBtn').onclick=()=>{applyForm(prefs);$('settingsNote').textContent='As alterações serão aplicadas a uma nova sessão e invalidarão o grid anterior.';$('settings').showModal()};
-$('closeSettings').onclick=()=>$('settings').close();$('defaultsBtn').onclick=()=>applyForm(settingsFrom({...prefs,audio:AUDIO_DEFAULTS,drivers:defaultDrivers(),qualLaps:2,seed:2026,competitionLevel:'arcade',battle:battleSettings(),obstacleMix:obstacleMix(),finishGrace:45,autoRace:true,wallRestitution:.64,ballRestitution:.72,wallFriction:.18,basePace:1.65}));
+$('closeSettings').onclick=()=>$('settings').close();$('defaultsBtn').onclick=()=>applyForm(settingsFrom({...prefs,audio:AUDIO_DEFAULTS,beltStyle:BELT_DEFAULT,drivers:defaultDrivers(),qualLaps:2,seed:2026,competitionLevel:'arcade',battle:battleSettings(),obstacleMix:obstacleMix(),finishGrace:45,autoRace:true,wallRestitution:.64,ballRestitution:.72,wallFriction:.18,basePace:1.65}));
 $('randomizeBtn').onclick=()=>{if(!$('settingsForm').reportValidity())return;let draft=formSettings(),seed=Math.floor(Math.random()*2147483646)+1;draft.drivers=randomizeDrivers(draft.drivers,seed,draft.driverCount,{colors:$('randomColors').checked});draft.seed=seed;applyForm(draft);$('settingsNote').textContent='Esferas ativas e obstáculos sorteados. Salve para aplicar.'};
 $('settingsForm').onsubmit=e=>{e.preventDefault();const draft=formSettings();let next=track;
  try{if(track.config.id!==draft.track||track.layoutSeed!==draft.seed||track.randomCount!==draft.obstacles||track.advanced!==draft.advanced||track.competitionLevel!==draft.competitionLevel||JSON.stringify(track.obstacleMix)!==JSON.stringify(draft.obstacleMix))next=makeTrack(catalog().find(t=>t.id===draft.track),draft.seed,draft.obstacles,draft.advanced,draft.competitionLevel,draft.obstacleMix)}
@@ -802,7 +819,7 @@ function updatePowerHud(b){
  $('powerSlots').replaceChildren();for(let i=0;i<2;i++){const def=POWERS[st.inventory[i]],slot=document.createElement('div'),icon=document.createElement('b'),name=document.createElement('span');slot.className='power-slot';slot.style.setProperty('--power-color',def?.color||'#526477');icon.textContent=def?.icon||'—';name.textContent=def?.name||'Vazio';slot.title=name.textContent;slot.append(icon,name);$('powerSlots').append(slot)}
 }
 const raceAudio=new RaceAudio();let audioPreviewUntil=0;
-function readAudioForm(){return audioSettings(Object.fromEntries(['enabled','spatial','crowdEnabled','rollingEnabled','master','impacts','crowd','cues','rolling'].map(k=>[k,['enabled','spatial','crowdEnabled','rollingEnabled'].includes(k)?$('audio-'+k).checked:Number($('audio-'+k).value)])))}
+function readAudioForm(){return audioSettings(Object.fromEntries(['enabled','spatial','crowdEnabled','rollingEnabled','beltEnabled','master','impacts','crowd','cues','rolling','belt'].map(k=>[k,['enabled','spatial','crowdEnabled','rollingEnabled','beltEnabled'].includes(k)?$('audio-'+k).checked:Number($('audio-'+k).value)])))}
 function unlockAudio(){if(prefs.audio.enabled)raceAudio.unlock()}
 document.addEventListener('pointerdown',unlockAudio,{passive:true});
 document.addEventListener('keydown',unlockAudio,{passive:true});
@@ -972,7 +989,7 @@ function renderPreview(){
    previewRenderer.setTrack(t);previewTrack=editorGeometry;
   }
   const t=previewRenderer.track,b={...prefs.drivers[0],status:'grid',s:(+$('previewFocus').value/100)*t.length,x:0,h:0,q:[0,0,0,1]},r={balls:[b],standings:()=>[b],time:0,state:'ready',mode:'test',serial:0,laps:1};
-  previewRenderer.previewFocus=+$('previewFocus').value/100;previewRenderer.previewAngle=previewAngle;previewRenderer.eye=null;
+  previewRenderer.beltStyle=activeBeltStyle();previewRenderer.previewFocus=+$('previewFocus').value/100;previewRenderer.previewAngle=previewAngle;previewRenderer.eye=null;
   previewRenderer.render(r,'preview',b.id,-1,.016,false);
   $('previewNote').textContent=editorIssues.some(Boolean)?'Prévia sem os elementos em vermelho. Corrija-os antes de salvar.':'Arraste o seletor para visitar diferentes trechos.';
  }catch(e){$('previewNote').textContent=e.message}
@@ -1272,6 +1289,7 @@ function syncWipe(now){
 function canStartRemoteRace(){return canStartSession()&&![...document.querySelectorAll('dialog[open]')].some(d=>!['studioDialog','results'].includes(d.id))}
 const studio=mountStudio({
  audio:()=>({...prefs.audio,battle:prefs.battle.sound}),
+ beltStyle:()=>activeBeltStyle(),
  camera:()=>({mode,selected,rank,manual,zoom:aerialZoom,rear:onboardRear,pan:renderer?.aerialPan||[0,0,0]}),
  track:()=>track,count:()=>race.balls.length,
  canStart:canStartRemoteRace,
@@ -1311,7 +1329,7 @@ function frame(now,external=false){
  // O canvas mantém o último quadro enquanto a cortina se fecha; o primeiro
  // quadro do outro modo é desenhado quando a cortina cobre toda a imagem.
  if(!document.hidden&&!transition.hold&&renderer&&!$('trackEditor').open&&(!race.catchup||race.state==='finished'||picture)&&(!studio.active()||transition.changed||now-lastPreview>=(document.hasFocus()?38:75))){
-  const previewDT=Math.min(.2,Math.max(0,(now-lastPreview)/1000));lastPreview=now;renderer.previewPriority=studio.active();
+  const previewDT=Math.min(.2,Math.max(0,(now-lastPreview)/1000));lastPreview=now;renderer.previewPriority=studio.active();renderer.beltStyle=activeBeltStyle();
   let caption=renderer.render(picture||race,picture?'replay':mode,selected,manual,previewDT,prefs.showLabels),el=$('cameraCaption');
   if(el.textContent!==caption)el.textContent=caption;
   const plan=picture||mode==='broadcast'?renderer.tvPlan:null;
@@ -1329,6 +1347,7 @@ function frame(now,external=false){
 // Check the deployed manifest when opening/returning to the page and once per minute.
 // Never reload a running, paused or qualified session, or discard edits in an open dialog.
 const currentRelease={version:document.querySelector('meta[name="app-version"]').content,revision:document.querySelector('meta[name="app-revision"]').content};
+$('footerVersion').textContent='V'+currentRelease.version;
 const updater=createUpdateController({
  current:currentRelease,
  load:async()=>{

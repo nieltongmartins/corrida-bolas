@@ -1,9 +1,10 @@
+import {BELT_SPEED,BELT_STYLES,beltStyle,nearestBeltSources} from './belts.js';
 // One Web Audio mixer per output. No physics clock or RNG is changed.
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
-export const AUDIO_DEFAULTS=Object.freeze({enabled:true,master:75,impacts:75,crowd:18,cues:55,rolling:15,crowdEnabled:true,rollingEnabled:true,spatial:true});
+export const AUDIO_DEFAULTS=Object.freeze({enabled:true,master:75,impacts:75,crowd:18,cues:55,rolling:15,belt:24,crowdEnabled:true,rollingEnabled:true,beltEnabled:true,spatial:true});
 export function audioSettings(raw={}){
  const p=raw&&typeof raw==='object'?raw:{};
- return {...Object.fromEntries(['master','impacts','crowd','cues','rolling'].map(k=>[k,typeof p[k]==='number'&&Number.isFinite(p[k])?clamp(p[k],0,100):AUDIO_DEFAULTS[k]])),enabled:p.enabled!==false,spatial:p.spatial!==false,crowdEnabled:p.crowdEnabled!==false,rollingEnabled:p.rollingEnabled!==false};
+ return {...Object.fromEntries(['master','impacts','crowd','cues','rolling','belt'].map(k=>[k,typeof p[k]==='number'&&Number.isFinite(p[k])?clamp(p[k],0,100):AUDIO_DEFAULTS[k]])),enabled:p.enabled!==false,spatial:p.spatial!==false,crowdEnabled:p.crowdEnabled!==false,rollingEnabled:p.rollingEnabled!==false,beltEnabled:p.beltEnabled!==false};
 }
 export const AUDIO_FILES={ball:Array.from({length:6},(_,i)=>'collision-'+(i+1)),wall:Array.from({length:4},(_,i)=>'wall-'+(i+1)),landing:Array.from({length:4},(_,i)=>'landing-'+(i+1)),crowd:['crowd'],rolling:['rolling-table'],cue:['buzzer']};
 export const audioPosition=(position,eye,target,enabled=true)=>{
@@ -34,6 +35,33 @@ export function rollingMix(balls,eye,target,volume,spatial=true){
  const total=sources.reduce((n,b)=>n+b.gain,0),scale=clamp(volume/100,0,1)*.75/Math.max(1,total/1.65);
  return sources.map(b=>({...b,gain:b.gain*scale,pan:spatial?b.pan:0}));
 }
+// Mechanical motor sound is sourced from the ramp itself, not the selected
+// marble. Independent from crowd/rolling volume; continuously attenuated in 3D.
+export function beltSoundMix(track,eye,target,volume=24,spatial=true){
+ if(!eye||!target||!volume)return {gain:0,pan:0};
+ let total=0,weighted=0;
+ for(const {position,distance} of nearestBeltSources(track,eye)){
+  const gain=1/(1+(distance/9)**1.65)*(1-smooth(26,48,distance));
+  if(gain<=0)continue;total+=gain;weighted+=gain*audioPosition(position,eye,target).pan;
+ }
+ return {gain:clamp(volume/100,0,1)*.66*Math.min(1,total),pan:spatial&&total?weighted/total:0};
+}
+// Original, loop-safe, non-musical motor/drive noise. Each material has its
+// own clatter cadence tied to transport pitch, a restrained hum and grit.
+export function beltLoopSamples(style,sampleRate){
+ const chosen=beltStyle(style),pitch=BELT_STYLES[chosen].pitch,seconds=2,n=Math.round(sampleRate*seconds),data=new Float32Array(n),hz=BELT_SPEED/pitch;
+ const clack=chosen==='metal'?.23:chosen==='rollers'?.16:chosen==='rubber'?.065:.045;
+ let seed=72813,noise=0;
+ for(let i=0;i<n;i++){
+  const t=i/sampleRate,cycle=(t*hz)%1;
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;noise=noise*.82+(seed/4294967296*2-1)*.18;
+  const rumble=.09*Math.sin(t*2*Math.PI*58)+.035*Math.sin(t*2*Math.PI*116);
+  const texture=noise*(.14+clack*Math.exp(-cycle*13)) + clack*Math.exp(-cycle*18)*Math.sin(t*2*Math.PI*(chosen==='metal'?313:226));
+  const fade=Math.min(1,i/Math.max(1,sampleRate*.008),(n-1-i)/Math.max(1,sampleRate*.008));
+  data[i]=clamp((rumble+texture)*fade,-.5,.5);
+ }
+ return data;
+}
 export function impactGain(power){return clamp((Math.max(0,power)/6)**.7,0,1)}
 // The render pass uses the very same matrix that draws the scene. No audio for
 // events behind the camera, outside the viewport, or involving undrawn marbles.
@@ -52,7 +80,7 @@ export function visibleSoundEvent(event,frame){
 }
 export function recentSoundEvents(race,window=.55){return (race.soundEvents||[]).filter(e=>e.time<=race.time+1e-6&&e.time>=race.time-window).slice(-48)}
 export class RaceAudio{
- constructor(){this.context=null;this.buffers=new Map();this.loops=new Map();this.voices=0;this.seen=new Set();this.key=null;this.time=null;this.count=null;this.state=null;this.lastUpdate=0;this.lastTone=0;this.lastSample=new Map();this.lastShot=null;this.lastImpactAudio=new Map();this.contactVoices=new Set();this.rollingVoices=new Map()}
+ constructor(){this.context=null;this.buffers=new Map();this.loops=new Map();this.voices=0;this.seen=new Set();this.key=null;this.time=null;this.count=null;this.state=null;this.lastUpdate=0;this.lastTone=0;this.lastSample=new Map();this.lastShot=null;this.lastImpactAudio=new Map();this.contactVoices=new Set();this.rollingVoices=new Map();this.beltBuffers=new Map();this.beltVoice=null;this.beltClock=null}
  async unlock(){
   try{
    if(!this.context){
@@ -127,14 +155,38 @@ export class RaceAudio{
   }
   for(const [id,v] of this.rollingVoices)if(!active.has(id))this.releaseRolling(id,v);
  }
+ stopBelt(){
+  this.beltClock=null;
+  const v=this.beltVoice;if(!v)return;this.beltVoice=null;
+  const now=this.context.currentTime;v.g.gain.cancelScheduledValues(now);this.level(v.g,0,.018);
+  try{v.s.stop(now+.075)}catch{}
+ }
+ updateBelt(view,track,renderer,settings,shotChanged){
+  const {gain,pan}=settings.beltEnabled?beltSoundMix(track,renderer?.eye,renderer?.target,settings.belt,settings.spatial):{gain:0,pan:0};
+  if(gain<.001||!this.context.createBuffer){this.stopBelt();return}
+  const c=this.context,now=c.currentTime,style=beltStyle(renderer?.beltStyle);
+  if(shotChanged||this.beltVoice&&this.beltVoice.style!==style)this.stopBelt();
+  let v=this.beltVoice;
+  if(!v){
+   if(!this.beltBuffers.has(style)){const pcm=beltLoopSamples(style,c.sampleRate),buffer=c.createBuffer(1,pcm.length,c.sampleRate);buffer.getChannelData(0).set(pcm);this.beltBuffers.set(style,buffer)}
+   const s=c.createBufferSource(),g=c.createGain(),p=c.createStereoPanner?.();
+   s.buffer=this.beltBuffers.get(style);s.loop=true;g.gain.value=0;
+   s.connect(g);if(p){g.connect(p);p.pan.value=pan;p.connect(this.master)}else g.connect(this.master);
+   v=this.beltVoice={s,g,p,style};s.onended=()=>{s.disconnect();g.disconnect();p?.disconnect()};s.start(0,Math.max(0,view.time)%s.buffer.duration);
+  }
+  const prev=this.beltClock;
+  // Track the displayed simulation clock (including slow motion replay).
+  if(prev&&now>prev.now&&view.time>=prev.time){const rate=clamp((view.time-prev.time)/(now-prev.now),.4,3);v.s.playbackRate.setTargetAtTime(rate,now,.15)}
+  this.beltClock={now,time:view.time};this.level(v.g,gain,.12);v.p?.pan.setTargetAtTime(pan,now,.10);
+ }
  stopContacts(){if(!this.ready)return;const t=this.context.currentTime;for(const voice of this.contactVoices){voice.gain.gain.cancelScheduledValues(t);voice.gain.gain.setTargetAtTime(0,t,.008);try{voice.source.stop(t+.035)}catch{}}this.contactVoices.clear()}
- silence(){if(!this.ready)return;this.stopContacts();this.stopRolling();this.level(this.master,0,.04);for(const l of this.loops.values())this.level(l.g,0,.06)}
+ silence(){if(!this.ready)return;this.stopContacts();this.stopRolling();this.stopBelt();this.level(this.master,0,.04);for(const l of this.loops.values())this.level(l.g,0,.06)}
  update(view,track,renderer,settings,{key=view?.serial,replay=false,muted=false,paused=false}={}){
   if(!this.ready||!view||!track||!settings.enabled||muted){this.silence();this.time=null;return}
   const c=this.context,now=c.currentTime;if(now-this.lastUpdate<.025)return;this.lastUpdate=now;
   this.level(this.master,settings.master/100);
   const changed=key!==this.key||this.time!==null&&view.time<this.time-.1;
-  if(changed){this.stopContacts();this.stopRolling();this.key=key;this.seen.clear();this.count=null;this.state=null;this.lastShot=null;this.lastImpactAudio.clear()}
+  if(changed){this.stopContacts();this.stopRolling();this.stopBelt();this.key=key;this.seen.clear();this.count=null;this.state=null;this.lastShot=null;this.lastImpactAudio.clear()}
   const prev=this.time;this.time=view.time;
   const running=view.state==='running'&&!paused,finished=view.state==='finished'&&!replay;
   const eye=renderer?.eye,target=renderer?.target,frame=renderer?.audioFrame;
@@ -143,13 +195,14 @@ export class RaceAudio{
   if(!replay&&view.state==='countdown'&&!paused){const n=Math.ceil(view.countdown);if(n!==this.count&&n>=1&&n<=3){this.sample('cue',settings.cues/100*.22,0,1.22);this.count=n}}
   if(!replay&&running&&this.state==='countdown')this.sample('cue',settings.cues/100*.35,0,.84);
   this.state=view.state;
-  if(!running){this.stopContacts();this.stopRolling();return}
+  if(!running){this.stopContacts();this.stopRolling();this.stopBelt();return}
   // A shot change discards pending contacts from the old view. At most 180 ms
   // of simulation history is eligible; the displayed frame is authoritative.
-  if(!frame||frame.serial!==view.serial||Math.abs(frame.time-view.time)>1e-6){this.stopRolling();return;}
+  if(!frame||frame.serial!==view.serial||Math.abs(frame.time-view.time)>1e-6){this.stopRolling();this.stopBelt();return;}
   const shotChanged=this.lastShot!==frame.shot;this.lastShot=frame.shot;
   if(shotChanged)this.stopRolling();
   this.updateRolling(frame,eye,target,settings);
+  this.updateBelt(view,track,renderer,settings,shotChanged);
   if(changed||prev===null)return;
   const events=(view.soundEvents||[]).filter(e=>e.time<=view.time+1e-6&&e.time>=Math.max(view.time-.18,prev-.035)&&!this.seen.has(e.seq));
   if(shotChanged){this.stopContacts();for(const e of events)this.seen.add(e.seq);return;}

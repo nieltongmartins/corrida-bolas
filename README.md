@@ -1,3 +1,10 @@
+## V1.8.3 — Esteiras de subida e estrutura metálica
+
+- Configurações → Esteiras e estruturas da pista: A (borracha), B (placas articuladas, padrão), C (roletes motorizados) ou D (esportiva). A opção aleatória escolhe um acabamento por prova. Persistência no navegador e JSON; a TV recebe o acabamento efetivo do operador.
+- As faixas acompanham o relógio físico/replay e a referência de transporte de 10,5 m/s. As juntas, textura, rotação aparente dos roletes e chevrons são animados por shader em malhas estáticas agrupadas; entradas/saídas têm transição rente ao mesmo perfil físico, sem degraus ou novas colisões. Detalhe distante reduzido.
+- Tambores, chassis e pórticos metálicos nas rampas e em curvas elevadas selecionadas; bases, travessas e escoras abaixo da pista. A busca espacial evita pilares sobre passagens inferiores/ramais e conserva apoios simples em outros pontos.
+- Som mecânico original sintetizado, contínuo e espacial, com volume independente (Estúdio de áudio → Esteiras), desligamento na pausa e na TV sem som e atenuação pela distância à rampa. A versão fica visível no rodapé.
+
 ## V1.7.0 — Vale das Encruzilhadas e oficina de traçados
 
 - Novo circuito original **Vale das Encruzilhadas**: aproximadamente 1,13 km no traçado principal, 78 m de desnível configurado, seis ramais físicos (quatro mais curtos e dois mais longos) e oito rampas fixadas. Os ramais têm piso, paredes, inclinação e comprimento próprios; as esferas entram pela faixa lateral e retornam naturalmente à pista principal. O verde identifica trechos mais curtos e o âmbar, desvios mais longos. Distância menor não garante tempo menor: velocidade, relevo e colisões influenciam a vantagem.

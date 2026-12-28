@@ -1,3 +1,4 @@
+import {beltStyle as sanitizeBeltStyle} from './belts.js';
 // Read-only program frames. The operator owns the sole Race instance.
 import {formatGap,formatTime} from './physics.js';
 import {lapCrossings} from './studio-timing.js';
@@ -58,12 +59,12 @@ export function resultSnapshot(race,order=race.standings()){
   column:qual?'GRID':'TEMPO TOTAL',rows:order.map((b,i)=>({id:b.id,rank:i+1,status:b.status,lap:b.laps,best:formatTime(b.best),total:b.status==='eliminated'?formatTime(b.eliminatedAt)+' · ELIM':b.status==='retired'?'DNF':solo?formatTime(b.best):qual?'P'+(i+1):formatTime(b.finish??Infinity),gap:i?formatGap(race.gap(order[0],b)):'—',survivor:!!b.finishReason})),
   photo:!qual&&!solo&&Number.isFinite(order[0]?.finish)&&Number.isFinite(order[1]?.finish)?Math.max(0,order[1].finish-order[0].finish):null};
 }
-export function makeProgramFrame(race,picture,camera,settings,plan,serial,audio=null){
+export function makeProgramFrame(race,picture,camera,settings,plan,serial,audio=null,beltStyle=null){
  const source=picture||race,order=source.standings(),focus=picture?.replayPlan?.ids?.[0]||(camera.mode==='broadcast'?plan?.ids?.[0]:null)||(camera.rank?order[camera.rank-1]?.id:camera.selected),selected=order.find(b=>b.id===focus)||order[0],i=order.indexOf(selected);
  const battle=source.battle?{settings:{visual:source.battle.settings.visual},capsules:source.battle.capsules,traps:source.battle.traps.map(({hitIds,...t})=>t)}:null;
  // Sensor gaps are valid for live standings only. Do not display live gaps in a replay.
  const gap=(a,b)=>picture?'—':formatGap(race.gap(a,b));
- return {serial,audio,audioPaused:picture?!!picture.audioPaused:!!race.catchup,soundEvents:(source.soundEvents||[]).filter(e=>e.time<=source.time+1e-6&&e.time>=source.time-.55).slice(-32),time:source.time,state:source.state,trackName:race.track?.config?.name||'',countdown:picture?null:race.countdown,qualLaps:race.qualLaps,
+ return {serial,audio,beltStyle:sanitizeBeltStyle(beltStyle),audioPaused:picture?!!picture.audioPaused:!!race.catchup,soundEvents:(source.soundEvents||[]).filter(e=>e.time<=source.time+1e-6&&e.time>=source.time-.55).slice(-32),time:source.time,state:source.state,trackName:race.track?.config?.name||'',countdown:picture?null:race.countdown,qualLaps:race.qualLaps,
  timing:picture?null:timingSnapshot(race,order),crossings:picture?null:lapCrossings(race,order),result:picture?null:resultSnapshot(race,order),flags:picture?null:flagSnapshot(race),previousState:source.previousState||null,mode:source.mode,laps:source.laps,balls:source.balls.map(copyBall),order:order.map(b=>b.id),battle,
  camera:{...camera,selected:selected.id},settings,plan:picture?.replayPlan||(camera.mode==='broadcast'?plan:null),replay:!!picture,
  hud:{position:i+1,count:order.length,ahead:i>0?gap(order[i-1],selected):'—',behind:i<order.length-1?gap(selected,order[i+1]):'—',sector:race.sector(selected.s)+1}};

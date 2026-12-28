@@ -1,3 +1,4 @@
+import {BELT_STYLES,BELT_DEFAULT,beltStyle,beltTravel,beltZones,planTrackSupports} from './belts.js';
 import {soundPointVisible} from './audio.js';
 import {trackForBall,junctionOpen,ROUTE_WIDTH} from './routes.js';
 import {POWERS} from './battle.js';
@@ -15,11 +16,23 @@ class Mesh{
  tri(a,b,c,color,normals){let n=norm(cross(sub(b,a),sub(c,a))),arr=this.a;
   if(this.chunkSize){const x=Math.floor((a[0]+b[0]+c[0])/3/this.chunkSize),z=Math.floor((a[2]+b[2]+c[2])/3/this.chunkSize),key=x+':'+z;
    if(!this.chunks.has(key))this.chunks.set(key,{a:[],x:(x+.5)*this.chunkSize,z:(z+.5)*this.chunkSize});arr=this.chunks.get(key).a}
-  for(let i=0;i<3;i++)arr.push(...[a,b,c][i],...(normals?.[i]||n),...color)}
- quad(a,b,c,d,color){this.tri(a,b,c,color);this.tri(a,c,d,color)}
+  for(let i=0;i<3;i++)arr.push(...[a,b,c][i],...(normals?.[i]||n),...(Array.isArray(color[0])?color[i]:color))}
+ quad(a,b,c,d,color){const per=Array.isArray(color[0]);this.tri(a,b,c,per?color.slice(0,3):color);this.tri(a,c,d,per?[color[0],color[2],color[3]]:color)}
  box(center,size,color,angle=0){let [x,y,z]=center,[w,h,l]=size.map(v=>v/2),co=Math.cos(angle),si=Math.sin(angle);let p=(a,b,c)=>[x+a*co+c*si,y+b,z-a*si+c*co];
  let v=[p(-w,-h,-l),p(w,-h,-l),p(w,h,-l),p(-w,h,-l),p(-w,-h,l),p(w,-h,l),p(w,h,l),p(-w,h,l)];
  for(let f of [[0,3,2,1],[4,5,6,7],[0,4,7,3],[1,2,6,5],[3,7,6,2],[0,1,5,4]])this.quad(...f.map(i=>v[i]),color)}
+ // Low-poly steel beams between actual 3D attachment points.
+ beamBetween(a,b,width,depth,color){
+  const f=norm(sub(b,a)),side=norm(cross(f,Math.abs(f[1])>.9?[0,0,1]:[0,1,0])),up=norm(cross(f,side));
+  const v=(q,x,y)=>q.map((p,i)=>p+side[i]*x*width/2+up[i]*y*depth/2);
+  const corners=[v(a,-1,-1),v(a,1,-1),v(a,1,1),v(a,-1,1),v(b,-1,-1),v(b,1,-1),v(b,1,1),v(b,-1,1)];
+  for(const f of [[0,3,2,1],[4,5,6,7],[0,4,7,3],[1,2,6,5],[3,7,6,2],[0,1,5,4]])this.quad(...f.map(i=>corners[i]),color);
+ }
+ axialCylinder(a,b,r,color,n=10){
+  const axis=norm(sub(b,a)),side=norm(cross(axis,Math.abs(axis[1])>.9?[0,0,1]:[0,1,0])),up=norm(cross(axis,side));
+  const pt=(q,k)=>q.map((p,i)=>p+r*(Math.cos(k*TAU/n)*side[i]+Math.sin(k*TAU/n)*up[i]));
+  for(let i=0;i<n;i++){const a0=pt(a,i),a1=pt(a,i+1),b0=pt(b,i),b1=pt(b,i+1);this.quad(a0,a1,b1,b0,color);this.tri(a,a1,a0,color);this.tri(b,b0,b1,color)}
+ }
  cylinder(center,r,h,color,n=12,r2=r){let [x,y,z]=center;for(let i=0;i<n;i++){let a=i/n*TAU,b=(i+1)/n*TAU,pt=(q,R,Y)=>[x+Math.cos(q)*R,Y,z+Math.sin(q)*R];
  this.quad(pt(a,r,y),pt(a,r2,y+h),pt(b,r2,y+h),pt(b,r,y),color);this.tri([x,y+h,z],pt(b,r2,y+h),pt(a,r2,y+h),color)}}
 }
@@ -34,15 +47,55 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;uniform vec3 uEye;uniform vec3 uTint,uSecond,uThird,uFourth;uniform float uStops;uniform vec3 uFog;uniform vec2 uFogRange;uniform float uBall;uniform float uUnlit;
-void main(){vec3 n=normalize(vN);vec3 l=normalize(vec3(-.45,.85,.34));vec3 view=normalize(uEye-vWorld);float diff=max(dot(n,l),0.);vec3 base=vCol*uTint;
+varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;uniform vec3 uEye;uniform vec3 uTint,uSecond,uThird,uFourth;uniform float uStops;uniform vec3 uFog;uniform vec2 uFogRange;uniform float uBall;uniform float uUnlit;uniform float uBeltStyle,uBeltPhase,uBeltDetail;
+// Per-vertex belt coordinates encode longitudinal metres, normalized side and
+// entry/exit blend. One batched ribbon replaces hundreds of moving draw calls.
+vec3 beltMaterial(vec3 uv){
+ float s=uv.x,x=uv.y,edge=abs(x),moving=s-uBeltPhase;
+ float detail=(1.-smoothstep(24.,90.,length(vWorld-uEye)))*uBeltDetail;
+ float border=smoothstep(.975,.99,edge);
+ vec3 mat=vec3(.12,.14,.15);
+ if(uBeltStyle<1.5){
+  float p=fract(moving/.7),rib=1.-smoothstep(.07,.16,abs(p-.5));
+  float tread=step(.5,fract(x*25.+floor(moving*14.)*.5))*step(.56,fract(moving*14.));
+  mat=mix(vec3(.105,.12,.13),vec3(.205,.225,.23),rib*.9);
+  mat+=vec3(.027)*tread*detail;
+ }else if(uBeltStyle<2.5){
+  float p=fract(moving/.75),seam=1.-smoothstep(.025,.07,min(p,1.-p));
+  float bevel=smoothstep(.05,.12,p)*(1.-smoothstep(.15,.22,p));
+  float brush=fract(x*86.+p*4.)*.025*detail;
+  mat=vec3(.27,.30,.325)+vec3(brush+bevel*.15);
+  mat=mix(mat,vec3(.065,.075,.08),seam);
+  float bolt=(1.-smoothstep(.012,.032,abs(edge-.93)))*(1.-smoothstep(.025,.08,abs(p-.20)));
+  mat=mix(mat,vec3(.66,.69,.70),bolt*detail);
+ }else if(uBeltStyle<3.5){
+  // Fixed roller axles; the tread/turning highlight moves at the belt speed.
+  float p=fract(s/.42),turn=fract(moving/.42);
+  float roundness=sin(3.14159265*p),gap=1.-smoothstep(.018,.065,min(p,1.-p));
+  float highlight=pow(max(0.,1.-abs(p-.37)*3.3),2.);
+  mat=vec3(.18,.205,.23)+vec3(roundness*.23+highlight*.28);
+  mat+=vec3(.035)*sin(turn*6.283185)*detail;
+  mat=mix(mat,vec3(.045,.055,.065),gap);
+ }else{
+  float p=fract(moving/1.5+edge*.40),arrow=(1.-smoothstep(.035,.09,abs(p-.58)))*(1.-smoothstep(.73,.92,edge));
+  mat=mix(vec3(.105,.13,.145),vec3(.32,.39,.40),arrow);
+  float light=smoothstep(.943,.958,edge)*(1.-smoothstep(.975,.99,edge));
+  mat=mix(mat,vec3(.045,.93,.71),light);
+  mat+=vec3(.013)*fract(x*66.+moving*11.)*detail;
+ }
+ mat=mix(mat,vec3(.30,.34,.36),border);
+ // Reduce tiny contrast at long distance to avoid flicker in aerial shots.
+ mat=mix(mat,uBeltStyle>1.5&&uBeltStyle<3.5?vec3(.27,.30,.32):vec3(.15,.18,.19),smoothstep(65.,160.,length(vWorld-uEye))*.65);
+ return mix(vec3(.22,.245,.265),mat,uv.z);
+}
+void main(){vec3 n=normalize(vN);vec3 l=normalize(vec3(-.45,.85,.34));vec3 view=normalize(uEye-vWorld);float diff=max(dot(n,l),0.);vec3 base=uBeltStyle>.5?beltMaterial(vCol):vCol*uTint;
 if(uBall>.5){
  float g=clamp(.5+.49*vLocal.y+.18*sin(3.*vLocal.x+vLocal.z*2.),0.,1.)*uStops;
  base=mix(base,uSecond,smoothstep(0.,1.,g));
  base=mix(base,uThird,smoothstep(1.,2.,g));
  base=mix(base,uFourth,smoothstep(2.,3.,g));
  float stripe=smoothstep(.25,.37,abs(vLocal.x+.24*sin(vLocal.z*5.)));base=mix(base,base*.34+vec3(.12),stripe*.38);float ring=1.-smoothstep(.045,.085,abs(vLocal.x));base=mix(base,vec3(.94),ring*.27);float swirl=1.-smoothstep(.035,.09,abs(vLocal.z+.28*sin(vLocal.y*5.)));base=mix(base,base*.5+vec3(.25),swirl*.65);}
-float spec=pow(max(dot(reflect(-l,n),view),0.),uBall>.5?36.:16.)*(uBall>.5?.85:.06);vec3 col=base*(.54+.55*diff)+spec;if(uBall>.5)col+=.12*pow(1.-max(dot(n,view),0.),2.);col=mix(col,base,uUnlit);float fog=smoothstep(uFogRange.x,uFogRange.y,length(vWorld-uEye));gl_FragColor=vec4(mix(col,uFog,fog),1.);}`;
+float spec=pow(max(dot(reflect(-l,n),view),0.),uBall>.5?36.:16.)*(uBall>.5?.85:uBeltStyle>1.5&&uBeltStyle<3.5?.18:.06);vec3 col=base*(.54+.55*diff)+spec;if(uBeltStyle>3.5&&abs(vCol.y)>.943&&abs(vCol.y)<.98)col=mix(col,base,.55);if(uBall>.5)col+=.12*pow(1.-max(dot(n,view),0.),2.);col=mix(col,base,uUnlit);float fog=smoothstep(uFogRange.x,uFogRange.y,length(vWorld-uEye));gl_FragColor=vec4(mix(col,uFog,fog),1.);}`;
 function sphereMesh(){let m=new Mesh(),p=(a,b)=>[Math.sin(a)*Math.cos(b),Math.cos(a),Math.sin(a)*Math.sin(b)],white=[1,1,1];
  for(let i=0;i<20;i++)for(let j=0;j<28;j++){let a=i/20*PI,b=(i+1)/20*PI,c=j/28*TAU,d=(j+1)/28*TAU;let v=[p(a,c),p(b,c),p(b,d),p(a,d)];m.tri(v[0],v[2],v[1],white,[v[0],v[2],v[1]]);m.tri(v[0],v[3],v[2],white,[v[0],v[3],v[2]])}return m}
 function discMesh(){let m=new Mesh();for(let i=0;i<28;i++){let a=i/28*TAU,b=(i+1)/28*TAU;m.tri([0,0,0],[Math.cos(b),0,Math.sin(b)],[Math.cos(a),0,Math.sin(a)],[1,1,1])}return m}
@@ -56,6 +109,7 @@ function terrain(track,program=false){
  m.box(fitted?[cx,-.7,cz]:[0,-.7,0],fitted?[bw,1.4,bh]:track.length>700?[365,1.4,230]:[180,1.4,140],grass);
  if(track.length>1800)m.chunkSize=120;else if(program)m.chunkSize=32;
  let t=track,n=Math.min(t.samples.length,10000),step=t.length/n;
+ const belts=new Mesh(64),zones=beltZones(t);m.beltMesh=belts;
  // Consulta local para apoios, inclusive com traçados extensos e várias passagens em níveis diferentes.
  const cells=new Map(),key=(x,z)=>Math.floor(x/10)+':'+Math.floor(z/10);
  for(let i=0;i<t.samples.length;i+=5){const p=t.samples[i],k=key(p.x,p.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p)}
@@ -63,7 +117,7 @@ function terrain(track,program=false){
  let point=(i,x,y=0)=>t.point(i*step,x,y);
  let strip=(i,x1,x2,y,c)=>{let lo=Math.min(x1,x2),hi=Math.max(x1,x2),q=t.widthAt((i+1)*step)/t.widthAt(i*step);m.quad(point(i,lo,y),point(i,hi,y),point(i+1,hi*q,y),point(i+1,lo*q,y),c)};
  for(let i=0;i<n;i++){
-  let p=t.at(i*step),material=t.surface(i*step,0),deck=p.lift?[.13,.15,.16]:material==='grip'?[.29,.30,.32]:material==='polished'?[.17,.22,.27]:asphalt;
+  let p=t.at(i*step),material=t.surface(i*step,0),deck=material==='grip'?[.29,.30,.32]:material==='polished'?[.17,.22,.27]:asphalt;
   const W=p.width,W2=t.widthAt((i+1)*step);strip(i,-W/2,W/2,0,deck);
   let alt=(Math.floor(i*step/1.15)%2===0)?red:white;
   for(let side of [-1,1]){
@@ -91,11 +145,47 @@ function terrain(track,program=false){
     }
    }
   }
-  if(p.lift){
-   if(i%3===0)strip(i,-W/2+.4,W/2-.4,.032,[.31,.34,.35]);
-   if(i%9===0){strip(i,-.15,.15,.045,[.87,.63,.12]);}
-  }else if(i%11<5)strip(i,-.055,.055,.024,[.70,.73,.75]);
-  if(i%30===0){let q=point(i,0,-.45);let h=q[1];if(h>.4&&(!t.config.overpass||!local(q[0],q[2]).some(p=>p.y<h-4&&Math.hypot(p.x-q[0],p.z-q[2])<5.2))){m.box([q[0],h/2,q[2]],[.95,h,.95],[.34,.37,.39]);m.box([q[0],h-.13,q[2]],[Math.max(5.8,W-.8),.26,.8],[.29,.32,.35],Math.atan2(p.tx,p.tz));}}
+  // Exact belt limits and the same banked road profile as the physics.
+  const s=i*step,e=(i+1)*step;
+  let onBelt=false;
+  for(const [a,b] of zones){const lo=Math.max(a,s),hi=Math.min(b,e);if(hi<=lo+1e-6)continue;onBelt=true;
+   const half=v=>Math.max(.3,t.widthAt(v)/2-.51),blend=v=>clamp(Math.min(v-a,b-v)/Math.min(1.2,(b-a)*.25),0,1);
+   const uv=(v,x)=>[v-a,x,blend(v)];
+   belts.quad(t.point(lo,-half(lo),.014),t.point(lo,half(lo),.014),t.point(hi,half(hi),.014),t.point(hi,-half(hi),.014),[uv(lo,-1),uv(lo,1),uv(hi,1),uv(hi,-1)]);
+   for(const side of [-1,1]){
+    const f=side*(half(lo)+.1),g=side*(half(hi)+.1);
+    // Belt guides and the deeper chassis are entirely below the road surface.
+    m.quad(t.point(lo,f,-.07),t.point(hi,g,-.07),t.point(hi,g,-.58),t.point(lo,f,-.58),[.20,.24,.28]);
+   }
+  }
+  if(!onBelt&&i%11<5)strip(i,-.055,.055,.024,[.70,.73,.75]);
+ }
+ // Reinforced portals on the lifts and selected elevated curves; retain
+ // simple piers elsewhere. Each column has a footing and a cap below the deck.
+ const steel=[.24,.30,.35],flange=[.39,.44,.48],base=[.35,.37,.38];
+ for(const support of planTrackSupports(t)){
+  const {s,kind,columns}=support,p=t.at(s),ang=Math.atan2(-p.nz,p.nx);
+  for(const q of columns){
+   const h=q[1],w=kind==='portal'?.50:.84;
+   m.box([q[0],.15,q[2]],[w+.55,.30,w+.62],base,ang);
+   m.box([q[0],.35,q[2]],[w+.22,.10,w+.22],flange,ang);
+   m.box([q[0],(.4+h)/2,q[2]],[w,Math.max(.1,h-.4),w],steel,ang);
+   m.box([q[0],h-.08,q[2]],[w+.23,.16,w+.23],flange,ang);
+  }
+  if(kind==='portal'){
+   const [a,b]=columns;
+   m.beamBetween(a,b,.67,.34,steel);
+   const q=t.point(s,0,-.64),height=Math.min(1.65,Math.min(a[1],b[1])*.34);
+   for(const col of columns){const aa=[col[0],col[1]-height,col[2]],bb=col.map((v,j)=>mix(v,q[j],.60));m.beamBetween(aa,bb,.25,.24,flange)}
+  }else{
+   const q=columns[0];m.beamBetween(t.point(s,-p.width*.40,-.51),t.point(s,p.width*.40,-.51),.75,.27,steel);
+  }
+ }
+ // Drive/return drums are anchored under the surface, with flush approaches.
+ for(const [a,b] of zones)for(const s of [a,b]){
+  const width=t.widthAt(s)/2-.23;
+  m.axialCylinder(t.point(s,-width,-.32),t.point(s,width,-.32),.27,[.38,.42,.46]);
+  for(const sign of [-1,1]){const q=t.point(s,sign*width,-.34);m.box(q,[.32,.43,.45],steel,Math.atan2(-t.at(s).nz,t.at(s).nx))}
  }
  // Checkerboard timing line and start grid markings
  for(let row=0;row<2;row++)for(let col=0;col<12;col++){
@@ -425,10 +515,10 @@ function inFrustum(bounds,planes){
  return !bounds||planes.every(p=>p[3]+p[0]*bounds.center[0]+p[1]*bounds.center[1]+p[2]*bounds.center[2]+Math.abs(p[0])*bounds.half[0]+Math.abs(p[1])*bounds.half[1]+Math.abs(p[2])*bounds.half[2]>=0);
 }
 export class Renderer{
- constructor(canvas,labels,{program=false}={}){this.canvas=canvas;this.labels=labels;this.programPerformance=program;let gl=this.gl=canvas.getContext('webgl',{antialias:!program,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!gl)throw Error('WebGL indisponível neste navegador.');
+ constructor(canvas,labels,{program=false}={}){this.canvas=canvas;this.labels=labels;this.programPerformance=program;this.beltStyle=BELT_DEFAULT;let gl=this.gl=canvas.getContext('webgl',{antialias:!program,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!gl)throw Error('WebGL indisponível neste navegador.');
  const compile=(type,src)=>{let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
  let p=this.program=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,VERT));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,FRAG));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
- this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uVP','uOffset','uScale','uAngle','uSpin','uStatic','uQuat','uEye','uTint','uSecond','uThird','uFourth','uStops','uFog','uFogRange','uBall','uUnlit'])this.u[x]=gl.getUniformLocation(p,x);
+ this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uVP','uOffset','uScale','uAngle','uSpin','uStatic','uQuat','uEye','uTint','uSecond','uThird','uFourth','uStops','uFog','uFogRange','uBall','uUnlit','uBeltStyle','uBeltPhase','uBeltDetail'])this.u[x]=gl.getUniformLocation(p,x);
  this.attribs=Object.values(this.a);for(const loc of this.attribs)gl.enableVertexAttribArray(loc);
  gl.enable(gl.DEPTH_TEST);this.sphere=this.buffer(sphereMesh());
  const post=new Mesh();
@@ -437,10 +527,11 @@ export class Renderer{
  this.post=this.buffer(post);const beam=new Mesh();beam.box([0,0,0],[1,1,1],[1,1,1]);this.beam=this.buffer(beam);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.director=new BroadcastDirector();this.tvDirection=null;
  }
  buffer(m){this.boundMesh=null;let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
- setTrack(t){this.track=t;this.aerialBounds=aerialBounds(t);for(const b of this.static||[])this.gl.deleteBuffer(b.b);
+ setTrack(t){this.track=t;this.aerialBounds=aerialBounds(t);for(const b of [...(this.static||[]),...(this.beltBuffers||[])])this.gl.deleteBuffer(b.b);
   const mesh=terrain(t,this.programPerformance);this.static=[this.buffer(mesh),...[...mesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z,bounds:this.programPerformance?meshBounds(m):null}))];
+  this.beltBuffers=[...mesh.beltMesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z,bounds:meshBounds(m)}));
   this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.fixedState=null;this.director.reset();this.tvDirection=null}
- dispose(){for(const b of [...(this.static||[]),this.sphere,this.post,this.beam,this.disc,this.ring])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
+ dispose(){for(const b of [...(this.static||[]),...(this.beltBuffers||[]),this.sphere,this.post,this.beam,this.disc,this.ring])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
  draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0,quat=[0,0,0,1]){let gl=this.gl,u=this.u;if(this.boundMesh!==mesh.b){this.boundMesh=mesh.b;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);this.attribs.forEach((loc,i)=>gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12));}
  gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
  // Desloca olho e alvo pelo mesmo vetor horizontal: não muda altura,
@@ -522,9 +613,15 @@ export class Renderer{
   // selected ball alone. Small distant points are intentionally inaudible.
   const audioFrame={serial:race.serial,time:race.time,shot:mode+':'+this.camKey+':'+this.camName,matrix:vp,height:canvas.clientHeight,diameterScale:canvas.clientHeight*RADIUS/Math.tan(fov/180*PI/2),visibleIds:new Set(),rolling:[]};
   gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);gl.uniform2f(this.u.uFogRange,range.fogStart,range.fogEnd);const planes=this.programPerformance?frustumPlanes(vp):null;gl.uniform1f(this.u.uStatic,1);for(const m of this.static)if((m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<range.visibility)&&(!planes||inFrustum(m.bounds,planes)))this.draw(m);gl.uniform1f(this.u.uStatic,0);
-  // Belt slats move uphill independently of camera and paused time.
-  const t=this.track;let belts=t.belts;
-  for(let [a,b] of belts){let start=a*t.length,end=b*t.length;for(let s=start+(race.time*10.5)%2.5;s<end;s+=2.5){let p=t.at(s);if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>Math.max(400,range.visibility-130))continue;this.draw(this.disc,t.point(s,0,.065),[.16,1,Math.max(2.5,p.width/2-.6)],[.43,.46,.47],Math.atan2(p.tz,p.tx),0,0,1)}}
+  // Static mesh + moving shader phase: one draw per nearby chunk, no moving
+  // furniture or allocation per plate. Race/replay clocks also freeze on pause.
+  const t=this.track,beltPlanes=planes||frustumPlanes(vp);
+  gl.uniform1f(this.u.uBeltStyle,BELT_STYLES[beltStyle(this.beltStyle)].id);
+  gl.uniform1f(this.u.uBeltPhase,beltTravel(race.time));
+  gl.uniform1f(this.u.uBeltDetail,mobile||this.resolutionScale<.8?.5:1);
+  gl.uniform1f(this.u.uStatic,1);
+  for(const m of this.beltBuffers)if(Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<range.visibility+46&&inFrustum(m.bounds,beltPlanes))this.draw(m);
+  gl.uniform1f(this.u.uBeltStyle,0);gl.uniform1f(this.u.uStatic,0);
   for(const o of t.obstacles){
    const posts=obstaclePosts(o,race.time);
    const tint=o.type==='moving'?[1,.31,.93]:o.type==='rotor'?[.98,.45,.08]:o.type==='gate'?[.16,.68,1]:o.type==='bumpers'?[.72,.32,.94]:o.type==='sweeper'?[.98,.22,.19]:[1,.72,.12];
