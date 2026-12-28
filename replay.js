@@ -15,7 +15,7 @@ function interpolate(a,b,t){
  return {time:t,soundEvents:a.soundEvents||[],battle:(k<.5?a:b).battle,order:(k<.5?a.order:b.order).slice(),balls:a.balls.map(x=>{
   const y=b.balls.find(p=>p.id===x.id);if(!y)return x;if(x.routeId!==y.routeId)return k<.5?x:y;
   const q=x.q.map((v,i)=>lerp(v,y.q[i]*(x.q.reduce((sum,n,j)=>sum+n*y.q[j],0)<0?-1:1),k)),l=Math.hypot(...q)||1;
-  return {...(k<.5?x:y),extra:(k<.5?x:y).extra?.slice(),fallPos:(k<.5?x:y).fallPos?.slice(),s:lerp(x.s,y.s,k),x:lerp(x.x,y.x,k),h:lerp(x.h,y.h,k),...(x.fallPos&&y.fallPos?{fallPos:x.fallPos.map((v,i)=>lerp(v,y.fallPos[i],k))}:{}),v:lerp(x.v,y.v,k),q:q.map(v=>v/l)};
+  return {...(k<.5?x:y),extra:(k<.5?x:y).extra?.slice(),fallPos:(k<.5?x:y).fallPos?.slice(),s:lerp(x.s,y.s,k),x:lerp(x.x,y.x,k),h:lerp(x.h,y.h,k),...(x.fallPos&&y.fallPos?{fallPos:x.fallPos.map((v,i)=>lerp(v,y.fallPos[i],k))}:{}),v:lerp(x.v,y.v,k),vx:lerp(x.vx||0,y.vx||0,k),q:q.map(v=>v/l)};
  })};
 }
 // Coleção independente do replay ao vivo: detecta cruzamentos de posição em todo o

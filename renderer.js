@@ -520,7 +520,7 @@ export class Renderer{
   let fov=this.camera(race,mode,selected,manual,dt,w/h),range=cameraRange(mode,this.eye,this.target),vp=mul(perspective(fov/180*PI,w/h,range.near,range.far),look(this.eye,this.target));
   // Visibility for sound comes from the actual rendered shot, not the director's
   // selected ball alone. Small distant points are intentionally inaudible.
-  const audioFrame={serial:race.serial,time:race.time,shot:mode+':'+this.camKey+':'+this.camName,matrix:vp,height:canvas.clientHeight,diameterScale:canvas.clientHeight*RADIUS/Math.tan(fov/180*PI/2),visibleIds:new Set()};
+  const audioFrame={serial:race.serial,time:race.time,shot:mode+':'+this.camKey+':'+this.camName,matrix:vp,height:canvas.clientHeight,diameterScale:canvas.clientHeight*RADIUS/Math.tan(fov/180*PI/2),visibleIds:new Set(),rolling:[]};
   gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);gl.uniform2f(this.u.uFogRange,range.fogStart,range.fogEnd);const planes=this.programPerformance?frustumPlanes(vp):null;gl.uniform1f(this.u.uStatic,1);for(const m of this.static)if((m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<range.visibility)&&(!planes||inFrustum(m.bounds,planes)))this.draw(m);gl.uniform1f(this.u.uStatic,0);
   // Belt slats move uphill independently of camera and paused time.
   const t=this.track;let belts=t.belts;
@@ -563,10 +563,13 @@ export class Renderer{
    this.draw(this.sphere,pos,[RADIUS,RADIUS,RADIUS],rgb(b.color),0,0,1,0,b.q);
    // Be conservative around covered tunnels: an exterior shot cannot hear a
    // contact behind the roof, even when it projects within screen bounds.
-   if(soundPointVisible(pos,audioFrame,5)){
+   const onScreen=soundPointVisible(pos,audioFrame,5);
+   const nearby=b.status==='active'&&!b.air&&!b.fallPos&&Math.hypot(...sub(pos,this.eye))<48;
+   if(onScreen||nearby){
     const tunnel=bt.tunnelAt(b.s),center=bt.point(b.s,0,0),rel=sub(this.eye,center);
     const inside=!tunnel||(Math.abs(dot(rel,surface.side))<=p.width/2+.3&&dot(rel,surface.up)>=-.2&&dot(rel,surface.up)<5&&Math.abs(dot(rel,surface.forward))<35);
-    if(inside)audioFrame.visibleIds.add(b.id);
+    if(onScreen&&inside)audioFrame.visibleIds.add(b.id);
+    if(nearby)audioFrame.rolling.push({id:b.id,position:pos,speed:Math.hypot(b.v||0,b.vx||0),covered:!inside});
    }
    if(race.battle?.settings?.visual!==false&&b.battle&&b.status==='active'){
     const entries=Object.entries(b.battle.effects).filter(([,e])=>e.until>race.time);

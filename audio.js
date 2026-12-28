@@ -1,16 +1,39 @@
 // One Web Audio mixer per output. No physics clock or RNG is changed.
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
-export const AUDIO_DEFAULTS=Object.freeze({enabled:true,master:75,impacts:75,crowd:18,cues:55,spatial:true});
+export const AUDIO_DEFAULTS=Object.freeze({enabled:true,master:75,impacts:75,crowd:18,cues:55,rolling:15,crowdEnabled:true,rollingEnabled:true,spatial:true});
 export function audioSettings(raw={}){
  const p=raw&&typeof raw==='object'?raw:{};
- return {...Object.fromEntries(['master','impacts','crowd','cues'].map(k=>[k,typeof p[k]==='number'&&Number.isFinite(p[k])?clamp(p[k],0,100):AUDIO_DEFAULTS[k]])),enabled:p.enabled!==false,spatial:p.spatial!==false};
+ return {...Object.fromEntries(['master','impacts','crowd','cues','rolling'].map(k=>[k,typeof p[k]==='number'&&Number.isFinite(p[k])?clamp(p[k],0,100):AUDIO_DEFAULTS[k]])),enabled:p.enabled!==false,spatial:p.spatial!==false,crowdEnabled:p.crowdEnabled!==false,rollingEnabled:p.rollingEnabled!==false};
 }
-export const AUDIO_FILES={ball:Array.from({length:6},(_,i)=>'collision-'+(i+1)),wall:Array.from({length:4},(_,i)=>'wall-'+(i+1)),landing:Array.from({length:4},(_,i)=>'landing-'+(i+1)),crowd:['crowd'],cue:['buzzer']};
+export const AUDIO_FILES={ball:Array.from({length:6},(_,i)=>'collision-'+(i+1)),wall:Array.from({length:4},(_,i)=>'wall-'+(i+1)),landing:Array.from({length:4},(_,i)=>'landing-'+(i+1)),crowd:['crowd'],rolling:['rolling-table'],cue:['buzzer']};
 export const audioPosition=(position,eye,target,enabled=true)=>{
  if(!enabled||!position||!eye||!target)return {gain:1,pan:0};
  const d=position.map((v,i)=>v-eye[i]),distance=Math.hypot(...d),dx=target[0]-eye[0],dz=target[2]-eye[2],l=Math.hypot(dx,dz)||1;
  return {gain:1/(1+(distance/12)**1.7),pan:clamp((d[0]*-dz+d[2]*dx)/l/Math.max(5,distance),-1,1)};
 };
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+// A virtual microphone at the actual camera. Distance is continuous even
+// outside the viewport; direction gently attenuates sources behind the lens.
+export function rollingPosition(ball,eye,target){
+ const silent={gain:0,pan:0,rate:1};
+ if(!ball?.position||!eye||!target||ball.covered||!Number.isFinite(ball.speed)||ball.speed<=.15)return silent;
+ const d=ball.position.map((v,i)=>v-eye[i]),dist=Math.hypot(...d);
+ const f=target.map((v,i)=>v-eye[i]),len=Math.hypot(...f)||1;
+ if(!Number.isFinite(dist)||dist>=48)return silent;
+ const cosine=d.reduce((n,v,i)=>n+v*f[i],0)/(Math.max(.001,dist)*len);
+ const direction=.48+.52*smooth(-.8,.8,cosine);
+ const proximity=1/(1+(dist/8)**1.8)*(1-smooth(25,48,dist));
+ const motion=smooth(.15,3,ball.speed)*(.55+.45*smooth(3,19,ball.speed));
+ const pan=audioPosition(ball.position,eye,target,true).pan;
+ return {gain:proximity*direction*motion,pan,rate:clamp(.68+ball.speed*.035,.7,1.30)};
+}
+export function rollingMix(balls,eye,target,volume,spatial=true){
+ const sources=(balls||[]).map(b=>({id:b.id,...rollingPosition(b,eye,target)})).filter(b=>b.gain>.0005);
+ // A pack is louder than one marble, but does not grow to an overwhelming
+ // wall of sound. Individual source gains, phases and panning remain separate.
+ const total=sources.reduce((n,b)=>n+b.gain,0),scale=clamp(volume/100,0,1)*.75/Math.max(1,total/1.65);
+ return sources.map(b=>({...b,gain:b.gain*scale,pan:spatial?b.pan:0}));
+}
 export function impactGain(power){return clamp((Math.max(0,power)/6)**.7,0,1)}
 // The render pass uses the very same matrix that draws the scene. No audio for
 // events behind the camera, outside the viewport, or involving undrawn marbles.
@@ -29,7 +52,7 @@ export function visibleSoundEvent(event,frame){
 }
 export function recentSoundEvents(race,window=.55){return (race.soundEvents||[]).filter(e=>e.time<=race.time+1e-6&&e.time>=race.time-window).slice(-48)}
 export class RaceAudio{
- constructor(){this.context=null;this.buffers=new Map();this.loops=new Map();this.voices=0;this.seen=new Set();this.key=null;this.time=null;this.count=null;this.state=null;this.lastUpdate=0;this.lastTone=0;this.lastSample=new Map();this.lastShot=null;this.lastImpactAudio=new Map();this.contactVoices=new Set()}
+ constructor(){this.context=null;this.buffers=new Map();this.loops=new Map();this.voices=0;this.seen=new Set();this.key=null;this.time=null;this.count=null;this.state=null;this.lastUpdate=0;this.lastTone=0;this.lastSample=new Map();this.lastShot=null;this.lastImpactAudio=new Map();this.contactVoices=new Set();this.rollingVoices=new Map()}
  async unlock(){
   try{
    if(!this.context){
@@ -37,6 +60,7 @@ export class RaceAudio{
     const c=this.context=new Context();this.master=c.createGain();this.master.gain.value=0;
     const limiter=c.createDynamicsCompressor();limiter.threshold.value=-12;limiter.ratio.value=5;this.master.connect(limiter);limiter.connect(c.destination);
     this.impactFilter=c.createBiquadFilter();this.impactFilter.type='lowpass';this.impactFilter.frequency.value=2900;this.impactFilter.Q.value=.55;this.impactFilter.connect(this.master);
+    this.rollingFilter=c.createBiquadFilter();this.rollingFilter.type='lowpass';this.rollingFilter.frequency.value=2400;this.rollingFilter.Q.value=.45;this.rollingFilter.connect(this.master);
     const revision=import.meta.url.split('?')[1]||'';
     const names=[...new Set(Object.values(AUDIO_FILES).flat())];
     this.loading=Promise.allSettled(names.map(async name=>{const res=await fetch(new URL('audio/'+name+'.mp3'+(revision?'?'+revision:''),import.meta.url));if(!res.ok)throw Error(name);this.buffers.set(name,await c.decodeAudioData(await res.arrayBuffer()))}));
@@ -73,28 +97,60 @@ export class RaceAudio{
   if(!l)return;
   this.level(l.g,volume,.17);l.s.playbackRate.setTargetAtTime(rate,this.context.currentTime,.2);
  }
+ stopRolling(fade=.035){
+  if(!this.ready)return;
+  for(const [id,v] of this.rollingVoices)this.releaseRolling(id,v,fade);
+ }
+ releaseRolling(id,v,fade=.10){
+  const t=this.context.currentTime;this.rollingVoices.delete(id);
+  v.g.gain.cancelScheduledValues(t);v.g.gain.setTargetAtTime(0,t,fade/4);
+  try{v.s.stop(t+fade)}catch{}
+ }
+ updateRolling(frame,eye,target,settings){
+  if(!this.ready||!settings.rollingEnabled||!settings.rolling){this.stopRolling();return}
+  const c=this.context,buffer=this.buffers.get('rolling-table');
+  if(!buffer)return;
+  const sources=rollingMix(frame?.rolling,eye,target,settings.rolling,settings.spatial);
+  const active=new Set();
+  for(const b of sources){
+   if(b.gain<.0003)continue;
+   active.add(b.id);let v=this.rollingVoices.get(b.id);
+   if(!v){
+    const s=c.createBufferSource(),g=c.createGain(),p=c.createStereoPanner?.();s.buffer=buffer;s.loop=true;s.playbackRate.value=b.rate;g.gain.value=0;
+    s.connect(g);if(p){g.connect(p);p.pan.value=b.pan;p.connect(this.rollingFilter)}else g.connect(this.rollingFilter);
+    v={s,g,p};this.rollingVoices.set(b.id,v);
+    s.onended=()=>{s.disconnect();g.disconnect();p?.disconnect()};
+    s.start(0,((Number(b.id)||0)*.6180339887%1)*buffer.duration);
+   }
+   this.level(v.g,b.gain,.12);v.s.playbackRate.setTargetAtTime(b.rate,c.currentTime,.16);
+   v.p?.pan.setTargetAtTime(b.pan,c.currentTime,.12);
+  }
+  for(const [id,v] of this.rollingVoices)if(!active.has(id))this.releaseRolling(id,v);
+ }
  stopContacts(){if(!this.ready)return;const t=this.context.currentTime;for(const voice of this.contactVoices){voice.gain.gain.cancelScheduledValues(t);voice.gain.gain.setTargetAtTime(0,t,.008);try{voice.source.stop(t+.035)}catch{}}this.contactVoices.clear()}
- silence(){if(!this.ready)return;this.stopContacts();this.level(this.master,0,.04);for(const l of this.loops.values())this.level(l.g,0,.06)}
+ silence(){if(!this.ready)return;this.stopContacts();this.stopRolling();this.level(this.master,0,.04);for(const l of this.loops.values())this.level(l.g,0,.06)}
  update(view,track,renderer,settings,{key=view?.serial,replay=false,muted=false,paused=false}={}){
   if(!this.ready||!view||!track||!settings.enabled||muted){this.silence();this.time=null;return}
   const c=this.context,now=c.currentTime;if(now-this.lastUpdate<.025)return;this.lastUpdate=now;
   this.level(this.master,settings.master/100);
   const changed=key!==this.key||this.time!==null&&view.time<this.time-.1;
-  if(changed){this.stopContacts();this.key=key;this.seen.clear();this.count=null;this.state=null;this.lastShot=null;this.lastImpactAudio.clear()}
+  if(changed){this.stopContacts();this.stopRolling();this.key=key;this.seen.clear();this.count=null;this.state=null;this.lastShot=null;this.lastImpactAudio.clear()}
   const prev=this.time;this.time=view.time;
   const running=view.state==='running'&&!paused,finished=view.state==='finished'&&!replay;
   const eye=renderer?.eye,target=renderer?.target,frame=renderer?.audioFrame;
   const atmosphere=paused||view.state==='paused'?0:finished ? .55 : view.state==='running' ? (replay ? .08 : .22) : view.state==='countdown' ? .2 : 0;
-  this.loop('crowd',settings.crowd/100*atmosphere);
+  this.loop('crowd',settings.crowdEnabled===false?0:settings.crowd/100*atmosphere);
   if(!replay&&view.state==='countdown'&&!paused){const n=Math.ceil(view.countdown);if(n!==this.count&&n>=1&&n<=3){this.sample('cue',settings.cues/100*.22,0,1.22);this.count=n}}
   if(!replay&&running&&this.state==='countdown')this.sample('cue',settings.cues/100*.35,0,.84);
   this.state=view.state;
-  if(!running){this.stopContacts();return}
-  if(changed||prev===null)return;
+  if(!running){this.stopContacts();this.stopRolling();return}
   // A shot change discards pending contacts from the old view. At most 180 ms
   // of simulation history is eligible; the displayed frame is authoritative.
-  if(!frame||frame.serial!==view.serial||Math.abs(frame.time-view.time)>1e-6)return;
+  if(!frame||frame.serial!==view.serial||Math.abs(frame.time-view.time)>1e-6){this.stopRolling();return;}
   const shotChanged=this.lastShot!==frame.shot;this.lastShot=frame.shot;
+  if(shotChanged)this.stopRolling();
+  this.updateRolling(frame,eye,target,settings);
+  if(changed||prev===null)return;
   const events=(view.soundEvents||[]).filter(e=>e.time<=view.time+1e-6&&e.time>=Math.max(view.time-.18,prev-.035)&&!this.seen.has(e.seq));
   if(shotChanged){this.stopContacts();for(const e of events)this.seen.add(e.seq);return;}
   const candidates=[];
