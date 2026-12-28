@@ -200,7 +200,7 @@ $('graphicsMode').addEventListener('change',e=>{prefs.graphicsMode=e.target.valu
 $('mapToggle').onchange=e=>{prefs.showMap=e.target.checked;applyMapVisibility();save();if(prefs.showMap)drawMap()};
 $('labelsToggle').onchange=e=>{prefs.showLabels=e.target.checked;save()};
 $('battleQuick').onchange=e=>{prefs.battle=battleSettings({...prefs.battle,enabled:e.target.value==='battle'});createRace();save();toast(prefs.battle.enabled?'Marble Battle ativado · '+race.battle.capsules.length/3+' pontos de coleta':'Marble Classic ativado')};
-$('raceFormat').onchange=e=>{prefs.raceFormat=e.target.value;if(prefs.raceFormat==='combat'){prefs.driverCount=Math.max(2,prefs.driverCount)}createRace();save();if(prefs.raceFormat==='combat')toast('Combate: '+combatLaps(prefs.driverCount)+' voltas · um eliminado por volta')};
+$('raceFormat').onchange=e=>{prefs.raceFormat=e.target.value;if(prefs.raceFormat==='combat'){prefs.driverCount=Math.max(2,prefs.driverCount)}createRace();save();if(prefs.raceFormat==='combat')toast('Combate: '+combatLaps(prefs.driverCount)+' voltas · eliminação na chegada da penúltima')};
 $('laps').addEventListener('change',e=>{if(prefs.raceFormat==='combat'){e.target.value=combatLaps(prefs.driverCount);return}prefs.laps=clamp(Math.floor(+e.target.value)||5,1,30);e.target.value=prefs.laps;race.laps=prefs.laps;save();updateUI()});
 function canStartSession(){return !reviewOpen&&!replay.playing&&['ready','finished'].includes(race.state)}
 function startSession(which){

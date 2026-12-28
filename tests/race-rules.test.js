@@ -36,13 +36,56 @@ test('combate elimina uma por volta, obriga N−1 voltas e mantém classificaç�
  const r=setup({raceFormat:'combat',laps:20,driverCount:5});
  assert.equal(combatLaps(5),4);assert.equal(r.laps,4);assert.equal(new Race(track,defaultDrivers(),{raceFormat:'combat',driverCount:1}).driverCount,2);
  for(let lap=1;lap<=4;lap++){
-  const active=r.balls.filter(b=>b.status==='active');active[0].laps=lap;active[0].s=lap*track.length;r.time=lap*50;r.processRaceRules();
-  assert.equal(r.balls.filter(b=>b.status==='eliminated').length,lap);
-  assert.equal(r.combatRound,lap);
+  const active=r.balls.filter(b=>b.status==='active');
+  for(let i=0;i<active.length-1;i++){
+   const b=active[i];b.nextSensor=lap*track.sensorCount;cross(r,b,b.nextSensor,lap*50+i);r.processRaceRules();
+   const decisive=i===active.length-2;
+   assert.equal(r.balls.filter(b=>b.status==='eliminated').length,lap-(decisive?0:1));
+   assert.equal(r.combatRound,lap-(decisive?0:1));
+   if(!decisive)assert(active.every(b=>b.status==='active'));
+   r.processRaceRules();assert.equal(r.combatRound,lap-(decisive?0:1));
+  }
  }
  assert.equal(r.balls[0].status,'finished');assert.equal(r.winnerId,1);assert.deepEqual(r.standings().map(b=>b.id),[1,2,3,4,5]);
  assert.deepEqual(r.standings().slice(1).map(b=>b.eliminatedLap),[4,3,2,1]);
  const result=summarizeRace(r);assert.equal(result.raceFormat,'combat');assert.equal(result.photo,null);assert.equal(result.rows[1].status,'eliminated');
+});
+test('última pode ultrapassar a penúltima antes da chegada e sobreviver',()=>{
+ const r=setup({raceFormat:'combat'}),[a,b,c,d,e]=r.balls,L=track.length,N=track.sensorCount;
+ for(let i=0;i<3;i++){const ball=[a,b,c][i];ball.nextSensor=N;cross(r,ball,N,50+i);r.processRaceRules()}
+ Object.assign(d,{s:L-2,nextSensor:N});Object.assign(e,{s:L-3,nextSensor:N});
+ assert.equal(r.combatRound,0);assert.equal(e.status,'active');
+ // O quinto ganha a disputa: cruza em quarto, antes de d.
+ e.s=L-.001;d.s=L-.15;r.processRaceRules();assert.equal(d.status,'active');
+ cross(r,e,N,53);r.processRaceRules();
+ assert.equal(r.combatRound,1);assert.equal(d.status,'eliminated');assert.equal(e.status,'active');
+ assert.deepEqual(r.exitOrder,[d.id]);assert.equal(d.eliminatedLap,1);
+});
+test('cruzamentos no mesmo passo são decididos pelo sensor, não pela ordem ou distância após a linha',()=>{
+ const r=setup({raceFormat:'combat'}),[a,b,c,d,e]=r.balls,L=track.length,N=track.sensorCount;
+ for(let i=0;i<3;i++){const ball=[a,b,c][i];ball.nextSensor=N;cross(r,ball,N,50+i);r.processRaceRules()}
+ r.time=54;d.nextSensor=N;e.nextSensor=N;
+ // e termina o passo mais à frente, mas cruzou depois de d.
+ e.s=L+.004;r.recordCrossings(e,L-.010,.02);
+ d.s=L+.002;r.recordCrossings(d,L-.002,.02);
+ assert(d.sensorTimes[N]<e.sensorTimes[N]);assert(e.s>d.s);
+ r.processRaceRules();assert.equal(e.status,'eliminated');assert.equal(d.status,'active');
+ assert.equal(r.combatRound,1);r.processRaceRules();assert.equal(r.combatRound,1);
+});
+test('líder com voltas de vantagem não antecipa eliminações seguintes',()=>{
+ const r=setup({raceFormat:'combat'}),[a,b,c,d,e]=r.balls,N=track.sensorCount;
+ for(let lap=1;lap<=3;lap++){a.nextSensor=lap*N;cross(r,a,lap*N,50*lap);r.processRaceRules();assert.equal(r.combatRound,0)}
+ for(let i=0;i<3;i++){const ball=[b,c,d][i];ball.nextSensor=N;cross(r,ball,N,160+i);r.processRaceRules();assert.equal(r.combatRound,i===2?1:0)}
+ assert.equal(e.status,'eliminated');assert.equal(d.status,'active');
+ b.nextSensor=2*N;cross(r,b,2*N,170);r.processRaceRules();assert.equal(r.combatRound,1);
+ c.nextSensor=2*N;cross(r,c,2*N,171);r.processRaceRules();assert.equal(r.combatRound,2);assert.equal(d.status,'eliminated');
+});
+test('abandono recalcula o número de chegadas necessárias sem contar quem saiu',()=>{
+ const r=setup({raceFormat:'combat'}),[a,b,c,d,e]=r.balls,N=track.sensorCount;
+ for(let i=0;i<3;i++){const ball=[a,b,c][i];ball.nextSensor=N;cross(r,ball,N,50+i);r.processRaceRules()}
+ r.retireBall(a,'teste');r.processRaceRules();assert.equal(r.combatRound,0);
+ r.retireBall(d,'teste');r.processRaceRules();assert.equal(r.combatRound,1);
+ assert.equal(e.status,'eliminated');assert.equal(b.status,'active');assert.equal(c.status,'active');
 });
 test('combate executa corrida real até a eliminação final',()=>{
  const r=new Race(track,defaultDrivers(),{raceFormat:'combat',driverCount:5,retire:false,finishGrace:45});
