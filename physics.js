@@ -496,7 +496,7 @@ export class Race{
   const previous=this.soundContactTimes.get(key)??-Infinity;
   if(this.time-previous<.105)return;
   this.soundContactTimes.set(key,this.time);
-  this.soundEvents.push({seq:++this.soundSequence,time:this.time,kind,power,position:ballCenter(this.track,b).slice(),...details});
+  this.soundEvents.push({seq:++this.soundSequence,time:this.time,kind,power,position:ballCenter(this.track,b).slice(),ballIds:[b.id],...details});
   if(this.soundEvents.length>64)this.soundEvents.shift();
  }
  emit(kind,message,ball,details={}){if(kind==='power'&&ball&&['use','hit','defend','collect'].includes(details.action))this.sound('power',ball,1,'power:'+ball.id+':'+details.action,{action:details.action});this.events.unshift({seq:++this.eventSequence,kind,message,id:ball?.id,time:this.time,...details});this.events.length=Math.min(48,this.events.length)}
@@ -954,7 +954,7 @@ export class Race{
      const jt=Math.min(mu*j,speed/(sum+RADIUS*RADIUS*(inertiaInv(a)+inertiaInv(b))));
      const impulse=sub3(scale3(n,j),scale3(dir,jt));
      impulseBody(a,fa,scale3(impulse,-1),ra);impulseBody(b,fb,impulse,rb);if(a.air)a.vy-=impulse[1]*ia;if(b.air)b.vy+=impulse[1]*ib;
-     if(-vn>.40){this.sound('ball',a,-vn,'ball:'+Math.min(a.id,b.id)+':'+Math.max(a.id,b.id));this.impact(a,-vn,'ball');this.impact(b,-vn,'ball')}
+     if(-vn>.40){this.sound('ball',a,-vn,'ball:'+Math.min(a.id,b.id)+':'+Math.max(a.id,b.id),{ballIds:[a.id,b.id],position:pa.map((v,i)=>(v+pb[i])/2)});this.impact(a,-vn,'ball');this.impact(b,-vn,'ball')}
     }
    }
    for(let b of displaced)if(b.status==='active'){if(b.routeId)routeTransition(t,b,b.s);this.wallContact(b)}

@@ -1,3 +1,4 @@
+import {soundPointVisible} from './audio.js';
 import {trackForBall,junctionOpen,ROUTE_WIDTH} from './routes.js';
 import {POWERS} from './battle.js';
 import {obstaclePosts,obstacleBeams,obstacleWalls,POST_HEIGHT,ballCenter,gridSlot,WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
@@ -517,6 +518,9 @@ export class Renderer{
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}if(this.labels.width!==w||this.labels.height!==h){this.labels.width=w;this.labels.height=h}let ctx=this.labels.getContext('2d');ctx.clearRect(0,0,w,h);
   gl.viewport(0,0,w,h);let sky=this.track.config.theme==='desert'?[.53,.65,.72]:[.38,.52,.60];gl.clearColor(...sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   let fov=this.camera(race,mode,selected,manual,dt,w/h),range=cameraRange(mode,this.eye,this.target),vp=mul(perspective(fov/180*PI,w/h,range.near,range.far),look(this.eye,this.target));
+  // Visibility for sound comes from the actual rendered shot, not the director's
+  // selected ball alone. Small distant points are intentionally inaudible.
+  const audioFrame={serial:race.serial,time:race.time,shot:mode+':'+this.camKey+':'+this.camName,matrix:vp,height:canvas.clientHeight,diameterScale:canvas.clientHeight*RADIUS/Math.tan(fov/180*PI/2),visibleIds:new Set()};
   gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);gl.uniform2f(this.u.uFogRange,range.fogStart,range.fogEnd);const planes=this.programPerformance?frustumPlanes(vp):null;gl.uniform1f(this.u.uStatic,1);for(const m of this.static)if((m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<range.visibility)&&(!planes||inFrustum(m.bounds,planes)))this.draw(m);gl.uniform1f(this.u.uStatic,0);
   // Belt slats move uphill independently of camera and paused time.
   const t=this.track;let belts=t.belts;
@@ -557,6 +561,13 @@ export class Renderer{
    gl.uniform3fv(this.u.uThird,rgb(stops[1]||b.color));
    gl.uniform3fv(this.u.uFourth,rgb(stops[2]||b.color));
    this.draw(this.sphere,pos,[RADIUS,RADIUS,RADIUS],rgb(b.color),0,0,1,0,b.q);
+   // Be conservative around covered tunnels: an exterior shot cannot hear a
+   // contact behind the roof, even when it projects within screen bounds.
+   if(soundPointVisible(pos,audioFrame,5)){
+    const tunnel=bt.tunnelAt(b.s),center=bt.point(b.s,0,0),rel=sub(this.eye,center);
+    const inside=!tunnel||(Math.abs(dot(rel,surface.side))<=p.width/2+.3&&dot(rel,surface.up)>=-.2&&dot(rel,surface.up)<5&&Math.abs(dot(rel,surface.forward))<35);
+    if(inside)audioFrame.visibleIds.add(b.id);
+   }
    if(race.battle?.settings?.visual!==false&&b.battle&&b.status==='active'){
     const entries=Object.entries(b.battle.effects).filter(([,e])=>e.until>race.time);
     for(const [i,[key]] of entries.slice(0,3).entries()){
@@ -573,6 +584,7 @@ export class Renderer{
   // Em tomadas distantes, números se ocultam quando não há espaço. A esfera selecionada tem prioridade.
   const visible=[];markers.sort((a,b)=>Number(b.selected)-Number(a.selected)||a.id-b.id);
   for(const m of markers){if(visible.some(q=>Math.hypot(q.x-m.x,q.y-m.y)<q.r+m.r+3*ratio))continue;visible.push(m);ctx.fillStyle=m.selected?'#f8fbff':'#0b1423da';ctx.beginPath();ctx.arc(m.x,m.y,m.r,0,TAU);ctx.fill();ctx.font='700 '+Math.round((m.selected?12:10)*ratio)+'px system-ui';ctx.fillStyle=m.selected?'#0b1423':'#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(m.id,m.x,m.y+.5)}
+  this.audioFrame=audioFrame;
   return this.camName;
  }
 }
