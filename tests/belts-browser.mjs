@@ -28,6 +28,7 @@ try{
  assert.deepEqual(await page.locator('#beltStyle option').evaluateAll(options=>options.map(o=>o.value)),['rubber','metal','rollers','sport','random']);
  await page.locator('#beltStyle').selectOption('sport');
  assert.equal(await page.locator('#beltPreview').getAttribute('data-style'),'sport');
+ await page.locator('summary').filter({hasText:'Estúdio de áudio'}).click();
  await page.locator('#audio-beltEnabled').uncheck();
  await page.locator('#audio-belt').fill('37');
  await page.getByRole('button',{name:'Salvar configurações'}).click();
