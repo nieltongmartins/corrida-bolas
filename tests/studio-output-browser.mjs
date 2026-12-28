@@ -12,6 +12,7 @@ try{
  await host.waitForFunction(()=>document.querySelectorAll('#leaderboard tr').length===22);
  await host.locator('#driverCount').selectOption('4');await host.locator('#studioBtn').click();await host.locator('#studio-towerMode').selectOption('always');
  assert.equal(await host.locator('#studioPairingQR').isVisible(),false);
+ await context.addInitScript(()=>{window.programAudioStarts=0;const start=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...args){window.programAudioStarts++;return start.apply(this,args)}});
  const [tv]=await Promise.all([host.waitForEvent('popup'),host.locator('#studioOpen').click()]);tv.on('pageerror',e=>errors.push(e.message));await tv.setViewportSize({width:560,height:900});
  await tv.locator('#hud').waitFor({state:'visible',timeout:20000});
  assert.equal(await tv.locator('#hud').getAttribute('data-model'),'B');
@@ -22,6 +23,7 @@ try{
  await tv.locator('#timingTower').waitFor({state:'visible'});
  await mkdir('screenshots',{recursive:true});await tv.screenshot({path:'screenshots/studio-vertical.png'});
  assert.equal(await tv.locator('button').count(),0);assert.equal(await tv.locator('#studioPairingQR').count(),0);
+ await tv.locator('#program').click({position:{x:260,y:440}});await tv.waitForFunction(()=>document.querySelector('#program').dataset.audioEnabled==='true');
  await host.locator('#studio-format').selectOption('16:9');await tv.waitForFunction(()=>document.querySelector('#hud').dataset.model==='D');
 
  await host.locator('#studio-clean').check();await tv.locator('#hud').waitFor({state:'hidden'});
@@ -30,6 +32,8 @@ try{
  await host.locator('#studioClose').click();await host.locator('[data-mode="chase"]').click();await host.locator('#picks button').nth(1).click();await tv.waitForFunction(()=>document.querySelector('#position').textContent==='P2');
  await host.locator('#startRace').click();await tv.bringToFront();await host.waitForFunction(()=>document.querySelector('#statusDot').classList.contains('running'),null,{timeout:35000});
  await tv.waitForFunction(()=>document.querySelector('#speed').textContent!=='0 km/h',null,{timeout:30000});
+ await tv.waitForFunction(()=>window.programAudioStarts>0,null,{timeout:15000});
+ await tv.keyboard.press('m');await tv.waitForFunction(()=>document.querySelector('#program').dataset.audioEnabled==='false');
  assert.equal(await tv.locator('#signal').isVisible(),false);assert.deepEqual(errors,[]);
  await tv.close();
  // Drive a second TV with real simulation frames and explicit replay boundaries.

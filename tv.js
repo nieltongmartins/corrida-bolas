@@ -1,3 +1,4 @@
+import {RaceAudio,audioSettings} from './audio.js';
 import {trackForBall} from './routes.js';
 import {Renderer} from './renderer.js';
 import {makeTrack,formatTime} from './physics.js';
@@ -8,6 +9,17 @@ import {ProgramFrameBuffer,ProgramRateMeter,LOCAL_INTERVAL} from './studio-motio
 import {TimingEditorial,passagePage} from './studio-timing.js';
 import {joinStudio} from './studio-client.js';
 const $=id=>document.getElementById(id);
+const tvAudio=new RaceAudio();let tvSound=false;
+let audioTogglePending=false;
+async function toggleProgramAudio(){
+ if(audioTogglePending)return;audioTogglePending=true;
+ try{if(tvSound){tvSound=false;tvAudio.silence()}else tvSound=await tvAudio.unlock();
+ $('program').dataset.audioEnabled=String(tvSound);
+ }finally{audioTogglePending=false}
+}
+// Preserve the clean broadcast image: the scene itself is the audio gesture.
+$('program').addEventListener('click',toggleProgramAudio);
+document.addEventListener('keydown',e=>{if(!e.repeat&&e.key.toLowerCase()==='m')toggleProgramAudio()});
 let renderer,track,key='',frame=null,sequence=-1,lastSignal=-Infinity,lastRender=performance.now(),lastHud=0,facade={},remote=false,connected=false,trackRevision=-1,pendingFrame=null,localChannel=null,lastTick=-Infinity;
 let motion=new ProgramFrameBuffer();const meter=new ProgramRateMeter(performance.now()),editorial=new TimingEditorial();
 const wipe=new ReplayWipe(),reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');let displayedFrame=null,lastReport='',reportEpoch=0,reportSerial=-1,lastTower='',towerEpoch=performance.now(),towerSerial=-1;
@@ -136,17 +148,17 @@ if(local&&/^[a-f0-9]{32}$/.test(local)&&typeof BroadcastChannel==='function'){
 function render(now){
  if(localChannel&&now-lastTick>=LOCAL_INTERVAL){
   lastTick=now;const rate=meter.read(now);
-  localChannel.postMessage({type:'tick',...(rate?{metrics:{...rate,width:renderer?.canvas.width||0,height:renderer?.canvas.height||0}}:{})});
+  localChannel.postMessage({type:'tick',audioReady:tvSound&&tvAudio.ready,...(rate?{metrics:{...rate,width:renderer?.canvas.width||0,height:renderer?.canvas.height||0}}:{})});
  }
  const dt=Math.min(.2,Math.max(0,(now-lastRender)/1000));lastRender=now;
  if(frame&&track&&renderer){
-  if(now-lastSignal>3500){signal('Sinal interrompido · aguardando a corrida');hideGraphics();displayedFrame=null;wipe.transition=null;motion.reset()}
+  if(now-lastSignal>3500){tvAudio.silence();signal('Sinal interrompido · aguardando a corrida');hideGraphics();displayedFrame=null;wipe.transition=null;motion.reset()}
   else{
    const transition=syncProgramWipe(now),f=displayedFrame;
-   if(transition.hold){requestAnimationFrame(render);return}
+   if(transition.hold){tvAudio.silence();requestAnimationFrame(render);return}
    const sample=motion.sample(now),view=sample&&sample.serial===f.serial&&sample.replay===f.replay?sample:f,c=view.camera;
    updateFacade(facade,view);renderer.aerialZoom=c.zoom;renderer.onboardRear=c.rear;renderer.aerialPan=c.pan.slice();
-   try{renderer.render(facade,f.replay?'replay':c.mode,c.selected,c.manual,dt,f.settings.labels);meter.draw();if(transition.changed||now-lastHud>125){hud(f,now);lastHud=now}}catch(e){signal('Não foi possível exibir o quadro: '+e.message)}
+   try{renderer.render(facade,f.replay?'replay':c.mode,c.selected,c.manual,dt,f.settings.labels);meter.draw();tvAudio.update({...facade,soundEvents:view.soundEvents||[],countdown:view.countdown},track,renderer,{...audioSettings(f.audio),battle:f.audio?.battle},{key:f.serial+':'+(f.replay?f.plan?.key:'live'),replay:f.replay,paused:!!f.audioPaused,muted:!tvSound});if(transition.changed||now-lastHud>125){hud(f,now);lastHud=now}}catch(e){signal('Não foi possível exibir o quadro: '+e.message)}
   }
  }
  requestAnimationFrame(render)

@@ -1,6 +1,6 @@
 // Generates a new URL revision whenever a deployed game asset changes.
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -8,7 +8,7 @@ const read=name=>readFileSync(resolve(root,name),'utf8');
 const write=(name,value)=>writeFileSync(resolve(root,name),value);
 const {version}=JSON.parse(read('package.json'));
 if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Versão inválida no package.json');
-const modules=['app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js','replay.js','championship.js','circuits.js','routes.js','grand-prix.js','battle.js','studio-state.js','studio-timing.js','studio-motion.js','studio-host.js','studio-firebase.js','studio-qr.js','qrcode-vendor.js','studio-client.js','tv.js','remote.js'];
+const modules=['audio.js','app.js','physics.js','renderer.js','broadcast.js','playback.js','updates.js','replay.js','championship.js','circuits.js','routes.js','grand-prix.js','battle.js','studio-state.js','studio-timing.js','studio-motion.js','studio-host.js','studio-firebase.js','studio-qr.js','qrcode-vendor.js','studio-client.js','tv.js','remote.js'];
 const pages={ 'tv.html':'tv.js', 'remote.html':'remote.js' };
 const files=['style.css','studio-tv.css',...modules];
 const html=read('index.html');
@@ -22,6 +22,7 @@ const cleanPage=(html,entry)=>html.replace(/<!-- release:begin -->[\s\S]*?<!-- r
 const hash=createHash('sha256').update(version).update(normalized);
 for(const [page,entry] of Object.entries(pages))hash.update(cleanPage(read(page),entry));
 for(const file of files)hash.update('\0'+file+'\0'+read(file));
+for(const file of readdirSync(resolve(root,'audio')).filter(f=>f.endsWith('.mp3')).sort())hash.update(file).update(readFileSync(resolve(root,'audio',file)));
 const revision=version+'-'+hash.digest('hex').slice(0,12);
 const imports=Object.fromEntries(modules.map(file=>['./'+file,'./'+file+'?v='+revision]));
 const stampedBlock=[begin,
