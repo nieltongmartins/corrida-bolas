@@ -52,8 +52,9 @@ try{
  await mkdir('screenshots',{recursive:true});await page.screenshot({path:'screenshots/desktop.png'});
  assert.equal(await page.locator('#trackSelect optgroup[data-group=gp] option').count(),24);
  assert.equal(await page.locator('#trackSelect optgroup[data-group=original] option').count(),5);
+ assert.equal(await page.locator('#trackSelect optgroup[data-group=oval] option').count(),3);
  assert.match(await page.locator('#trackSelect option[value=interlagos]').textContent(),/🇧🇷.*Brasil/);
- await page.locator('#trackCatalogBtn').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),29);assert.equal(await page.locator('#catalogGroups .catalog-card[data-track=sakhir]').getAttribute('data-direction'),'CW');assert.match(await page.locator('#catalogGroups .catalog-card[data-track=sakhir]').textContent(),/Horário · 15 curvas/);assert.match(await page.locator('#catalogGroups .catalog-card[data-track=interlagos]').textContent(),/Anti-horário · 15 curvas/);
+ await page.locator('#trackCatalogBtn').click();assert.equal(await page.locator('#catalogGroups .catalog-card').count(),32);assert.equal(await page.locator('#catalogGroups .catalog-card[data-track=sakhir]').getAttribute('data-direction'),'CW');assert.match(await page.locator('#catalogGroups .catalog-card[data-track=sakhir]').textContent(),/Horário · 15 curvas/);assert.match(await page.locator('#catalogGroups .catalog-card[data-track=interlagos]').textContent(),/Anti-horário · 15 curvas/);
  await page.locator('#trackCatalog').screenshot({path:'screenshots/catalog-desktop.png'});
  await page.setViewportSize({width:390,height:844});await page.locator('#catalogSearch').fill('Monte Carlo');assert.equal(await page.locator('#catalogGroups .catalog-card[data-track=monaco]').count(),1);await page.locator('#catalogSearch').fill('japao');assert.equal(await page.locator('#catalogGroups .catalog-card').count(),1);
  await page.locator('#trackCatalog').screenshot({path:'screenshots/catalog-mobile.png'});

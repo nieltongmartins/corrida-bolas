@@ -1,3 +1,9 @@
+## V1.8.6 — Ovais de alta velocidade
+
+- Catálogo → Ovais: **Oval Sprint** (698 m, peralte de até 27°, 10 m de largura), **Oval Thunder** (1.019 m, até 30°, 11 m) e **Superoval Hyper** (1.398 m, até 32°, 12 m). Três circuitos originais em montanha, cidade e deserto.
+- Cada circuito possui duas rampas longas de velocidade de largura total, que incluem as curvas e as aproximações. Piso turquesa e chevrons indicam aceleração; o peralte é real na geometria, normal de contato e dinâmica lateral, com transições graduais. O impulso é contínuo e condicionado ao embalo e à velocidade-alvo (16,8 / 20,3 / 22,5 m/s), não uma velocidade imposta. A esteira de retorno continua na reta final.
+- As pistas são selecionadas inicialmente sem obstáculos aleatórios; o usuário pode adicioná-los nas zonas livres. Pórticos metálicos acompanham os trechos elevados e inclinados. As marcações usam malha estática, minimapas e galeria mostram os setores aceleradores. Funciona no motor e na transmissão 3D, incluindo a opção de cópia pelo editor.
+
 ## V1.8.3 — Esteiras de subida e estrutura metálica
 
 - Configurações → Esteiras e estruturas da pista: A (borracha), B (placas articuladas, padrão), C (roletes motorizados) ou D (esportiva). A opção aleatória escolhe um acabamento por prova. Persistência no navegador e JSON; a TV recebe o acabamento efetivo do operador.
