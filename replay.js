@@ -1,31 +1,32 @@
 // Replays de estados imutáveis. A reprodução nunca chama Race.step nem escreve nas esferas.
-const SAMPLE=1/24,HISTORY=10,CLIP=4.4;
+const SAMPLE=1/24,HISTORY=16,CLIP=4.4;
 export const MAX_HIGHLIGHTS=96,MAX_FLAG_CLIPS=120;
-const PRE=2.6,POST=2.1;
+const PRE=2.6,POST=2.6,PACK_GAP=1.7,PACK_SPAN=6,ARRIVAL_GAP=2.6,ARRIVAL_SPAN=10;
 const lerp=(a,b,t)=>a+(b-a)*t;
 const battleSnapshot=race=>race.battle?{settings:{visual:race.battle.settings.visual},capsules:race.battle.capsules.map(c=>({...c})),traps:race.battle.traps.map(({hitIds,...tr})=>({...tr}))}:null;
 const snapshot=(race)=>({time:race.time,soundEvents:(race.soundEvents||[]).filter(e=>e.time>=race.time-.55).slice(-32),battle:battleSnapshot(race),order:race.standings().map(b=>b.id),balls:race.balls.map(b=>({
  battle:b.battle?{inventory:b.battle.inventory.slice(),effects:Object.fromEntries(Object.entries(b.battle.effects).map(([k,e])=>[k,{...e}])),personality:b.battle.personality,last:b.battle.last}:null,
  id:b.id,name:b.name,color:b.color,extra:b.extra?.slice(),routeId:b.routeId??null,s:b.s,x:b.x,h:b.h||0,air:b.air,v:b.v,vx:b.vx,q:[...b.q],
- fallPos:b.fallPos?.slice(),retireReason:b.retireReason,status:b.status,laps:b.laps,lapStart:b.lapStart,finish:b.finish,best:b.best,last:b.last,lapSplits:b.lapSplits?.slice(),lapDelta:b.lapDelta?.slice(),lastLapSplits:b.lastLapSplits?.slice(),lastLapDelta:b.lastLapDelta?.slice(),stranded:b.stranded,eliminatedLap:b.eliminatedLap,finishReason:b.finishReason
+ fallPos:b.fallPos?.slice(),retireReason:b.retireReason,status:b.status,laps:b.laps,lapStart:b.lapStart,finish:b.finish,best:b.best,last:b.last,lapSplits:b.lapSplits?.slice(),lapDelta:b.lapDelta?.slice(),lastLapSplits:b.lastLapSplits?.slice(),lastLapDelta:b.lastLapDelta?.slice(),stranded:b.stranded,eliminatedLap:b.eliminatedLap,finishReason:b.finishReason,finishMotion:b.finishMotion?{...b.finishMotion,q:b.finishMotion.q.slice()}:null
 }))});
+const copyMotion=m=>m?{...m,q:m.q.slice()}:null;
 function interpolate(a,b,t){
- if(!b||a===b)return {...a,time:t,order:a.order.slice(),balls:a.balls.map(x=>({...x,q:x.q.slice(),extra:x.extra?.slice(),fallPos:x.fallPos?.slice()}))};
+ if(!b||a===b)return {...a,time:t,order:a.order.slice(),balls:a.balls.map(x=>({...x,q:x.q.slice(),extra:x.extra?.slice(),fallPos:x.fallPos?.slice(),finishMotion:copyMotion(x.finishMotion)}))};
  const k=Math.max(0,Math.min(1,(t-a.time)/(b.time-a.time||1)));
  return {time:t,soundEvents:a.soundEvents||[],battle:(k<.5?a:b).battle,order:(k<.5?a.order:b.order).slice(),balls:a.balls.map(x=>{
   const y=b.balls.find(p=>p.id===x.id);if(!y)return x;if(x.routeId!==y.routeId)return k<.5?x:y;
   const q=x.q.map((v,i)=>lerp(v,y.q[i]*(x.q.reduce((sum,n,j)=>sum+n*y.q[j],0)<0?-1:1),k)),l=Math.hypot(...q)||1;
-  return {...(k<.5?x:y),extra:(k<.5?x:y).extra?.slice(),fallPos:(k<.5?x:y).fallPos?.slice(),s:lerp(x.s,y.s,k),x:lerp(x.x,y.x,k),h:lerp(x.h,y.h,k),...(x.fallPos&&y.fallPos?{fallPos:x.fallPos.map((v,i)=>lerp(v,y.fallPos[i],k))}:{}),v:lerp(x.v,y.v,k),vx:lerp(x.vx||0,y.vx||0,k),q:q.map(v=>v/l)};
+  return {...(k<.5?x:y),finishMotion:copyMotion((k<.5?x:y).finishMotion),extra:(k<.5?x:y).extra?.slice(),fallPos:(k<.5?x:y).fallPos?.slice(),s:lerp(x.s,y.s,k),x:lerp(x.x,y.x,k),h:lerp(x.h,y.h,k),...(x.fallPos&&y.fallPos?{fallPos:x.fallPos.map((v,i)=>lerp(v,y.fallPos[i],k))}:{}),v:lerp(x.v,y.v,k),vx:lerp(x.vx||0,y.vx||0,k),q:q.map(v=>v/l)};
  })};
 }
 // Coleção independente do replay ao vivo: detecta cruzamentos de posição em todo o
 // pelotão, só confirma após separação sustentada, e mantém clipes de memória limitada.
 export class HighlightArchive{
  constructor(limit=MAX_HIGHLIGHTS){this.limit=limit;this.reset()}
- reset(){this.clips=[];this.previous=null;this.candidates=new Map();this.recent=new Map();this.queue=[];this.confirmed=0;this.serial=0;this.winner=null;this.discarded=0}
+ reset(){this.clips=[];this.previous=null;this.candidates=new Map();this.recent=new Map();this.queue=[];this.confirmed=0;this.serial=0;this.finishSeen=new Set();this.discarded=0}
  add(clip){
   if(clip.frames.length<2)return;
-  this.clips.push({...clip,key:clip.key||'highlight-'+(++this.serial)});
+  const stored={...clip,key:clip.key||'highlight-'+(++this.serial)};this.clips.push(stored);
   if(this.clips.length>this.limit){
    const counts=new Map();
    for(const c of this.clips)for(const id of c.ids)counts.set(id,(counts.get(id)||0)+1);
@@ -34,13 +35,27 @@ export class HighlightArchive{
    let weakest=0;for(let i=1;i<this.clips.length;i++)if(value(this.clips[i])<value(this.clips[weakest]))weakest=i;
    this.clips.splice(weakest,1);this.discarded++;
   }
-  this.clips.sort((a,b)=>a.time-b.time||b.priority-a.priority);
+  this.clips.sort((a,b)=>a.time-b.time||b.priority-a.priority);return this.clips.includes(stored)?stored:null;
  }
  select(driver=0,type='all'){
   return this.clips.filter(c=>(!driver||c.ids.includes(Number(driver)))&&(type==='all'||(type==='overtake'?c.type==='overtake':c.type===type)));
  }
- observe(frame,events,history,laps,finished=false){
-  const byId=new Map(frame.balls.map(b=>[b.id,b])),ranks=new Map(frame.order.map((id,i)=>[id,i+1])),previous=this.previous,confirmed=[];
+ queuePass(c,byId){
+  const close=g=>g.type==='overtake'&&g.lap===c.lap&&c.time-g.lastTime<=PACK_GAP&&c.time-g.time<=PACK_SPAN&&
+   (g.ids.some(id=>c.ids.includes(id))||g.ids.some(id=>c.ids.some(other=>Math.abs((byId.get(id)?.s??Infinity)-(byId.get(other)?.s??-Infinity))<=8)));
+  const group=this.queue.find(close);
+  if(!group){this.queue.push({...c,lastTime:c.time,passes:1});return}
+  group.ids=[...new Set([...group.ids,...c.ids])];group.lastTime=Math.max(group.lastTime,c.time);group.time=Math.min(group.time,c.time);
+  group.position=Math.min(group.position,c.position);group.priority=Math.max(group.priority,c.priority);group.passes++;
+  group.label='Disputa pela P'+group.position+' · '+group.passes+' ultrapassagens';
+ }
+ queueArrival(b,laps,finishLine){
+  const t=b.finish,group=this.queue.find(g=>g.type==='finish'&&g.finishLine===finishLine&&t-g.lastTime<=ARRIVAL_GAP&&t-g.time<=ARRIVAL_SPAN);
+  if(group){group.ids.push(b.id);group.lastTime=Math.max(group.lastTime,t);group.label='Chegada · '+group.ids.length+' esferas';return}
+  this.queue.push({type:'finish',ids:[b.id],time:t,lastTime:t,lap:b.laps||laps,finishLine,position:1,priority:6,label:'Chegada · '+b.name});
+ }
+ observe(frame,events,history,laps,finished=false,track=null){
+  const byId=new Map(frame.balls.map(b=>[b.id,b])),ranks=new Map(frame.order.map((id,i)=>[id,i+1])),previous=this.previous,ready=[];
   if(previous){
    const old=new Map(previous.balls.map(b=>[b.id,b])),oldRanks=new Map(previous.order.map((id,i)=>[id,i+1]));
    const active=frame.balls.filter(b=>b.status==='active'&&old.get(b.id)?.status==='active');
@@ -66,33 +81,34 @@ export class HighlightArchive{
     this.confirmed++;
     // Rapid reversals still count, but don't create nearly identical archive clips.
     if(frame.time-(this.recent.get(key)??-Infinity)<3.2)continue;
-    this.recent.set(key,frame.time);this.queue.push(c);confirmed.push(c);
+    this.recent.set(key,frame.time);this.queuePass(c,byId);
    }
   }
   this.previous=frame;
-  if(!this.winner){
-   const winner=byId.get(frame.order[0]);
-   if(winner?.status==='finished'&&Number.isFinite(winner.finish)&&events.some(e=>e.kind==='finish'&&e.id===winner.id)){
-    this.winner=winner.id;this.queue.push({type:'finish',ids:[winner.id],time:winner.finish,lap:laps,position:1,priority:6,label:'Bandeirada · '+winner.name});
-   }
+  // Every official crossing gets one archive entry, grouped when arrivals
+  // share the shot. Wide gaps start another clip (no minutes of empty track).
+  for(const b of frame.balls.filter(b=>b.status==='finished'&&Number.isFinite(b.finish)&&(!b.finishReason||track&&b.laps>0&&Math.abs(b.s-b.laps*track.length)<.35)&&!this.finishSeen.has(b.id)).sort((a,b)=>a.finish-b.finish||a.id-b.id)){
+   // Real sensor crossing; tests/imported snapshots may omit sensor metadata.
+   this.finishSeen.add(b.id);this.queueArrival(b,laps,track?0:null);
   }
   const pending=[];
   for(const c of this.queue){
-   if(!finished&&frame.time<c.time+POST){pending.push(c);continue}
-   const frames=history.filter(f=>f.time>=c.time-PRE-.05&&f.time<=c.time+POST+.05);
-   if(frames.length<2)continue;
-   // 12 Hz for archived clips; interpolation provides smooth motion. Share immutable
-   // frames between overlapping clips rather than duplicating the full race.
-   const compact=frames.filter((f,i)=>i%2===0||i===frames.length-1);
-   if(c.type==='finish'){
-    const runner=byId.get(frame.order[1]);
-    if(runner?.status==='finished'&&runner.finish-c.time<=1.4)c.ids.push(runner.id);
+   const last=c.lastTime??c.time,post=c.type==='finish'?ARRIVAL_GAP:POST;
+   if(!finished&&frame.time<last+post){pending.push(c);continue}
+   let frames=history.filter(f=>f.time>=c.time-PRE-.05&&f.time<=last+post+.05);
+   if(finished&&c.type==='finish'&&frame.balls.some(b=>c.ids.includes(b.id)&&b.finishMotion&&frame.time-b.finishMotion.at<post)){
+    // A short presentation-only tail after the final official sensor. No new
+    // simulation step, lap, collision or race time is invented.
+    const tailEnd=Math.max(frame.time,last+post);
+    if(tailEnd>frame.time+.02)frames=[...frames,{...frame,time:tailEnd,soundEvents:[]}];
    }
-   this.add({...c,frames:compact,end:compact.at(-1).time});
+   if(frames.length<2)continue;
+   const compact=frames.filter((f,i)=>i%2===0||i===frames.length-1);
+   const stored=this.add({...c,frames:compact,end:compact.at(-1).time});if(stored)ready.push(stored);
   }
   this.queue=pending;
   if(finished)this.candidates.clear();
-  return confirmed;
+  return ready;
  }
 }
 export class ReplayDirector{
@@ -131,7 +147,7 @@ export class ReplayDirector{
   }
   for(const [id,flag] of this.flagPending){
    if(race.state!=='finished'&&race.time<flag.time+2.1)continue;
-   const frames=this.frames.filter(f=>f.time>=flag.time-PRE-.05&&f.time<=flag.time+POST+.05);
+   const frames=this.frames.filter(f=>f.time>=flag.time-PRE-.05&&f.time<=flag.time+2.1+.05);
    if(frames.length>=2){
     const compact=frames.filter((f,i)=>i%2===0||i===frames.length-1);
     this.flagClips.set(id,{type:'flag',key:'flag:'+id,flagId:id,label:'Amarela S'+flag.sector+' · '+flag.name+' · '+flag.reason,ids:[flag.driverId],time:flag.time,lap:flag.lap,end:compact.at(-1).time,frames:compact,priority:4});
@@ -141,24 +157,26 @@ export class ReplayDirector{
   }
   const order=race.standings(),newEvents=race.events.filter(e=>e.seq>this.seen);
   if(newEvents.length)this.seen=Math.max(this.seen,...newEvents.map(e=>e.seq));
-  const confirmed=this.highlights.observe(frame,newEvents,this.frames,race.laps,race.state==='finished');
+  const ready=this.highlights.observe(frame,newEvents,this.frames,race.laps,race.state==='finished',race.track);
   race.overtakes=this.highlights.confirmed;
-  const livePass=confirmed.sort((a,b)=>a.position-b.position)[0];
-  if(livePass)this.offer({...livePass,priority:3},race.time);
+  const arrivals=ready.filter(c=>c.type==='finish'),pass=ready.filter(c=>c.type==='overtake').sort((a,b)=>a.position-b.position)[0];
+  // The archive and the live replay are the same clip, not duplicate recordings.
+  const live=arrivals.at(-1)||(race.time-this.lastTrigger>=14?pass:null);
+  if(live){this.latest=live;this.lastTrigger=race.time;this.pending=null}
   if(race.time>2.5){
    for(const e of newEvents){
-    if(e.kind==='impact'&&e.power>5.4&&e.id)this.offer({type:'impact',label:'Impacto · '+(order.find(b=>b.id===e.id)?.name||''),ids:[e.id],time:e.time,priority:2},race.time);
-    
+    if(e.kind==='impact'&&e.power>5.4&&e.id&&!this.highlights.queue.some(c=>c.type==='overtake'&&c.ids.includes(e.id))&&!live)
+     this.offer({type:'impact',label:'Impacto · '+(order.find(b=>b.id===e.id)?.name||''),ids:[e.id],time:e.time,priority:2},race.time);
     if(e.kind==='finish'&&e.id&&race.finishOrder.length>=2){
      const a=order[0],b=order[1];
-     if(e.id===b.id&&Number.isFinite(a.finish)&&Number.isFinite(b.finish)&&b.finish-a.finish<=.45){
-      this.offer({type:'finish',label:'Chegada · '+(b.finish-a.finish).toFixed(3)+' s',ids:[a.id,b.id],time:e.time,priority:5},race.time);
+     if(e.id===b.id&&!a.finishReason&&!b.finishReason&&a.laps===b.laps&&Number.isFinite(a.finish)&&Number.isFinite(b.finish)&&b.finish-a.finish<=.45){
       const closest=this.frames.reduce((best,f)=>Math.abs(f.time-a.finish)<Math.abs(best.time-a.finish)?f:best,this.frames[0]);
       this.photo={frame:closest,ids:[a.id,b.id]};
      }
     }
    }
   }
+  if(this.pending&&this.highlights.queue.some(c=>c.type==='overtake'&&c.ids.some(id=>this.pending.ids.includes(id))&&Math.abs(c.time-this.pending.time)<3))this.pending=null;
   if(this.pending&&(race.time>=this.pending.time+.75||race.state==='finished')){
    const event=this.pending,start=Math.max(this.frames[0].time,event.time-3.6);
    const frames=this.frames.filter(f=>f.time>=start-.06);
@@ -216,7 +234,7 @@ export class ReplayDirector{
   const {frame:f,ids}=this.photo;
   return {serial:live.serial,mode:'race',state:'running',time:f.time,laps:live.laps,battle:f.battle,balls:f.balls,soundEvents:f.soundEvents||[],
    standings:()=>f.order.map(id=>f.balls.find(b=>b.id===id)).filter(Boolean),
-   replayPlan:{kind:'replay',ids,positions:[1,2],shot:2,key:'photo-finish'}};
+   replayPlan:{kind:'replay',ids,positions:[1,2],finishLine:0,shot:2,key:'photo-finish'}};
  }
  stop(){this.playing=null}
  tick(dt,live){
@@ -226,13 +244,13 @@ export class ReplayDirector{
    if(!p.paused){p.cursor=Math.min(p.clip.end,p.cursor+delta*p.speed);if(p.cursor>=p.clip.end){p.ended=true;p.paused=true;p.autoEnd=true}}
   }else{
    p.elapsed+=delta;p.cursor=Math.min(p.clip.end,p.cursor+dt*.76);
-   if(p.elapsed>(p.clip.type==='incident'?18:7)||p.cursor>=p.clip.end&&p.elapsed>1.1){this.stop();return null}
+   if(p.elapsed>Math.max(p.clip.type==='incident'?18:7,(p.clip.end-p.clip.frames[0].time)/.76+.5)||p.cursor>=p.clip.end&&p.elapsed>1.1){this.stop();return null}
   }
   const frames=p.clip.frames;
   while(p.index+1<frames.length&&frames[p.index+1].time<=p.cursor)p.index++;
   const f=interpolate(frames[p.index],frames[p.index+1],p.cursor),ids=p.clip.ids;
   return {serial:live.serial,mode:live.mode,state:'running',time:f.time,laps:live.laps,battle:f.battle,balls:f.balls,soundEvents:f.soundEvents||[],audioPaused:!!p.paused,
    standings:()=>f.order.map(id=>f.balls.find(b=>b.id===id)).filter(Boolean),
-   replayPlan:{kind:'replay',ids,positions:ids.map(id=>f.order.indexOf(id)+1),shot:p.clip.type==='finish'?2:0,key:'replay:'+(p.clip.key||p.clip.time)}};
+   replayPlan:{kind:'replay',ids,positions:ids.map(id=>f.order.indexOf(id)+1),finishLine:p.clip.finishLine,shot:p.clip.type==='finish'?2:0,key:'replay:'+(p.clip.key||p.clip.time)}};
  }
 }

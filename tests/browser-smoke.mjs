@@ -245,10 +245,11 @@ try{
  await highlightPage.locator('#speed').selectOption('8');await highlightPage.locator('#startRace').click();
  await highlightPage.locator('#results').waitFor({state:'visible',timeout:120000});
  const official=await highlightPage.locator('#resultRows').textContent(),officialClock=await highlightPage.locator('#clock').textContent();
+ const finisherIds=await highlightPage.locator('#resultRows tr').evaluateAll(rows=>rows.filter(r=>/^\d+:\d{2}\.\d{3}$/.test(r.cells[3].textContent.trim())).map(r=>String(Number(r.querySelector('.driver-cell').textContent.trim().split(' ')[0]))));assert(finisherIds.length>0);
  await highlightPage.locator('#resultHighlights').click();await highlightPage.locator('#highlightPanel').waitFor({state:'visible'});
  assert.equal(await highlightPage.locator('#results').isVisible(),false);
  assert(await highlightPage.locator('#highlightList .highlight-card[data-type=overtake]').count()>3);
- assert.equal(await highlightPage.locator('#highlightList .highlight-card[data-type=finish]').count(),1);
+ assert(await highlightPage.locator('#highlightList .highlight-card[data-type=finish]').count()>=1);
  await highlightPage.locator('#highlightAuto').uncheck();await highlightPage.locator('#highlightSeek').fill('350');
  assert.match(await highlightPage.locator('#highlightPlay').textContent(),/Reproduzir/);
  const frozenReplay=await highlightPage.locator('#highlightSeek').inputValue();await highlightPage.waitForTimeout(300);assert.equal(await highlightPage.locator('#highlightSeek').inputValue(),frozenReplay);
@@ -266,8 +267,11 @@ try{
  assert(await highlightPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await highlightPage.locator('.broadcast').screenshot({path:'screenshots/highlights-mobile.png'});
  await highlightPage.setViewportSize({width:1440,height:960});await highlightPage.locator('.broadcast').screenshot({path:'screenshots/highlights-desktop.png'});
- await highlightPage.locator('#highlightDriver').selectOption('0');await highlightPage.locator('#highlightType').selectOption('finish');assert.equal(await highlightPage.locator('#highlightList .highlight-card').count(),1);
- assert.equal(await highlightPage.locator('#highlightNext').isDisabled(),true);
+ await highlightPage.locator('#highlightDriver').selectOption('0');await highlightPage.locator('#highlightType').selectOption('finish');const finishClips=await highlightPage.locator('#highlightList .highlight-card').count();assert(finishClips>=1);
+ assert.equal(await highlightPage.locator('#highlightNext').isDisabled(),finishClips===1);
+ // All real finishers have exactly one arrival clip, even if the field spread out.
+ for(const id of finisherIds){await highlightPage.locator('#highlightDriver').selectOption(id);assert.equal(await highlightPage.locator('#highlightList .highlight-card').count(),1,'Chegada da esfera '+id);}
+ await highlightPage.locator('#highlightDriver').selectOption('0');
  await highlightPage.locator('#highlightExit').click();await highlightPage.locator('#results').waitFor({state:'visible'});
  assert.equal(await highlightPage.locator('#resultRows').textContent(),official);
  await highlightPage.locator('#closeResults').click();await highlightPage.locator('#openHighlights').click();await highlightPage.locator('#highlightExit').click();await highlightPage.locator('#closeResults').click();

@@ -25,7 +25,7 @@ export function sanitizeCommand(c){
  return null;
 }
 export const trackDescriptor=t=>({config:t.config,seed:t.layoutSeed,quantity:t.randomCount,advanced:t.advanced,level:t.competitionLevel,mix:t.obstacleMix});
-const copyBall=b=>({air:!!b.air,id:b.id,name:b.name,color:b.color,extra:b.extra||[],routeId:b.routeId??null,s:b.s,x:b.x,h:b.h||0,v:b.v,vx:b.vx||0,q:b.q,fallPos:b.fallPos||null,status:b.status,laps:b.laps,best:Number.isFinite(b.best)?b.best:null,finish:b.finish??null,battle:b.battle?{inventory:b.battle.inventory,effects:b.battle.effects}:null});
+const copyBall=b=>({air:!!b.air,id:b.id,name:b.name,color:b.color,extra:b.extra||[],routeId:b.routeId??null,s:b.s,x:b.x,h:b.h||0,v:b.v,vx:b.vx||0,q:b.q,fallPos:b.fallPos||null,status:b.status,laps:b.laps,best:Number.isFinite(b.best)?b.best:null,finish:b.finish??null,finishMotion:b.finishMotion??null,battle:b.battle?{inventory:b.battle.inventory,effects:b.battle.effects}:null});
 // Timing uses real sensor crossings, last completed laps and official finish times.
 export function timingSnapshot(race,order=race.standings()){
  const qual=race.mode==='qual',final=race.state==='finished',out=b=>['retired','falling','eliminated'].includes(b.status);
@@ -64,14 +64,14 @@ export function makeProgramFrame(race,picture,camera,settings,plan,serial,audio=
  const battle=source.battle?{settings:{visual:source.battle.settings.visual},capsules:source.battle.capsules,traps:source.battle.traps.map(({hitIds,...t})=>t)}:null;
  // Sensor gaps are valid for live standings only. Do not display live gaps in a replay.
  const gap=(a,b)=>picture?'—':formatGap(race.gap(a,b));
- return {serial,audio,beltStyle:sanitizeBeltStyle(beltStyle),audioPaused:picture?!!picture.audioPaused:!!race.catchup,soundEvents:(source.soundEvents||[]).filter(e=>e.time<=source.time+1e-6&&e.time>=source.time-.55).slice(-32),time:source.time,state:source.state,trackName:race.track?.config?.name||'',countdown:picture?null:race.countdown,qualLaps:race.qualLaps,
+ return {serial,audio,beltStyle:sanitizeBeltStyle(beltStyle),audioPaused:picture?!!picture.audioPaused:!!race.catchup,soundEvents:(source.soundEvents||[]).filter(e=>e.time<=source.time+1e-6&&e.time>=source.time-.55).slice(-32),time:source.time,presentationTime:source.presentationTime??source.time,state:source.state,trackName:race.track?.config?.name||'',countdown:picture?null:race.countdown,qualLaps:race.qualLaps,
  timing:picture?null:timingSnapshot(race,order),crossings:picture?null:lapCrossings(race,order),result:picture?null:resultSnapshot(race,order),flags:picture?null:flagSnapshot(race),previousState:source.previousState||null,mode:source.mode,laps:source.laps,balls:source.balls.map(copyBall),order:order.map(b=>b.id),battle,
  camera:{...camera,selected:selected.id},settings,plan:picture?.replayPlan||(camera.mode==='broadcast'?plan:null),replay:!!picture,
  hud:{position:i+1,count:order.length,ahead:i>0?gap(order[i-1],selected):'—',behind:i<order.length-1?gap(selected,order[i+1]):'—',sector:race.sector(selected.s)+1}};
 }
 // Keep renderer's race identity stable; update only the read-only facade.
 export function updateFacade(target,frame){
- Object.assign(target,{soundEvents:frame.soundEvents||[],countdown:frame.countdown,serial:frame.serial,time:frame.time,state:frame.state,previousState:frame.previousState,mode:frame.mode,laps:frame.laps,balls:frame.balls,battle:frame.battle,replayPlan:frame.plan});
+ Object.assign(target,{soundEvents:frame.soundEvents||[],countdown:frame.countdown,serial:frame.serial,time:frame.time,presentationTime:frame.presentationTime??frame.time,state:frame.state,previousState:frame.previousState,mode:frame.mode,laps:frame.laps,balls:frame.balls,battle:frame.battle,replayPlan:frame.plan});
  target.standings=()=>frame.order.map(id=>target.balls.find(b=>b.id===id)).filter(Boolean);
  return target;
 }

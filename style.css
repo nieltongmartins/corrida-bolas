@@ -608,3 +608,21 @@ button[aria-expanded=true]>.panel-chevron{transform:translateY(2px) rotate(225de
 .belt-preview[data-style=random]{background:linear-gradient(135deg,#262e32 25%,#50595f 25% 50%,#8c979f 50% 75%,#27a78c 75%)}
 @media(max-width:460px){.belt-preview{width:84px;height:68px;flex-basis:84px}.belt-config{gap:8px}}
 #footerVersion{font-weight:700;color:#a4b7c9}
+
+
+/* Normal TV: temporary, translucent timing tower over the corner of the image. */
+.regular-passages{position:absolute;z-index:3;top:46px;left:9px;width:clamp(148px,23%,229px);max-height:55%;display:flex;flex-direction:column;overflow:hidden;background:rgba(10,19,28,.76);border:1px solid rgba(169,195,207,.24);border-radius:6px;color:#edf4f8;box-shadow:0 2px 10px #0003;font-variant-numeric:tabular-nums}
+.regular-passages[hidden]{display:none}
+.regular-passage-head{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 7px;background:#182937bb;border-bottom:1px solid #ffffff23;font-size:10px;letter-spacing:.035em;white-space:nowrap}
+.regular-passage-head span{color:#a9c4ce;font-size:9px}
+.regular-passage-rows{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8095a277 transparent;max-height:205px}
+.passage-row{display:grid;grid-template-columns:23px minmax(0,1fr) auto;align-items:center;gap:4px;min-height:24px;padding:3px 6px;font-size:11px;border-bottom:1px solid #ffffff12;white-space:nowrap}
+.passage-row:last-child{border-bottom:0}
+.passage-row:first-child{position:sticky;top:0;background:#182d37e6;z-index:1}
+.passage-rank{color:#b7c6cf;font-size:10px;font-weight:750}
+.passage-name{display:flex;align-items:center;gap:5px;min-width:0}
+.passage-name span{overflow:hidden;text-overflow:ellipsis}
+.passage-name .ball-dot{flex-shrink:0;width:11px;height:11px}
+.passage-row b{font-size:10px;color:#e4f8ef;font-weight:650}
+@media(max-width:760px){.regular-passages{top:35px;left:6px;width:clamp(132px,36%,179px);max-height:59%}.regular-passage-head{padding:4px 5px;font-size:9px}.passage-row{grid-template-columns:20px minmax(0,1fr) auto;min-height:21px;font-size:10px;padding:2px 4px;gap:3px}.passage-row b,.passage-rank{font-size:9px}.passage-name{gap:3px}.passage-name .ball-dot{width:9px;height:9px}}
+@media(max-height:500px) and (orientation:landscape){.regular-passages{top:35px;max-height:59%;width:clamp(140px,23%,200px)}}

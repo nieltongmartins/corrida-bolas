@@ -69,6 +69,18 @@ export function detectBattles(order,previous=[]){
 
 // Tempos de exibição em segundos reais, independentes da velocidade da simulação.
 export const TV_TIMING=Object.freeze({battle:12,leader:8,qual:10,angle:9,confirm:1.2,aftermath:4,incident:3.5,winner:4,arrival:2.5});
+export function arrivalSubjects(race,balls=race.balls||[]){
+ const length=race.track?.length;
+ if(!length||race.mode!=='race'||race.combat)return {approaching:[],recent:[]};
+ const approaching=balls.filter(b=>{
+  if(b.status!=='active'||b.laps<race.laps-1&&!(race.firstFinish!==null&&race.finishGrace>0))return false;
+  const left=(b.laps+1)*length-b.s;
+  return left>=-.1&&left<=Math.max(12,Math.min(34,Math.max(0,b.v)*1.55));
+ });
+ const recent=balls.filter(b=>b.status==='finished'&&!b.finishReason&&race.time-b.finish<=2.8);
+ return {approaching,recent};
+}
+export function arrivalWindow(race){const {approaching,recent}=arrivalSubjects(race);return approaching.length>0||recent.length>0}
 export class BroadcastDirector{
  reset(){
   this.race=null;this.serial=-1;this.current=null;this.elapsed=0;this.angleElapsed=0;this.shot=0;
@@ -107,6 +119,18 @@ export class BroadcastDirector{
   for(const b of arrivals)this.seenFinish.add(b.id);
   // A vitória tem prioridade sobre qualquer corte. As chegadas seguintes não
   // interrompem tomadas existentes e só entram se houver espaço editorial.
+  // A fixed wide arrival take precedes each actual checkered-line crossing.
+  // Keep the camera for the whole nearby group, not a cut per marble.
+  const length=race.track?.length;
+  if(length&&!race.combat){
+   const {approaching,recent}=arrivalSubjects(race,order);
+   if(approaching.length||recent.length||!live&&order.some(b=>b.status==='finished'&&!b.finishReason)){
+    const group=order.filter(b=>approaching.includes(b)||recent.includes(b));
+    const ids=(group.length?group:[order[0]]).map(b=>b.id);
+    const goal={kind:'finish',ids,positions:ids.map(id=>order.findIndex(b=>b.id===id)+1),key:'finish-line',finishLine:0};
+    return this.current?.key===goal.key?keep(goal):cut(goal);
+   }
+  }
   const winner=arrivals.find(b=>order[0]===b);
   if(winner){this.arrival=winner.id;return cut(make('finish',winner))}
   if(this.current?.kind==='finish'&&this.arrival!==null){

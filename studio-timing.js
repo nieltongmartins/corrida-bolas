@@ -37,3 +37,40 @@ export function passagePage(c,capacity){
  const rows=c.rows.length<=capacity?c.rows:[c.rows[0],...c.rows.slice(-(capacity-1))];
  return {rows,first:rows[0].rank,last:rows.at(-1).rank,pages:1,page:1};
 }
+
+
+// Passages board for the regular TV view. The sensor owns the order, never the
+// render position. Final arrivals include lapped finishers with their official
+// time/lap deficit. A long gap hides the board, then the next crossing reopens it.
+export const PASSAGE_HOLD=3600,PASSAGE_IDLE=9000;
+export function regularPassages(race){
+ if(race.mode!=='race'||!race.track?.sensorCount||!['running','finished','paused'].includes(race.state))return null;
+ const balls=race.standings(),n=race.track.sensorCount,arrived=b=>b.status==='finished'&&Number.isFinite(b.finish)&&!b.finishReason,final=!race.combat&&balls.some(arrived);
+ // If a lapped marble crosses an older lap, present that lap's own sensor
+ // order rather than silently dropping the crossing.
+ const latest=balls.filter(b=>b.laps>0&&Number.isFinite(b.sensorTimes?.[Math.min(race.laps,b.laps)*n])).map(b=>({lap:Math.min(race.laps,b.laps),at:b.sensorTimes[Math.min(race.laps,b.laps)*n]})).sort((a,b)=>b.at-a.at||b.lap-a.lap)[0];
+ const lap=latest?.lap||0;
+ if(!lap&&!final)return null;
+ const passed=final?balls.filter(arrived).map(b=>({b,at:b.finish})):
+  balls.filter(b=>Number.isFinite(b.sensorTimes?.[lap*n])).map(b=>({b,at:b.sensorTimes[lap*n]})).sort((a,b)=>a.at-b.at||a.b.id-b.b.id);
+ if(!passed.length)return null;
+ const ids=new Set(passed.map(r=>r.b.id)),pending=balls.filter(b=>!ids.has(b.id)&&['active','grid','waiting','falling'].includes(b.status)&&(!race.combat||b.status!=='falling')).length;
+ const leader=passed[0],rows=passed.map(({b,at},i)=>({id:b.id,name:b.name,color:b.color,extra:b.extra,rank:i+1,at,
+  value:i===0?formatTime(final?at:b.lapTimes?.[lap-1]??Infinity):final&&leader.b.laps>b.laps?'+'+(leader.b.laps-b.laps)+' V':formatGap({seconds:Math.max(0,at-leader.at)})}));
+ return {key:final?'finish':'lap:'+lap,lap,final,total:rows.length+pending,pending,rows,last:Math.max(...passed.map(r=>r.at))};
+}
+export class RegularPassageEditorial{
+ constructor(){this.reset()}
+ reset(){this.race=null;this.serial=null;this.signature='';this.until=0}
+ update(race,now,enabled=true){
+  if(this.race!==race||this.serial!==race.serial){this.reset();this.race=race;this.serial=race.serial}
+  const c=regularPassages(race),signature=c?c.key+':'+c.rows.map(r=>r.id+'@'+r.at).join(',')+':'+c.pending:'';
+  if(signature!==this.signature){
+   this.signature=signature;
+   // Never resurrect a stale lap merely by switching cameras.
+   if(c&&(race.time-c.last<=9||c.pending===0&&race.state==='finished'))this.until=now+(c.pending?PASSAGE_IDLE:PASSAGE_HOLD);
+   else this.until=0;
+  }
+  return enabled&&c&&now<this.until?c:null;
+ }
+}

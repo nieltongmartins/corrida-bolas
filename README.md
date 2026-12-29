@@ -279,3 +279,9 @@ A corrida utiliza amostras reais de bolinhas de gude obtidas no Freesound. Cada 
 ### Combate (V1.8.4)
 
 - A eliminação acontece na passagem da penúltima esfera ativa, preservando a disputa pela última vaga até a linha de chegada. Voltas de vantagem não provocam eliminações prematuras; o sensor desempata passagens ocorridas no mesmo passo da simulação.
+
+### Transmissão e replays (V1.8.5)
+
+- Ultrapassagens próximas no mesmo pelotão viram um clipe contínuo; os filtros incluem todos os participantes. Chegadas próximas são registradas em uma tomada fixa; chegadas espaçadas ganham um clipe separado, sem deixar participantes de fora.
+- Ao finalizar, as esferas continuam rolando e desaceleram visualmente, sem mudar a classificação, tempos ou colisões.
+- Na câmera Transmissão TV normal, placar translúcido de passagens com ordem real e diferenças para a primeira. O painel se atualiza nas passagens (incluindo a chegada final) e some alguns segundos após completar o grupo. Em caso de grandes intervalos, oculta temporariamente até a próxima passagem.

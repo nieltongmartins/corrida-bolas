@@ -17,8 +17,10 @@ test('captura ultrapassagens fora do top 8 e múltiplas simultâneas sem depende
  const [r,d]=setup();
  series(r,d,8,(t,b)=>{if(t>=3){b[9].s=b[8].s+1;b[11].s=b[10].s+1;b[1].s=b[0].s+1}});
  const clips=d.highlights.select(0,'overtake');
- assert.equal(clips.length,3);assert(clips.some(c=>c.position===1));assert(clips.some(c=>c.position===9));assert(clips.some(c=>c.position===11));
- assert.equal(r.overtakes,3);assert.deepEqual(d.highlights.select(10,'overtake').map(c=>c.ids),[[10,9]]);
+ assert.equal(clips.length,2);assert(clips.some(c=>c.position===1));
+ const group=clips.find(c=>c.position===9);assert(group);assert.equal(group.passes,2);
+ assert.deepEqual(new Set(group.ids),new Set([9,10,11,12]));
+ assert.equal(r.overtakes,3);assert.equal(d.highlights.select(10,'overtake')[0],group);assert.equal(d.highlights.select(12,'overtake')[0],group);
  for(const c of clips){assert(c.frames[0].time<c.time-2);assert(c.end>c.time+1.9);assert.equal(c.lap,1)}
 });
 test('não grava inversões rápidas nem ganho de posição por abandono ou chegada',()=>{
@@ -63,5 +65,5 @@ test('corrida real com 22 esferas grava ultrapassagens de diferentes participant
  for(let i=0;i<360/STEP&&r.state!=='finished';i++){r.step();d.capture(r)}
  assert.equal(r.state,'finished');assert.equal(r.finishOrder.length,22);
  const clips=d.highlights.select(0,'overtake');assert(clips.length>15);assert(clips.some(c=>c.position>8));assert(new Set(clips.flatMap(c=>c.ids)).size>10);
- assert.equal(d.highlights.select(0,'finish')[0].ids[0],r.finishOrder[0]);assert(d.highlights.clips.length<=MAX_HIGHLIGHTS);
+ assert.equal(d.highlights.select(0,'finish')[0].ids[0],r.finishOrder[0]);assert.deepEqual(new Set(d.highlights.select(0,'finish').flatMap(c=>c.ids)),new Set(r.finishOrder));assert(d.highlights.clips.length<=MAX_HIGHLIGHTS);
 });
