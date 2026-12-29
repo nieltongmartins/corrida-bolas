@@ -459,6 +459,19 @@ function clearLane(t,o,b,time){
  return sign*edge*.8;
 }
 export function ballCenter(track,b){return b.fallPos||trackForBall(track,b).center(b.s,b.x,b.h||0)}
+// Run-out exclusively for presentation. Official position, sensors, ranking,
+// collisions and finish times remain frozen at the timing line.
+export const FINISH_RUNOUT=4.6;
+export function finishPose(track,b,time){
+ const m=b.finishMotion;if(b.status!=='finished'||!m)return b;
+ const age=clamp((Number.isFinite(time)?time:m.at)-m.at,0,FINISH_RUNOUT),duration=4.1;
+ const u=Math.min(1,age/duration),distance=m.v*duration*(u-u*u/2);
+ const t=trackForBall(track,b),start=t.at(m.s),s=m.s+distance/Math.max(.6,(start.metric||1)*Math.sqrt(1+(start.slope||0)**2));
+ const edge=Math.max(.15,t.widthAt(s)/2-RADIUS),x=clamp(m.x+m.vx*.35*(1-Math.exp(-age/.35)),-edge,edge),f=t.frame(s,x);
+ const q=integrateOrientation(m.q,scale3(unit(cross3(f.up,f.forward)),distance/RADIUS),1);
+ return {...b,s,x,h:m.h*Math.exp(-age*3),q,v:m.v*(1-u),vx:m.vx*Math.exp(-age/.35),air:!!m.air&&age<.16,coastOpacity:1-clamp((age-3.5)/(FINISH_RUNOUT-3.5),0,1)};
+}
+
 export function gridSlot(i){return {s:-1-i*.88,x:i%2?1.48:-1.48}}
 // Velocidade admissível na curva, em m/s: raio local, inclinação e aderência.
 export function cornerSpeed(p,grip=.5){
@@ -475,7 +488,7 @@ export class Race{
   this.raceFormat=raceFormat==='combat'?'combat':'classic';this.assistance=assistance!==false;this.realisticEscape=realisticEscape===true;this.finishGrace=clamp(Number(finishGrace)||0,0,120);this.track=track;this.flagsEnabled=flags!==false;this.driverCount=Math.max(this.raceFormat==='combat'?2:1,countDrivers(driverCount));this.drivers=sanitizeDrivers(drivers).slice(0,this.driverCount);this.laps=this.raceFormat==='combat'?combatLaps(this.driverCount):clamp(Math.floor(+laps)||5,1,30);this.qualLaps=clamp(Math.floor(+qualLaps)||2,1,5);this.seed=seed;this.retire=retire;this.autoRace=autoRace===true;this.wallRestitution=clamp(+wallRestitution||.64,.15,.95);this.ballRestitution=clamp(+ballRestitution||.72,.15,.95);this.wallFriction=clamp(+wallFriction||.18,.03,.6);this.grid=[];this.serial=0;this.reset('race');
  }
  reset(mode='race'){
-  this.serial++;this.mode=mode;if(this.raceFormat==='combat')this.laps=combatLaps(this.driverCount);this.combatRound=0;this.exitOrder=[];this.winnerId=null;this.winBySurvival=false;this.firstFinish=null;this.catchup=false;this.catchupAt=null;this.allQuietSince=null;this.time=0;this.countdown=3;this.state='ready';this.events=[];this.eventSequence=0;this.soundEvents=[];this.soundSequence=0;this.soundContactTimes=new Map();this.random=rng(this.seed+(mode==='qual'?81:0));this.finishOrder=[];this.incidents=[];this.intermission=0;this.qualifiedResults=null;this.yellowUntil=[0,0,0];this.yellowFlags=[];this.flagSequence=0;this.overtakes=0;
+  this.serial++;this.mode=mode;if(this.raceFormat==='combat')this.laps=combatLaps(this.driverCount);this.combatRound=0;this.presentationTime=null;this.exitOrder=[];this.winnerId=null;this.winBySurvival=false;this.firstFinish=null;this.catchup=false;this.catchupAt=null;this.allQuietSince=null;this.time=0;this.countdown=3;this.state='ready';this.events=[];this.eventSequence=0;this.soundEvents=[];this.soundSequence=0;this.soundContactTimes=new Map();this.random=rng(this.seed+(mode==='qual'?81:0));this.finishOrder=[];this.incidents=[];this.intermission=0;this.qualifiedResults=null;this.yellowUntil=[0,0,0];this.yellowFlags=[];this.flagSequence=0;this.overtakes=0;
   if(mode==='qual')this.grid=[];
   const order=this.grid.length===this.driverCount&&mode==='race'&&this.grid.every(id=>this.drivers.some(d=>d.id===id))?this.grid:this.drivers.map(d=>d.id);
   this.balls=order.map((id,i)=>{
@@ -691,6 +704,7 @@ export class Race{
  }
  finishBall(b,time=this.time,reason=null){
   if(b.status==='finished')return;
+  if(b.status==='active'&&b.v>0&&!b.fallPos)b.finishMotion={at:this.time,s:b.s,x:b.x,h:b.h||0,v:b.v,vx:b.vx||0,q:b.q.slice(),air:!!b.air};
   b.status='finished';b.finish=time;b.v=0;b.vx=0;b.stranded=false;
   if(reason)b.finishReason=reason;
   this.finishOrder.push(b.id);
