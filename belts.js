@@ -51,13 +51,13 @@ export function planTrackSupports(track){
   for(let x=-3;x<=3;x++)for(let z=-3;z<=3;z++)for(const q of cells.get((kx+x)+':'+(kz+z))||[]){
    const d=Math.abs(q.s-wrap(s,L));if(!q.route&&Math.min(d,L-d)<Math.max(12,track.widthAt(s)*1.5))continue;
    const width=q.width/2+(q.escape?(q.room||0):0)+1.05;
-   if(q.y-width*.28-.55<p[1]&&Math.hypot(q.x-p[0],q.z-p[2])<width)return false;
+   if(q.y-width*Math.max(.28,Math.abs(q.bank||0))-.55<p[1]&&Math.hypot(q.x-p[0],q.z-p[2])<width)return false;
   }
   return true;
  };
  const out=[];let lastPortal=-Infinity;
  for(let s=4;s<L-3;){
-  const p=track.at(s),lift=zones.some(([a,b])=>s>=a&&s<=b),curved=Math.abs(p.curve)>.022&&p.y>4.4;
+  const p=track.at(s),lift=zones.some(([a,b])=>s>=a&&s<=b),curved=(Math.abs(p.curve)>.022||track.config.speedway&&Math.abs(p.bank)>.16)&&p.y>4.4;
   const offset=Math.max(.65,p.width*.34),columns=[track.point(s,-offset,-.64),track.point(s,offset,-.64)];
   const portal=(lift||curved&&s-lastPortal>=28)&&!track.tunnelAt(s)&&columns.every(q=>safe(s,q));
   if(portal){out.push({s,kind:'portal',lift,columns});lastPortal=s}

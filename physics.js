@@ -52,6 +52,7 @@ export function pieceIssue(t,f,others=[]){
   const pos=s+d,p=t.at(pos);
   if(pos<14||pos>t.length-24)return 'Muito perto da largada/grid.';
   if(p.lift)return 'Sobre uma esteira.';
+  if(p.boost>0)return 'Sobre uma rampa longa de alta velocidade.';
   if(p.escape)return 'Sobre uma área de escape.';
   if(t.tunnelAt(pos))return 'Dentro de um túnel.';
   if(Math.abs(p.curve)>.137||Math.abs(p.curve)*t.widthAt(pos)/2>.57)return 'Curva fechada: procure uma reta.';
@@ -60,7 +61,7 @@ export function pieceIssue(t,f,others=[]){
  return '';
 }
 function level(t,c){
- const end=.94, H=c.height, low=2.2;
+ const end=.94, H=c.height, low=c.speedway?7:2.2;
  if(t>=end)return H;
  if(t>=c.liftStart)return low+(H-low)*smooth((t-c.liftStart)/(end-c.liftStart));
  if(c.midLift){
@@ -69,7 +70,7 @@ function level(t,c){
   if(t<b)return H*(bottom+(top-bottom)*smooth((t-a)/(b-a)));
   return H*top-(H*top-low)*(t-b)/(c.liftStart-b);
  }
- return H-(H-low)*(.80*t/c.liftStart+.20*smooth(t/c.liftStart));
+ return H-(H-low)*(c.speedway?smooth(t/c.liftStart):.80*t/c.liftStart+.20*smooth(t/c.liftStart));
 }
 export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profileLevel='custom',obstacleSelection=null){
  const competitiveLayout=profileLevel==='competitive';
@@ -144,6 +145,39 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
   p.bank=advanced?clamp(p.curve*2.35,-.28,.28):clamp(p.curve*1.55,-.19,.19);p.lift=!!inZone(belts,p.t);
   p.escape=!!inZone(escapes,p.t);
  }
+ // Speedways: peralte físico, com transições de ~24 m. As rampas de
+ // aceleração acompanham toda a curva e suas aproximações, sem degrau ou
+ // peça de colisão. Uma faixa contínua cobre os pequenos trechos tangentes
+ // entre os dois arcos que formam cada semicircunferência.
+ const speedZones=[];
+ if(config.speedway){
+  const {radius,bankDegrees}=config.speedway,bank=Math.tan(bankDegrees*Math.PI/180);
+  const reach=Math.max(1,Math.round(12/ds)),rawBanks=samples.map(p=>clamp(p.curve*radius*bank,-bank,bank));
+  let sum=0;for(let j=-reach;j<=reach;j++)sum+=rawBanks[mod(j,n)];
+  for(let i=0;i<n;i++){
+   samples[i].bank=sum/(2*reach+1);
+   sum+=rawBanks[mod(i+reach+1,n)]-rawBanks[mod(i-reach,n)];
+  }
+  const runs=[];
+  for(const p of samples){
+   if(Math.abs(p.curve)<.005)continue;
+   const last=runs.at(-1);
+   if(last&&p.s-last[1]<=18)last[1]=p.s;
+   else runs.push([p.s,p.s]);
+  }
+  for(const [a,b] of runs){
+   // A reta final conserva a esteira lenta e uma área de grid livre.
+   const start=Math.max(15,a-45),end=Math.min(config.liftStart*length-2,b+32);
+   if(end-start<15)continue;
+   const last=speedZones.at(-1);
+   if(last&&start<=last[1])last[1]=Math.max(last[1],end);
+   else speedZones.push([start,end]);
+  }
+  for(const p of samples){
+   const zone=speedZones.find(([a,b])=>p.s>=a&&p.s<=b);
+   p.boost=zone&&!p.lift?smooth(clamp(Math.min(p.s-zone[0],zone[1]-p.s)/8,0,1)):0;
+  }
+ }
  // Limitar a extensão da brita pelo raio local, suavizando os dois ombros.
  for(let i=0;i<n;i++){
   let room=3.65;
@@ -156,6 +190,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
  function at(s){
   let u=mod(s,length)/ds,i=Math.floor(u),f=u-i,a=samples[i],b=samples[(i+1)%n],p={lift:a.lift,escape:a.escape};
   for(const k of ['x','y','z','tx','tz','nx','nz','slope','curve','bank','width'])p[k]=a[k]+(b[k]-a[k])*f;
+  if(config.speedway)p.boost=a.boost+(b.boost-a.boost)*f;
   p.t=mod(s,length)/length;return p;
  }
  function widthAt(s){return at(s).width}
@@ -172,7 +207,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
   let open=smooth(clamp(dist/5.5,0,1))*clearance/3.65;
   return {escape:true,width:widthAt(s)/2+3.65*open,open};
  }
- function frame(s,x=0,p=at(s)){const k=Math.max(.45,1-p.curve*x),forward=unit([p.tx*k,p.slope,p.tz*k]),side0=unit([p.nx,-p.bank,p.nz]),up=unit(cross3(side0,forward)),side=unit(cross3(forward,up));return {forward,side,up}}
+ function frame(s,x=0,p=at(s)){const k=Math.max(.45,1-p.curve*x),grade=p.slope-(config.speedway?x*(at(s+.16).bank-at(s-.16).bank)/.32:0),forward=unit([p.tx*k,grade,p.tz*k]),side0=unit([p.nx,-p.bank,p.nz]),up=unit(cross3(side0,forward)),side=unit(cross3(forward,up));return {forward,side,up}}
  function center(s,x=0,h=0){let p=at(s),up=frame(s,x,p).up;return [p.x+p.nx*x+up[0]*RADIUS,p.y-p.bank*x+ramp(s,x)+up[1]*RADIUS+h,p.z+p.nz*x+up[2]*RADIUS]}
  // Ilhas com duas passagens e defletores laterais. Um mesmo sorteio vale para todas as voltas.
  const obstacles=[],random=rng(layoutSeed);
@@ -181,7 +216,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
  const slots=[],junctions=features.filter(f=>f.type==='shortcut').flatMap(f=>[f.start*length,f.end*length]);
  for(let i=0;i<n;i++){
   const p=samples[i],s=p.s;
-  if(s<14||s>length-24||junctions.some(j=>Math.abs(s-j)<12)||p.lift||p.escape||(Math.abs(p.curve)>(competitiveLayout?.078:.137)||Math.abs(p.curve)*p.width/2>(competitiveLayout?.38:.57))||
+  if(s<14||s>length-24||junctions.some(j=>Math.abs(s-j)<12)||p.lift||p.escape||p.boost>0||(Math.abs(p.curve)>(competitiveLayout?.078:.137)||Math.abs(p.curve)*p.width/2>(competitiveLayout?.38:.57))||
    (competitiveLayout&&(p.width<6.5||p.slope>.025))||
    inZone(tunnels,p.t))continue;
   slots.push(i);
@@ -292,7 +327,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
  const cameraStations=[...config.cameras.map((u,i)=>({s:u*length,side:i%2?1:-1,kind:'sector',name:'Câmera '+String(i+1).padStart(2,'0')})),
   ...features.filter(f=>f.type==='camera').map((f,i)=>({s:f.start*length,side:f.side,kind:f.cameraStyle||'low',name:'Personalizada '+(i+1)})),
   ...obstacles.map((o,i)=>({s:o.s,side:o.fast===1?-1:1,kind:'obstacle',name:'Obstáculo '+(i+1)}))].sort((a,b)=>a.s-b.s);
- return attachRoutes({layoutSeed,advanced,competitionLevel:profileLevel,obstacles,widthAt,knots,cameraStations,randomCount:total,placedRandomCount:planned.length,obstacleMix:mix,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)},features);
+ return attachRoutes({layoutSeed,advanced,competitionLevel:profileLevel,speedZones,obstacles,widthAt,knots,cameraStations,randomCount:total,placedRandomCount:planned.length,obstacleMix:mix,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)},features);
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
@@ -827,7 +862,8 @@ export class Race{
    b.air=false;b.h=0;b.vy=0;
    const material=t.surface(b.s,b.x),gripFactor=material==='grip'?1.3:material==='polished'?.56:1;
    const rampSlope=t.advanced?(t.ramp(b.s+.12,b.x)-t.ramp(b.s-.12,b.x))/.24:0;
-   const grav=-9.81*(p.slope+rampSlope)/1.4,drag=(.045+.0045*b.v*b.v)*(5/b.mass),roll=(.045+.09*b.grip)*(material==='grip'?1.25:material==='polished'?.64:1);
+   const gradeSlope=p.slope-(t.config.speedway&&!t.routeGeometry?b.x*(t.at(b.s+.16).bank-t.at(b.s-.16).bank)/.32:0);
+   const grav=-9.81*(gradeSlope+rampSlope)/1.4,drag=(.045+.0045*b.v*b.v)*(5/b.mass),roll=(.045+.09*b.grip)*(material==='grip'?1.25:material==='polished'?.64:1);
    if(p.lift){b.v+=(BELT_SPEED-b.v)*dt*5;b.vx*=Math.exp(-dt*4);b.vx+=-b.x*dt*.45}
    else {
     // Vácuo de uma esfera próxima à frente.
@@ -854,6 +890,10 @@ export class Race{
      const power=gate.power??1,target=gate.type==='boost'?19:4.5;
      if(gate.type==='boost')b.v+=Math.min(9,Math.max(0,target-b.v)*2.1)*power*dt;
      else b.v-=Math.min(15,Math.max(0,b.v-target)*3.5)*power*dt;
+    }
+    if(p.boost>0&&b.v>=0&&!runoff){
+     const target=t.config.speedway.targetSpeed;
+     b.v+=p.boost*clamp((target-b.v)*2.6+resistance-grav-(draft?.55:0),0,8)*dt;
     }
     const effective=Math.max(.45,1-p.curve*b.x),outward=-p.curve*(b.v/effective)**2;
     b.vx+=(outward+9.81*p.bank-b.vx*(1.1+b.grip*2.6*gripFactor)+(this.natural?0:(this.random()-.5)*.65))*dt;
@@ -894,7 +934,7 @@ export class Race{
    if(t.advanced&&this.mode==='race'&&this.flagsEnabled&&this.yellowUntil[this.sector(b.s)]>this.time&&b.v>12)b.v-=(b.v-12)*dt*1.5;
    const maxSpeed=this.battle?this.battle.motion(this,b,dt):23;
    b.v=clamp(b.v,-7,maxSpeed);b.vx=clamp(b.vx,-11,11);
-   const grade=t.advanced?Math.sqrt(1+(p.slope+rampSlope)**2):1;
+   const grade=t.advanced?Math.sqrt(1+(gradeSlope+rampSlope)**2):1;
    b.s+=b.v*dt/(Math.max(.50,1-p.curve*b.x)*grade*(p.metric||1));b.x+=b.vx*dt;
    const jump=t.advanced?t.obstacleAt(priorS):null;
    if(jump?.type==='jump'&&b.v>5&&priorX*jump.fast>1&&Math.abs(priorX)<Math.min(3.05,t.widthAt(priorS)/2-.55)){

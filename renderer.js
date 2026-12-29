@@ -104,10 +104,10 @@ function upQuat(up){const v=cross([0,1,0],up),q=[...v,1+up[1]],d=Math.hypot(...q
 function terrain(track,program=false){
  let m=new Mesh(),theme=track.config.theme,grass=theme==='desert'?[.52,.38,.23]:theme==='city'?[.21,.30,.29]:[.17,.33,.20],asphalt=[.22,.245,.265],wall=[.24,.27,.29],white=[.92,.94,.93],red=[.83,.10,.12];
  // miniature board, landscaped flat base and support pillars
- const custom=track.config.id?.startsWith('custom-'),fitted=custom||track.routes?.length||track.config.series==='gp2025'&&track.config.coordinateScale===1,bounds=[...track.samples,...(track.routes||[]).flatMap(r=>r.points)].reduce((b,p)=>[Math.min(b[0],p.x),Math.min(b[1],p.z),Math.max(b[2],p.x),Math.max(b[3],p.z)],[Infinity,Infinity,-Infinity,-Infinity]);
+ const custom=track.config.id?.startsWith('custom-'),fitted=custom||!!track.config.speedway||track.routes?.length||track.config.series==='gp2025'&&track.config.coordinateScale===1,bounds=[...track.samples,...(track.routes||[]).flatMap(r=>r.points)].reduce((b,p)=>[Math.min(b[0],p.x),Math.min(b[1],p.z),Math.max(b[2],p.x),Math.max(b[3],p.z)],[Infinity,Infinity,-Infinity,-Infinity]);
  const cx=(bounds[0]+bounds[2])/2,cz=(bounds[1]+bounds[3])/2,bw=bounds[2]-bounds[0]+42,bh=bounds[3]-bounds[1]+42;
  m.box(fitted?[cx,-.7,cz]:[0,-.7,0],fitted?[bw,1.4,bh]:track.length>700?[365,1.4,230]:[180,1.4,140],grass);
- if(track.length>1800)m.chunkSize=120;else if(program)m.chunkSize=32;
+ if(track.length>1800||track.config.speedway)m.chunkSize=120;else if(program)m.chunkSize=32;
  let t=track,n=Math.min(t.samples.length,10000),step=t.length/n;
  const belts=new Mesh(64),zones=beltZones(t);m.beltMesh=belts;
  // Consulta local para apoios, inclusive com traçados extensos e várias passagens em níveis diferentes.
@@ -118,7 +118,11 @@ function terrain(track,program=false){
  let strip=(i,x1,x2,y,c)=>{let lo=Math.min(x1,x2),hi=Math.max(x1,x2),q=t.widthAt((i+1)*step)/t.widthAt(i*step);m.quad(point(i,lo,y),point(i,hi,y),point(i+1,hi*q,y),point(i+1,lo*q,y),c)};
  for(let i=0;i<n;i++){
   let p=t.at(i*step),material=t.surface(i*step,0),deck=material==='grip'?[.29,.30,.32]:material==='polished'?[.17,.22,.27]:asphalt;
-  const W=p.width,W2=t.widthAt((i+1)*step);strip(i,-W/2,W/2,0,deck);
+  const W=p.width,W2=t.widthAt((i+1)*step);
+  // Long powered sectors use the existing road mesh, with a smooth teal
+  // material transition. No additional collision geometry or per-frame mesh.
+  if(p.boost>0)deck=deck.map((v,j)=>mix(v,[.055,.34,.30][j],p.boost));
+  strip(i,-W/2,W/2,0,deck);
   let alt=(Math.floor(i*step/1.15)%2===0)?red:white;
   for(let side of [-1,1]){
    let edge=W/2*side,edge2=W2/2*side;
@@ -158,7 +162,18 @@ function terrain(track,program=false){
     m.quad(t.point(lo,f,-.07),t.point(hi,g,-.07),t.point(hi,g,-.58),t.point(lo,f,-.58),[.20,.24,.28]);
    }
   }
-  if(!onBelt&&i%11<5)strip(i,-.055,.055,.024,[.70,.73,.75]);
+  if(!onBelt&&!p.boost&&i%11<5)strip(i,-.055,.055,.024,[.70,.73,.75]);
+ }
+ // Directional chevrons on the real banked surface. Three lanes of static
+ // markings per row; sparse enough to remain legible from the broadcast camera.
+ for(const [a,b] of t.speedZones||[]){
+  for(let s=a+9;s<b-5;s+=8){
+   const half=t.widthAt(s)/2;
+   for(const lane of [-1,0,1]){
+    const x=lane*half*.60,w=half*.22;
+    for(const side of [-1,1])m.quad(t.point(s-.7,x+side*w,.037),t.point(s+.75,x,.037),t.point(s+1.08,x,.037),t.point(s-.37,x+side*w,.037),[.58,.94,.78]);
+   }
+  }
  }
  // Reinforced portals on the lifts and selected elevated curves; retain
  // simple piers elsewhere. Each column has a footing and a cap below the deck.

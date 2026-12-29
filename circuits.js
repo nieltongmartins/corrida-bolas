@@ -25,6 +25,20 @@ export const CROSSROADS={
   ].map(([type,start,side,power])=>({type,start,side,power}))
  ],cameras:Array.from({length:18},(_,i)=>(i+.4)/18),overpass:true
 };
+// Três ovais de velocidade originais: duas curvas semicirculares e duas
+// retas. A largada e a esteira de retorno ficam na mesma reta.
+function oval({id,name,theme,half,radius,start,height,width,bankDegrees,targetSpeed}){
+ const z=radius+2;
+ return {id,name,theme,series:'speedway',tag:'Oval de alta velocidade · peralte '+bankDegrees+'°',coordinateScale:1,
+  points:[[start,-z],[half,-z],[half,z],[-half,z],[-half,-z]],pointProfiles:Array.from({length:5},()=>({radius})),
+  roadWidth:width,height,liftStart:.86,escape:[],features:[],randomObstacles:0,
+  speedway:{bankDegrees,radius,targetSpeed},cameras:Array.from({length:16},(_,i)=>(i+.4)/16)};
+}
+export const SPEEDWAYS=[
+ oval({id:'oval-sprint',name:'Oval Sprint',theme:'mountain',half:140,radius:57,start:28,height:30,width:10,bankDegrees:27,targetSpeed:16.8}),
+ oval({id:'oval-thunder',name:'Oval Thunder',theme:'city',half:210,radius:75,start:25,height:45,width:11,bankDegrees:30,targetSpeed:20.3}),
+ oval({id:'oval-hyper',name:'Superoval Hyper',theme:'desert',half:295,radius:92,start:35,height:62,width:12,bankDegrees:32,targetSpeed:22.5})
+];
 export const EDITOR_LIMITS={points:384,features:160,length:12000,coordinate:12000};
 export const ELEMENTS={
  shortcut:{name:'Ramal alternativo (atalho / desvio)',color:'#4bd9d1',segment:true},
@@ -89,9 +103,12 @@ export function draftConfig(raw,id=raw?.id){
  for(let i=0;i<points.length;i++){
   const a=points[i],b=points[(i+1)%points.length];if(Math.hypot(a[0]-b[0],a[1]-b[1])<8)throw Error('Afaste os pontos consecutivos pelo menos 8 m, inclusive o primeiro e o último.');
  }
+ const speedway=raw.speedway&&['bankDegrees','radius','targetSpeed'].every(k=>Number.isFinite(raw.speedway[k]))?{
+  bankDegrees:clamp(raw.speedway.bankDegrees,10,35),radius:clamp(raw.speedway.radius,30,120),targetSpeed:clamp(raw.speedway.targetSpeed,12,23)
+ }:undefined;
  const pointProfiles=Array.isArray(raw.pointProfiles)?points.map((_,i)=>{
   const p=raw.pointProfiles[i]||{};
-  return {...(Number.isFinite(p.height)?{height:clamp(p.height,2,160)}:{}),...(Number.isFinite(p.width)?{width:clamp(p.width,6.5,12)}:{}),...(Number.isFinite(p.radius)?{radius:clamp(p.radius,5,60)}:{})};
+  return {...(Number.isFinite(p.height)?{height:clamp(p.height,2,160)}:{}),...(Number.isFinite(p.width)?{width:clamp(p.width,6.5,12)}:{}),...(Number.isFinite(p.radius)?{radius:clamp(p.radius,5,speedway?120:60)}:{})};
  }):undefined;
  const roadWidth=clamp(Number(raw.roadWidth)||WIDTH,6.5,12);
  const height=clamp(+raw.height||28,16,120),theme=['mountain','city','desert'].includes(raw.theme)?raw.theme:'mountain';
@@ -100,11 +117,12 @@ export function draftConfig(raw,id=raw?.id){
  if(features.filter(f=>f.type==='shortcut').length>MAX_ROUTES)throw Error('Máximo de '+MAX_ROUTES+' ramais por circuito.');
  const midLift=Array.isArray(raw.midLift)&&raw.midLift.length===2&&raw.midLift.every(Number.isFinite)&&raw.midLift[0]>0&&raw.midLift[1]>raw.midLift[0]&&raw.midLift[1]<liftStart&&features.some(f=>f.type==='lift'&&Math.abs(f.start-raw.midLift[0])<1e-6&&Math.abs(f.end-raw.midLift[1])<1e-6)?raw.midLift:undefined;
  const midLiftProfile=midLift&&Array.isArray(raw.midLiftProfile)&&raw.midLiftProfile.length===2&&raw.midLiftProfile.every(Number.isFinite)&&raw.midLiftProfile[0]>=.2&&raw.midLiftProfile[0]<raw.midLiftProfile[1]&&raw.midLiftProfile[1]<=1?[...raw.midLiftProfile]:undefined;
- return {id:typeof id==='string'&&/^custom-[a-z0-9-]{1,52}$/.test(id)?id:'custom-'+Date.now().toString(36),name,tag:'Circuito personalizado',theme,points,roadWidth,...(pointProfiles?{pointProfiles}:{}),height,liftStart,...(midLift?{midLift}:{}),...(midLiftProfile?{midLiftProfile}:{}),coordinateScale:raw.coordinateScale===1?1:undefined,escape:[],features,cameras:Array.from({length:Math.min(96,Math.max(12,Math.ceil(points.length/2)))},(_,i)=>(i+.4)/Math.min(96,Math.max(12,Math.ceil(points.length/2)))),overpass:true,randomObstacles:clamp(Math.round(Number(raw.randomObstacles??raw.obstacles)||0),0,25)};
+ return {id:typeof id==='string'&&/^custom-[a-z0-9-]{1,52}$/.test(id)?id:'custom-'+Date.now().toString(36),name,tag:'Circuito personalizado',theme,points,roadWidth,...(speedway?{speedway}:{}),...(pointProfiles?{pointProfiles}:{}),height,liftStart,...(midLift?{midLift}:{}),...(midLiftProfile?{midLiftProfile}:{}),coordinateScale:raw.coordinateScale===1?1:undefined,escape:[],features,cameras:Array.from({length:Math.min(96,Math.max(12,Math.ceil(points.length/2)))},(_,i)=>(i+.4)/Math.min(96,Math.max(12,Math.ceil(points.length/2)))),overpass:true,randomObstacles:clamp(Math.round(Number(raw.randomObstacles??raw.obstacles)||0),0,25)};
 }
 // A mesma regra usada no editor e na validação definitiva, com motivo individual.
 function sectionIssue(t,f,others){
  const L=t.length;
+ if(t.speedZones?.some(([a,b])=>f.start*L<b&&f.end*L>a)&&['shortcut','lift','escape','tunnel'].includes(f.type))return 'Trecho reservado à rampa de alta velocidade.';
  if(f.type==='shortcut')return routeIssue(t,f,others);
  if((f.end-f.start)*L<(f.type==='lift'?12:5))return 'trecho curto demais.';
  if(f.start*L<12||f.end*L>L-24)return 'muito perto da largada/grid.';

@@ -66,7 +66,8 @@ export function trackLabel(c){const m=GP_METADATA[c.id];return m?m.flag+' '+c.na
 export function trackGroups(tracks){
  const order=new Map(GP_CALENDAR.map(c=>[c.id,c.round]));
  const gp=tracks.filter(c=>order.has(c.id)).sort((a,b)=>order.get(a.id)-order.get(b.id));
- const originals=tracks.filter(c=>!order.has(c.id)&&!c.id.startsWith('custom-'));
+ const oval=tracks.filter(c=>c.id.startsWith('oval-'));
+ const originals=tracks.filter(c=>!order.has(c.id)&&!c.id.startsWith('custom-')&&!c.id.startsWith('oval-'));
  const custom=tracks.filter(c=>c.id.startsWith('custom-')).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
- return [{id:'gp',label:'Grandes Prêmios · 2025',tracks:gp},{id:'original',label:'Circuitos originais Arena',tracks:originals},{id:'custom',label:'Meus circuitos personalizados',tracks:custom}];
+ return [{id:'gp',label:'Grandes Prêmios · 2025',tracks:gp},{id:'original',label:'Circuitos originais Arena',tracks:originals},...(oval.length?[{id:'oval',label:'Ovais de alta velocidade',tracks:oval}]:[]),{id:'custom',label:'Meus circuitos personalizados',tracks:custom}];
 }

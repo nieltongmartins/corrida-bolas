@@ -10,7 +10,7 @@ import {createUpdateController} from './updates.js';
 import {ReplayDirector} from './replay.js';
 import {RegularPassageEditorial} from './studio-timing.js';
 import {trackForBall} from './routes.js';
-import {VIADUCT,CROSSROADS,generateCircuitFromSketch,validateCircuit,draftConfig,defaultFeatures,worldPoints,ELEMENTS,EDITOR_LIMITS,inspectFeatures,suggestPlacement,autoPieces} from './circuits.js';
+import {VIADUCT,CROSSROADS,SPEEDWAYS,generateCircuitFromSketch,validateCircuit,draftConfig,defaultFeatures,worldPoints,ELEMENTS,EDITOR_LIMITS,inspectFeatures,suggestPlacement,autoPieces} from './circuits.js';
 import {GP_METADATA,trackGroups,trackLabel,directionLabel} from './grand-prix.js';
 import {DEFAULT_POINTS,MAX_ROUNDS,parsePoints,makeSeason,summarizeRace,scoreRound,seasonStandings,emptyArchive,archiveResult,refreshPendingGPLayouts} from './championship.js';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), STORAGE='arena-marble-racing-v1';
@@ -21,7 +21,7 @@ let customTracks=[];
 for(const config of (Array.isArray(readJSON(CUSTOM_KEY,[]))?readJSON(CUSTOM_KEY,[]):[]).slice(0,16)){
  try{if(/^custom-/.test(config?.id))customTracks.push({...validateCircuit(config,{id:config.id,obstacles:0}).config,randomObstacles:config.randomObstacles})}catch{}
 }
-const catalog=()=>[...ALL_TRACKS,VIADUCT,CROSSROADS,...customTracks];
+const catalog=()=>[...ALL_TRACKS,VIADUCT,CROSSROADS,...SPEEDWAYS,...customTracks];
 let archive=readJSON(ARCHIVE_KEY,emptyArchive());
 if(!archive||!Array.isArray(archive.history)||!Array.isArray(archive.records)||!Array.isArray(archive.previous))archive=emptyArchive();
 const persistArchive=()=>writeJSON(ARCHIVE_KEY,archive);
@@ -118,6 +118,7 @@ function updateOptions(){
  const counts=track.obstacles.reduce((m,o)=>{m[o.type]=(m[o.type]||0)+1;return m},{});
  $('courseInfo').textContent=track.obstacles.length?
   Object.entries({boost:'rampas aceleradoras',brake:'rampas desaceleradoras',pin:'pinos fixos',moving:'móveis',deflector:'defletores',fork:'bifurcações',jump:'rampas de salto',rotor:'giradores',gate:'portões',chicane:'chicanes',bumpers:'trios elásticos',sweeper:'braços oscilantes'}).filter(([k])=>counts[k]).map(([k,label])=>counts[k]+' '+label).join(' · '):'Pista livre';
+ if(track.speedZones?.length)$('courseInfo').textContent=track.speedZones.length+' rampas longas de aceleração · '+Math.round(track.speedZones.reduce((n,[a,b])=>n+b-a,0))+' m · '+(track.obstacles.length?$('courseInfo').textContent:'sem obstáculos');
  $('routeKey').hidden=!track.obstacles.length&&!track.routes?.length;$('shortcutKey').hidden=!track.routes?.length;
  $('trackName').textContent=track.config.name;const gp=GP_METADATA[track.config.id];$('trackFlag').hidden=!gp;$('trackFlag').textContent=gp?.flag||'';$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.belts.length+' '+(track.belts.length===1?'esteira mecânica':'esteiras mecânicas'))+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos'+(track.placedRandomCount<track.randomCount?' ('+track.placedRandomCount+' de '+track.randomCount+' aleatórios solicitados; limite seguro)':'')+(track.obstacles.some(o=>o.manual)?' ('+track.obstacles.filter(o=>o.manual).length+' fixados no editor)':'');$('entryCount').textContent=prefs.driverCount+' inscrições';if(race.battle)$('trackMeta').textContent+=' · '+race.battle.capsules.length/3+' pontos de poder'+(race.battle.capsules.length/3<prefs.battle.rows&&prefs.battle.automatic?' (limite seguro)':'');
 }
@@ -139,7 +140,7 @@ $('selectedDriver').addEventListener('change',e=>{selected=+e.target.value;updat
 function chooseTrack(id){
  const previous=prefs,config=catalog().find(t=>t.id===id);
  if(!config)return false;
- if(config.id.startsWith('custom-')&&Number.isInteger(config.randomObstacles))prefs=settingsFrom({...prefs,obstacles:config.randomObstacles});
+ if((config.id.startsWith('custom-')||config.speedway)&&Number.isInteger(config.randomObstacles))prefs=settingsFrom({...prefs,obstacles:config.randomObstacles});
  if(!setTrack(id)){prefs=previous;updateOptions();return false}return true;
 }
 $('trackSelect').addEventListener('change',e=>chooseTrack(e.target.value));
@@ -158,7 +159,7 @@ function trackPreview(c){
  const scale=Math.min(206/Math.max(1,bounds[1]-bounds[0]),91/Math.max(1,bounds[3]-bounds[2]));
  const points=samples.map(p=>[110+(p.x-(bounds[0]+bounds[1])/2)*scale,55+(p.z-(bounds[2]+bounds[3])/2)*scale]);
  const start=t.at(0),arrow=t.at(t.length*.035);
- const result={points,routes:(t.routes||[]).map(r=>({delta:r.delta,points:r.points.map(p=>[110+(p.x-(bounds[0]+bounds[1])/2)*scale,55+(p.z-(bounds[2]+bounds[3])/2)*scale])})),length:Math.round(t.length),tunnel:t.tunnels.length>0,start:[points[0][0],points[0][1],start.tx,start.tz],arrow:[110+(arrow.x-(bounds[0]+bounds[1])/2)*scale,55+(arrow.z-(bounds[2]+bounds[3])/2)*scale,arrow.tx,arrow.tz]};catalogPreviews.set(c,result);return result;
+ const result={points,speedZones:t.speedZones.map(([a,b])=>{const n=Math.ceil((b-a)/3);return Array.from({length:n+1},(_,i)=>{const p=t.at(a+(b-a)*i/n);return [110+(p.x-(bounds[0]+bounds[1])/2)*scale,55+(p.z-(bounds[2]+bounds[3])/2)*scale]})}),routes:(t.routes||[]).map(r=>({delta:r.delta,points:r.points.map(p=>[110+(p.x-(bounds[0]+bounds[1])/2)*scale,55+(p.z-(bounds[2]+bounds[3])/2)*scale])})),length:Math.round(t.length),tunnel:t.tunnels.length>0,start:[points[0][0],points[0][1],start.tx,start.tz],arrow:[110+(arrow.x-(bounds[0]+bounds[1])/2)*scale,55+(arrow.z-(bounds[2]+bounds[3])/2)*scale,arrow.tx,arrow.tz]};catalogPreviews.set(c,result);return result;
 }
 // Bandeirada e seta usam a tangente real do motor; nunca uma direção estimada pela imagem.
 function courseMarker(ctx,x,y,tx,tz,arrow=false){
@@ -171,6 +172,7 @@ function previewCanvas(c,data){
  const el=document.createElement('canvas');el.width=440;el.height=220;el.setAttribute('aria-hidden','true');const ctx=el.getContext('2d');
  if(!ctx||!data)return el;ctx.scale(2,2);ctx.beginPath();data.points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.lineJoin='round';ctx.lineCap='round';
  ctx.strokeStyle='#43596a';ctx.lineWidth=6;ctx.stroke();ctx.strokeStyle='#d8e6ed';ctx.lineWidth=2.5;ctx.stroke();
+ for(const zone of data.speedZones||[]){ctx.beginPath();zone.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle='#35dfb2';ctx.lineWidth=2.5;ctx.stroke()}
  for(const r of data.routes||[]){ctx.beginPath();r.points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle=r.delta<0?'#35dfb2':'#ffc35f';ctx.lineWidth=1.8;ctx.stroke()}
  courseMarker(ctx,...data.start);courseMarker(ctx,...data.arrow,true);return el;
 }
@@ -186,7 +188,7 @@ function renderTrackCatalog(){
    let data;try{data=trackPreview(c)}catch{}
    const head=document.createElement('span'),flag=document.createElement('span'),label=document.createElement('strong'),detail=document.createElement('small');
    head.className='catalog-card-head';flag.className='catalog-flag';flag.textContent=m?.flag||'◈';flag.setAttribute('aria-hidden','true');label.textContent=c.name;head.append(flag,label);
-   detail.textContent=(m?String(m.round).padStart(2,'0')+' · '+m.country:c.id.startsWith('custom-')?'Personalizado':'Arena original')+(data?' · '+data.length+' m':'')+(m&&directionLabel(c)?' · '+directionLabel(c)+' · '+c.turns.length+' curvas':'');
+   detail.textContent=(m?String(m.round).padStart(2,'0')+' · '+m.country:c.id.startsWith('custom-')?'Personalizado':c.speedway?'Peralte '+c.speedway.bankDegrees+'°':'Arena original')+(data?' · '+data.length+' m':'')+(m&&directionLabel(c)?' · '+directionLabel(c)+' · '+c.turns.length+' curvas':'');
    btn.append(head,previewCanvas(c,data),detail);btn.onclick=()=>{if(chooseTrack(c.id))$('trackCatalog').close();else $('catalogStatus').textContent='Não foi possível carregar esta pista com a configuração atual.'};grid.append(btn)
   }
   section.append(title,grid);root.append(section)
@@ -863,7 +865,7 @@ function drawMap(picture=race){
   const scale=Math.min((w-24)/(maxX-minX),(h-24)/(maxZ-minZ)),x=p=>w/2+(p.x-(minX+maxX)/2)*scale,y=p=>h/2+(p.z-(minZ+maxZ)/2)*scale;
   const bg=document.createElement('canvas');bg.width=w;bg.height=h;const g=bg.getContext('2d');g.beginPath();samples.forEach((p,i)=>i?g.lineTo(x(p),y(p)):g.moveTo(x(p),y(p)));g.closePath();g.strokeStyle='#d9e5ee';g.lineWidth=8;g.lineJoin='round';g.stroke();g.strokeStyle='#526477';g.lineWidth=4;g.stroke();
   for(const r of track.routes||[]){g.beginPath();r.points.forEach((p,i)=>i?g.lineTo(x(p),y(p)):g.moveTo(x(p),y(p)));g.strokeStyle=r.delta<0?'#35dfb2':'#ffc35f';g.lineWidth=2.5;g.stroke()}
-  for(let i=0;i<samples.length;i+=3){let p=samples[i];if(p.lift){g.fillStyle='#ffcf62';g.fillRect(x(p)-1,y(p)-1,2,2)}}
+  for(let i=0;i<samples.length;i+=3){let p=samples[i];if(p.lift||p.boost>0){g.fillStyle=p.lift?'#ffcf62':'#35dfb2';g.fillRect(x(p)-1,y(p)-1,2,2)}}
   for(const o of track.obstacles){
    const fork=track.at(o.s);g.fillStyle=ELEMENTS[o.type]?.color||'#35dfb2';const size=['fork','jump','chicane'].includes(o.type)?5:3;g.fillRect(x(fork)-size/2,y(fork)-size/2,size,size);
   }
@@ -974,15 +976,15 @@ $('backupArchive').onclick=()=>downloadJSON({version:1,...archive},'arena-marble
 
 // Studio: coordenadas em metros independentes do zoom, peças ancoradas ao progresso da volta.
 let editorSketch=false,sketchOrder=[];
-let editorPoints=[],editorFeatures=[],editorValidated=null,editorGeometry=null,editorBaseMidLift,editorBaseMidLiftProfile,selectedElement=-1,editorTool='draw',pendingStart=null,historyEditor=[],editorProfiles=[],editorIssues=[],selectedPoint=-1,placingElement=false,movingElement=false,previewRenderer=null,previewTrack=null,previewTimer=null,previewAngle=.8;
+let editorPoints=[],editorFeatures=[],editorValidated=null,editorGeometry=null,editorBaseMidLift,editorBaseMidLiftProfile,editorSpeedway,selectedElement=-1,editorTool='draw',pendingStart=null,historyEditor=[],editorProfiles=[],editorIssues=[],selectedPoint=-1,placingElement=false,movingElement=false,previewRenderer=null,previewTrack=null,previewTimer=null,previewAngle=.8;
 const editor=$('editorCanvas'),ec=editor.getContext('2d'),EW=editor.width,EH=editor.height;
 const view={x:0,z:0,zoom:2};let gesture=null,touches=new Map();
 const zoomLimit=v=>clamp(v,.018,16),toScreen=([x,z])=>[EW/2+(x-view.x)*view.zoom,EH/2+(z-view.z)*view.zoom];
 const fromScreen=(x,y)=>[view.x+(x-EW/2)/view.zoom,view.z+(y-EH/2)/view.zoom].map(v=>Math.round(v*1000)/1000);
 const note=m=>$('editorNote').textContent=m;
 const clone=v=>JSON.parse(JSON.stringify(v));
-function snapshot(){historyEditor.push({points:clone(editorPoints),profiles:clone(editorProfiles),features:clone(editorFeatures),midLift:editorBaseMidLift,midLiftProfile:editorBaseMidLiftProfile,width:$('editorWidth').value,sketch:editorSketch,order:sketchOrder.slice(),height:$('editorHeight').value,lift:$('editorLiftStart').value,name:$('editorName').value,theme:$('editorTheme').value,obstacles:$('editorObstacles').value});if(historyEditor.length>50)historyEditor.shift()}
-function editorInput(){return {name:$('editorName').value,points:editorPoints,pointProfiles:editorProfiles,roadWidth:+$('editorWidth').value,coordinateScale:1,height:+$('editorHeight').value,theme:$('editorTheme').value,liftStart:+$('editorLiftStart').value/100,midLift:editorBaseMidLift,midLiftProfile:editorBaseMidLiftProfile,features:editorFeatures,randomObstacles:clamp(Math.round(+$('editorObstacles').value)||0,0,25)}}
+function snapshot(){historyEditor.push({points:clone(editorPoints),profiles:clone(editorProfiles),features:clone(editorFeatures),midLift:editorBaseMidLift,midLiftProfile:editorBaseMidLiftProfile,speedway:editorSpeedway,width:$('editorWidth').value,sketch:editorSketch,order:sketchOrder.slice(),height:$('editorHeight').value,lift:$('editorLiftStart').value,name:$('editorName').value,theme:$('editorTheme').value,obstacles:$('editorObstacles').value});if(historyEditor.length>50)historyEditor.shift()}
+function editorInput(){return {name:$('editorName').value,points:editorPoints,pointProfiles:editorProfiles,roadWidth:+$('editorWidth').value,coordinateScale:1,height:+$('editorHeight').value,theme:$('editorTheme').value,liftStart:+$('editorLiftStart').value/100,midLift:editorBaseMidLift,midLiftProfile:editorBaseMidLiftProfile,speedway:editorSpeedway,features:editorFeatures,randomObstacles:clamp(Math.round(+$('editorObstacles').value)||0,0,25)}}
 function buildGeometry(){
  editorValidated=null;
  if(editorSketch){editorGeometry=null;editorIssues=[];return}
@@ -1020,7 +1022,7 @@ function pointFields(){
  if(!p)return;
  $('pointTitle').textContent='Ponto '+(selectedPoint+1)+' de '+editorPoints.length;
  $('pointX').value=+p[0].toFixed(2);$('pointZ').value=+p[1].toFixed(2);
- $('pointHeight').value=profile.height??'';$('pointWidth').value=profile.width??'';$('pointRadius').value=profile.radius??'';
+ $('pointHeight').value=profile.height??'';$('pointWidth').value=profile.width??'';$('pointRadius').max=editorSpeedway?120:60;$('pointRadius').value=profile.radius??'';
 }
 function selectPoint(i){selectedPoint=i;pointFields();drawEditor()}
 function hitElement(x,y){
@@ -1159,7 +1161,7 @@ function validateDraft(){
 function safeValidate(){try{return validateDraft()}catch(e){editorValidated=null;drawEditor();note(e.message);return null}}
 function loadEditor(config,copyName=true){
  editorSketch=false;sketchOrder=[];
- editorPoints=worldPoints(config);editorProfiles=editorPoints.map((_,i)=>({...config.pointProfiles?.[i]}));selectedPoint=-1;editorFeatures=defaultFeatures(config);editorBaseMidLift=config.midLift;editorBaseMidLiftProfile=config.midLiftProfile;selectedElement=-1;historyEditor=[];pendingStart=null;
+ editorPoints=worldPoints(config);editorProfiles=editorPoints.map((_,i)=>({...config.pointProfiles?.[i]}));selectedPoint=-1;editorFeatures=defaultFeatures(config);editorBaseMidLift=config.midLift;editorBaseMidLiftProfile=config.midLiftProfile;editorSpeedway=config.speedway;selectedElement=-1;historyEditor=[];pendingStart=null;
  $('editorName').value=(config.name+(copyName?' (cópia)':'')).slice(0,36);$('editorWidth').value=config.roadWidth??7.2;$('editorHeight').value=config.height;$('editorTheme').value=config.theme;$('editorLiftStart').value=(config.liftStart??.83)*100;
  $('editorObstacles').value=config.randomObstacles??prefs.obstacles;buildGeometry();setEditorTool('draw');fitEditor();renderElements();pointFields();queuePreview();note('Edite o traçado e os elementos. Valide antes de salvar.')
 }
@@ -1183,12 +1185,12 @@ $('applyPoint').onclick=()=>{
  if(selectedPoint<0)return;const x=Number($('pointX').value),z=Number($('pointZ').value);
  if(!Number.isFinite(x)||!Number.isFinite(z))return;
  snapshot();editorPoints[selectedPoint]=[x,z];const p={};
- for(const [id,k,min,max] of [['pointHeight','height',2,160],['pointWidth','width',6.5,12],['pointRadius','radius',5,60]]){const v=$(id).value;if(v!==''&&Number.isFinite(+v))p[k]=clamp(+v,min,max)}
+ for(const [id,k,min,max] of [['pointHeight','height',2,160],['pointWidth','width',6.5,12],['pointRadius','radius',5,editorSpeedway?120:60]]){const v=$(id).value;if(v!==''&&Number.isFinite(+v))p[k]=clamp(+v,min,max)}
  editorProfiles[selectedPoint]=p;changed('Ponto atualizado.');
 };
 $('smoothPoint').onclick=()=>{
  if(selectedPoint<0||editorPoints.length<3)return;snapshot();const i=selectedPoint,N=editorPoints.length,a=editorPoints[(i+N-1)%N],b=editorPoints[(i+1)%N],p=editorPoints[i];
- editorPoints[i]=p.map((v,j)=>v*.82+(a[j]+b[j])*.09);editorProfiles[i]={...editorProfiles[i],radius:Math.min(60,Math.max(18,(editorProfiles[i]?.radius??13)*1.25))};changed('Curva suavizada. Confira o novo traçado.');
+ editorPoints[i]=p.map((v,j)=>v*.82+(a[j]+b[j])*.09);editorProfiles[i]={...editorProfiles[i],radius:Math.min(editorSpeedway?120:60,Math.max(18,(editorProfiles[i]?.radius??13)*1.25))};changed('Curva suavizada. Confira o novo traçado.');
 };
 $('deletePoint').onclick=()=>{if(selectedPoint<0)return;snapshot();editorPoints.splice(selectedPoint,1);editorProfiles.splice(selectedPoint,1);sketchOrder=[];selectedPoint=-1;changed('Ponto removido.')};
 $('moveElement').onclick=()=>{if(selectedElement<0)return;setEditorTool('elements');movingElement=true;note('Toque na nova posição. O comprimento do trecho será mantido.');editor.scrollIntoView({block:'nearest',behavior:'smooth'})};
@@ -1259,9 +1261,9 @@ function pointerEnd(e,cancel=false){
  if(editorTool==='draw'&&i<0){if(editorPoints.length>=EDITOR_LIMITS.points){note('Limite de pontos atingido.');return}snapshot();editorPoints.push(fromScreen(x,y));editorProfiles.push({});if(editorSketch)sketchOrder=[];selectedPoint=editorPoints.length-1;changed()}
 }
 editor.onpointerup=e=>pointerEnd(e);editor.onpointercancel=e=>pointerEnd(e,true);
-$('undoPoint').onclick=()=>{const v=historyEditor.pop();if(!v)return;editorSketch=!!v.sketch;sketchOrder=v.order||[];if(v.height)$('editorHeight').value=v.height;if(v.lift)$('editorLiftStart').value=v.lift;if(v.name)$('editorName').value=v.name;if(v.theme)$('editorTheme').value=v.theme;if(v.obstacles!==undefined)$('editorObstacles').value=v.obstacles;editorPoints=v.points;editorProfiles=v.profiles||editorPoints.map(()=>({}));$('editorWidth').value=v.width||7.2;selectedPoint=-1;editorFeatures=v.features;editorBaseMidLift=v.midLift;editorBaseMidLiftProfile=v.midLiftProfile;selectedElement=-1;if(!editorSketch&&editorTool==='connect')setEditorTool('draw');changed('Última alteração desfeita.')};
+$('undoPoint').onclick=()=>{const v=historyEditor.pop();if(!v)return;editorSketch=!!v.sketch;sketchOrder=v.order||[];if(v.height)$('editorHeight').value=v.height;if(v.lift)$('editorLiftStart').value=v.lift;if(v.name)$('editorName').value=v.name;if(v.theme)$('editorTheme').value=v.theme;if(v.obstacles!==undefined)$('editorObstacles').value=v.obstacles;editorPoints=v.points;editorProfiles=v.profiles||editorPoints.map(()=>({}));$('editorWidth').value=v.width||7.2;selectedPoint=-1;editorFeatures=v.features;editorBaseMidLift=v.midLift;editorBaseMidLiftProfile=v.midLiftProfile;editorSpeedway=v.speedway;selectedElement=-1;if(!editorSketch&&editorTool==='connect')setEditorTool('draw');changed('Última alteração desfeita.')};
 function newSketch(){
- snapshot();editorSketch=true;sketchOrder=[];editorPoints=[];editorProfiles=[];selectedPoint=-1;editorFeatures=[];selectedElement=-1;editorBaseMidLift=undefined;editorBaseMidLiftProfile=undefined;
+ snapshot();editorSketch=true;sketchOrder=[];editorPoints=[];editorProfiles=[];selectedPoint=-1;editorFeatures=[];selectedElement=-1;editorBaseMidLift=undefined;editorBaseMidLiftProfile=undefined;editorSpeedway=undefined;
  $('editorName').value='Meu circuito';$('editorObstacles').value=0;
  setEditorTool('draw');changed('Planta livre. Marque os pontos onde deseja passar e escolha a altura.');fitEditor();
 }

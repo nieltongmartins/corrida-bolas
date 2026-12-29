@@ -1,9 +1,9 @@
 // Auditoria reproduzível do motor, sem renderização ou aceleração do passo físico.
 // Ex.: node scripts/audit-competition.mjs competitive 8 4 2026 serra,monaco,spa
 import {Race,makeTrack,defaultDrivers,ALL_TRACKS,STEP,competitionLevel} from '../physics.js';
-import {VIADUCT} from '../circuits.js';
+import {VIADUCT,SPEEDWAYS} from '../circuits.js';
 const [level='competitive',pieces='8',count='4',seeds='2026',selection='all',laps='1']=process.argv.slice(2);
-const profiles=[...ALL_TRACKS,VIADUCT].filter(c=>selection==='all'||selection.split(',').includes(c.id));
+const profiles=[...ALL_TRACKS,VIADUCT,...SPEEDWAYS].filter(c=>selection==='all'||selection.split(',').includes(c.id));
 const drivers=defaultDrivers();for(let i=0;i<drivers.length;i++){drivers[i].mass=[3,5,9,15][i%4];drivers[i].grip=[.42,.50,.63,.72][i%4]}
 const totals={races:0,completed:0,participants:0,crossed:0,dnf:0,survival:0,assists:0,timeouts:0};
 for(const seed of seeds.split(',').map(Number))for(const config of profiles){
