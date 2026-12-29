@@ -39,7 +39,7 @@ export function passagePage(c,capacity){
 }
 
 
-// Passages board for the regular TV view. The sensor owns the order, never the
+// Passages board for every live camera on the main race stage. The sensor owns the order, never the
 // render position. Final arrivals include lapped finishers with their official
 // time/lap deficit. A long gap hides the board, then the next crossing reopens it.
 export const PASSAGE_HOLD=3600,PASSAGE_IDLE=9000;

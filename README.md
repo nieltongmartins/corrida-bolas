@@ -1,3 +1,7 @@
+## V1.8.7 — Classificação em todas as câmeras
+
+- O placar temporário de passagens e chegadas da tela principal permanece disponível em TV automática, aérea, fixa, onboard, perseguição e cinema. Mudar a tomada não reinicia o temporizador nem altera a ordem/diferenças oficiais. Tela limpa e os replays continuam sem o placar ao vivo; o ticker antigo não duplica o painel durante corridas. O Studio TV permanece independente.
+
 ## V1.8.6 — Ovais de alta velocidade
 
 - Catálogo → Ovais: **Oval Sprint** (698 m, peralte de até 27°, 10 m de largura), **Oval Thunder** (1.019 m, até 30°, 11 m) e **Superoval Hyper** (1.398 m, até 32°, 12 m). Três circuitos originais em montanha, cidade e deserto.

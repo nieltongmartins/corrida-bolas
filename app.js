@@ -605,9 +605,11 @@ function updateIncidents(){
  if($('openHighlights').textContent!==highlightLabel){$('openHighlights').textContent=highlightLabel;$('resultHighlights').textContent=highlightLabel}
 
 }
+// Corridas usam o placar temporário dentro da imagem em todas as câmeras.
+// O ticker antigo fica reservado à classificação para não duplicar chegadas.
 function finishTicker(order){
  const bar=$('finishTicker'),finished=order.filter(b=>b.status==='finished');
- bar.hidden=mode==='broadcast'||reviewOpen||race.mode==='test'||!['running','finished'].includes(race.state)||!finished.length||!!replay.playing;
+ bar.hidden=mode==='broadcast'||prefs.graphicsMode==='clean'||reviewOpen||race.mode!=='qual'||!['running','finished'].includes(race.state)||!finished.length||!!replay.playing;
  if(bar.hidden)return;
  const leader=finished[0];const items=[leader,...finished.slice(1).slice(-2)];
  bar.replaceChildren(...items.map(b=>{
@@ -617,11 +619,12 @@ function finishTicker(order){
   el.append(name,value);return el;
  }));
 }
-// Compact timing on the main 3D stage only, independent from Studio TV.
+// Compact timing belongs to the live stage, not the selected camera.
+// Keep the same crossing data and editorial timer during camera changes.
 let passageSignature='';
 function renderPassages(now){
  const box=$('regularPassages'),list=$('regularPassageRows');
- const data=passageEditorial.update(race,now,mode==='broadcast'&&prefs.graphicsMode!=='clean'&&!reviewOpen&&!replay.playing&&!wipe.transition&&(!race.catchup||arrivalWindow(race)));
+ const data=passageEditorial.update(race,now,prefs.graphicsMode!=='clean'&&!reviewOpen&&!replay.playing&&!wipe.transition&&(!race.catchup||arrivalWindow(race)));
  box.hidden=!data;if(!data)return;
  const key=race.serial+':'+data.key+':'+data.rows.map(r=>r.id+'@'+r.at).join(',')+':'+data.total;
  if(key===passageSignature)return;passageSignature=key;
