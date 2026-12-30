@@ -1,3 +1,8 @@
+## V1.11.2 — Transição suave entre replays
+
+- Entre lances, a imagem escurece e retorna suavemente em 440 ms, sem repetir a vinheta. A troca ocorre no ponto de maior cobertura, tanto nos melhores momentos (automático, anterior/próximo ou seleção direta) quanto nos replays avulsos e no Estúdio TV. A cortina de entrada/saída permanece.
+- O próximo lance começa após o fechamento do fade, sem avançar sua gravação durante a espera. A transmissão não interpola posições de esferas entre clipes distintos. O efeito não exige renderização 3D duplicada e respeita a preferência por movimento reduzido.
+
 ## V1.11.1 — Descarte estratégico de poderes
 
 - IA avalia os dois slots, oportunidades de uso e próximas coletas; pode guardar ambos, usar um ou descartar um/dois quando houver uma melhoria provável. Em Configurações → Marble Battle, **Descarte estratégico** vem habilitado e pode ser desligado.

@@ -213,19 +213,30 @@ export class BroadcastDirector{
 // Cortina de transmissão: conserva o último quadro até a tela estar coberta.
 // Não altera a corrida; o chamador usa hold para não avançar a reprodução.
 export const WIPE_DURATION=820,WIPE_SWITCH=360;
+export const CLIP_FADE_DURATION=440,CLIP_FADE_SWITCH=220;
 export class ReplayWipe{
- constructor(){this.displayed=false;this.transition=null}
- update(wanted,now,reduced=false){
-  wanted=!!wanted;
-  if(reduced){const changed=this.displayed!==wanted;this.displayed=wanted;this.transition=null;return {hold:false,active:false,changed}}
+ constructor(){this.displayed=false;this.displayedClip=null;this.transition=null}
+ update(wanted,now,reduced=false,clip=null){
+  wanted=!!wanted;clip=wanted?clip:null;
+  const differs=()=>this.displayed!==wanted||this.displayedClip!==clip;
+  if(reduced){const changed=differs();this.displayed=wanted;this.displayedClip=clip;this.transition=null;return {hold:false,active:false,changed}}
   let started=false,changed=false;
-  if(this.transition&&this.transition.target!==wanted)this.transition=null;
-  if(!this.transition&&this.displayed!==wanted){this.transition={target:wanted,start:now};started=true}
+  if(this.transition&&(this.transition.target!==wanted||this.transition.clip!==clip)){
+   // A second selection during the closing fade can replace its destination.
+   if(this.transition.clipFade&&wanted&&this.displayedClip!==this.transition.clip)this.transition.clip=clip;
+   else this.transition=null;
+  }
+  if(!this.transition&&differs()){
+   this.transition={target:wanted,clip,start:now,clipFade:this.displayed&&wanted};started=true;
+  }
   if(!this.transition)return {hold:false,active:false,started,changed};
-  const elapsed=now-this.transition.start;
-  if(elapsed>=WIPE_SWITCH&&this.displayed!==wanted){this.displayed=wanted;changed=true}
-  if(elapsed>=WIPE_DURATION){this.transition=null;return {hold:false,active:false,started,changed}}
-  return {hold:elapsed<WIPE_SWITCH,active:true,started,changed,target:wanted};
+  const {clipFade,start}=this.transition,elapsed=Math.max(0,now-start);
+  const duration=clipFade?CLIP_FADE_DURATION:WIPE_DURATION,cut=clipFade?CLIP_FADE_SWITCH:WIPE_SWITCH;
+  if(elapsed>=cut&&differs()){this.displayed=wanted;this.displayedClip=clip;changed=true}
+  if(elapsed>=duration){this.transition=null;return {hold:false,active:false,started,changed}}
+  // Smooth dip through a neutral dark frame: no second 3D render or video buffer.
+  const t=elapsed<cut?elapsed/cut:(duration-elapsed)/(duration-cut);
+  return {hold:elapsed<cut,active:true,started,changed,target:wanted,clipFade,opacity:clipFade?t*t*(3-2*t):undefined};
  }
 }
 
