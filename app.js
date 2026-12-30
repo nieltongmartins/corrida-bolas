@@ -132,7 +132,7 @@ $('obstacles').onchange=e=>{
  if(!setTrack(prefs.track)){prefs=previous;updateOptions()}
 };
 function updateOptions(){
- $('obstacles').value=prefs.obstacles;$('battleQuick').value=prefs.battle.enabled?'battle':'classic';
+ $('obstacles').value=prefs.obstacles;$('powerRowsQuick').value=prefs.battle.rows;$('powerRowsLabel').hidden=!prefs.battle.enabled;$('shufflePowers').hidden=!prefs.battle.enabled;$('battleQuick').value=prefs.battle.enabled?'battle':'classic';
  $('trackSelect').value=prefs.track;$('competitionQuick').value=prefs.competitionLevel;$('raceFormat').value=prefs.raceFormat;$('laps').value=prefs.raceFormat==='combat'?combatLaps(prefs.driverCount):prefs.laps;$('driverCount').value=prefs.driverCount;$('graphicsMode').value=prefs.graphicsMode;$('mapToggle').checked=prefs.showMap;$('labelsToggle').checked=prefs.showLabels;applyMapVisibility();if(selected>prefs.driverCount)selected=1;
  $('selectedDriver').replaceChildren();for(let d of prefs.drivers.slice(0,prefs.driverCount))addOption($('selectedDriver'),d.id,String(d.id).padStart(2,'0')+' · '+d.name);$('selectedDriver').value=selected;
  $('fixedCam').replaceChildren();addOption($('fixedCam'),-1,'Automática · passagem');track.cameraStations.forEach((c,i)=>addOption($('fixedCam'),i,c.name));$('fixedCam').value=manual;
@@ -223,6 +223,12 @@ $('driverCount').addEventListener('change',e=>{prefs.driverCount=Math.max(prefs.
 $('graphicsMode').addEventListener('change',e=>{prefs.graphicsMode=e.target.value;graphics.reset(-1,performance.now());save();updateUI()});
 $('mapToggle').onchange=e=>{prefs.showMap=e.target.checked;applyMapVisibility();save();if(prefs.showMap)drawMap()};
 $('labelsToggle').onchange=e=>{prefs.showLabels=e.target.checked;save()};
+function applyPowerLayout(changes){
+ prefs.battle=battleSettings({...prefs.battle,...changes});createRace();save();
+ if(race.battle){const count=race.battle.capsules.length/3;toast(count+' pontos de coleta'+(prefs.battle.automatic&&count<prefs.battle.rows?' de '+prefs.battle.rows+' solicitados · limite seguro':''))}
+}
+$('powerRowsQuick').onchange=e=>applyPowerLayout({rows:Math.round(Number(e.target.value)||0),automatic:true});
+$('shufflePowers').onclick=()=>applyPowerLayout({distribution:'random',layoutSeed:1+Math.floor(Math.random()*2147483645),automatic:true});
 $('battleQuick').onchange=e=>{prefs.battle=battleSettings({...prefs.battle,enabled:e.target.value==='battle'});createRace();save();toast(prefs.battle.enabled?'Marble Battle ativado · '+race.battle.capsules.length/3+' pontos de coleta':'Marble Classic ativado')};
 $('raceFormat').onchange=e=>{prefs.raceFormat=e.target.value;if(prefs.raceFormat==='combat'){prefs.driverCount=Math.max(2,prefs.driverCount)}createRace();save();if(prefs.raceFormat==='combat')toast('Combate: '+combatLaps(prefs.driverCount)+' voltas · eliminação na chegada da penúltima')};
 $('laps').addEventListener('change',e=>{if(prefs.raceFormat==='combat'){e.target.value=combatLaps(prefs.driverCount);return}prefs.laps=clamp(Math.floor(+e.target.value)||5,1,30);e.target.value=prefs.laps;race.laps=prefs.laps;save();updateUI()});
@@ -505,7 +511,7 @@ function updateUI(){
  $('statusText').textContent=status;$('statusDot').className='status-dot '+race.state;$('sessionText').textContent=qual?'CLASSIFICAÇÃO':race.battle?'MARBLE BATTLE':race.combat?'COMBATE':'CORRIDA';$('lapText').textContent=Math.min((qual?race.qualLaps:race.laps),leader.laps+(race.state==='ready'||race.state==='finished'?0:1))+' / '+(qual?race.qualLaps:race.laps);$('clock').textContent=formatTime(race.time);
  $('activeCount').textContent=race.balls.filter(b=>!['retired','finished','eliminated','falling'].includes(b.status)).length+' / '+race.driverCount;$('bestTime').textContent=formatTime(best);
  $('champBtn').disabled=busy||!!replay.playing;$('editorBtn').disabled=busy||!!replay.playing;$('historyBtn').disabled=busy||!!replay.playing;$('lastReplay').disabled=reviewOpen;updateCameraTools();renderReplayLibrary();
- $('trackSelect').disabled=busy;$('trackCatalogBtn').disabled=busy;$('raceFormat').disabled=busy;$('battleQuick').disabled=busy;$('obstacleTypesBtn').disabled=busy;$('competitionQuick').disabled=busy;$('laps').disabled=busy||prefs.raceFormat==='combat';$('driverCount').disabled=busy;$('settingsBtn').disabled=busy;$('shuffle').disabled=busy;$('solo').disabled=busy;$('obstacles').disabled=busy;$('screenPlay').hidden=busy||race.state!=='ready';$('startQual').disabled=busy;$('startRace').disabled=busy;$('pauseBtn').disabled=!busy||reviewOpen;$('resetBtn').disabled=reviewOpen;$('pauseBtn').textContent=race.state==='paused'?'▶ Retomar':'Ⅱ Pausar';
+ $('trackSelect').disabled=busy;$('trackCatalogBtn').disabled=busy;$('raceFormat').disabled=busy;$('battleQuick').disabled=busy;$('powerRowsQuick').disabled=busy;$('shufflePowers').disabled=busy||!prefs.battle.rows;$('obstacleTypesBtn').disabled=busy;$('competitionQuick').disabled=busy;$('laps').disabled=busy||prefs.raceFormat==='combat';$('driverCount').disabled=busy;$('settingsBtn').disabled=busy;$('shuffle').disabled=busy;$('solo').disabled=busy;$('obstacles').disabled=busy;$('screenPlay').hidden=busy||race.state!=='ready';$('startQual').disabled=busy;$('startRace').disabled=busy;$('pauseBtn').disabled=!busy||reviewOpen;$('resetBtn').disabled=reviewOpen;$('pauseBtn').textContent=race.state==='paused'?'▶ Retomar':'Ⅱ Pausar';
  $('startQual').textContent=prefs.autoRace?'Classificar + corrida':'Classificar';$('startRace').textContent=race.grid.length?'▶ Corrida (grid)':'▶ Iniciar corrida';$('liveText').textContent={running:race.catchup?'APURANDO':'AO VIVO',paused:'PAUSA',ready:'PRÉ-LARGADA',countdown:'LARGADA',intermission:'GRID',finished:'FINAL'}[race.state];$('liveBadge').dataset.state=race.state;
  $('timingMetric').textContent='DIF. P1';$('timingMode').textContent=qual?'TEMPO':'POSIÇÃO';$('gridStatus').textContent=race.grid.length?'Grid da classificação definido':qual?'Melhor volta define o grid':'Grid inicial por numeração';
  $('countdown').hidden=race.state!=='countdown';$('countdown').textContent=String(Math.max(1,Math.ceil(race.countdown)));
@@ -847,7 +853,7 @@ $('obstacleForm').onsubmit=e=>{
  $('obstacleDialog').close();toast(track.placedRandomCount+' de '+count+' obstáculos aleatórios posicionados'+(track.placedRandomCount<count?' · limite de espaço seguro':''));
 };
 function fillBattleForm(raw){
- const p=battleSettings(raw);$('battleEnabled').checked=p.enabled;$('battleAutomatic').checked=p.automatic;$('battleRows').value=p.rows;$('battleRespawn').value=p.respawn;$('battleCooldown').value=p.cooldown;$('battleStrategy').value=Math.round(p.strategy*100);$('battleBalanced').checked=p.balanced;$('battleVisual').checked=p.visual;$('battleSound').checked=p.sound;
+ const p=battleSettings(raw);$('battleEnabled').checked=p.enabled;$('battleAutomatic').checked=p.automatic;$('battleRows').value=p.rows;$('battleDistribution').value=p.distribution;$('battleRespawn').value=p.respawn;$('battleCooldown').value=p.cooldown;$('battleStrategy').value=Math.round(p.strategy*100);$('battleBalanced').checked=p.balanced;$('battleVisual').checked=p.visual;$('battleSound').checked=p.sound;
  const root=$('powerConfig');root.replaceChildren();
  for(const [id,def] of Object.entries(POWERS)){
   const row=document.createElement('div');row.className='power-config-row';const toggle=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=p.powers[id].enabled;check.id='power-'+id+'-enabled';toggle.className='toggle';toggle.append(check,def.icon+' '+def.name);row.append(toggle);
@@ -859,7 +865,7 @@ function fillBattleForm(raw){
 }
 function readBattleForm(){
  const powers=Object.fromEntries(Object.keys(POWERS).map(id=>[id,{enabled:$('power-'+id+'-enabled').checked,duration:+$('power-'+id+'-duration').value,strength:+$('power-'+id+'-strength').value,weight:+$('power-'+id+'-weight').value}]));
- return battleSettings({enabled:$('battleEnabled').checked,automatic:$('battleAutomatic').checked,rows:+$('battleRows').value,respawn:+$('battleRespawn').value,cooldown:+$('battleCooldown').value,strategy:+$('battleStrategy').value/100,balanced:$('battleBalanced').checked,visual:$('battleVisual').checked,sound:$('battleSound').checked,powers});
+ return battleSettings({enabled:$('battleEnabled').checked,automatic:$('battleAutomatic').checked,rows:+$('battleRows').value,distribution:$('battleDistribution').value,layoutSeed:formBase?.battle?.layoutSeed??prefs.battle.layoutSeed,respawn:+$('battleRespawn').value,cooldown:+$('battleCooldown').value,strategy:+$('battleStrategy').value/100,balanced:$('battleBalanced').checked,visual:$('battleVisual').checked,sound:$('battleSound').checked,powers});
 }
 function updatePowerHud(b){
  const frame=replay.playing?.clip?.frames?.[replay.playing.index],subject=frame?frame.balls.find(x=>x.id===b.id):b,st=subject?.battle;

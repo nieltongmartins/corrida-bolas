@@ -1,3 +1,4 @@
+import {interpolateBattle} from './battle.js';
 // Program rendering runs at display cadence, independent of the transport.
 export const LOCAL_INTERVAL=12;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -25,7 +26,7 @@ export class ProgramFrameBuffer{
   const [a,b]=this.samples;if(!b||this.target<=a.stamp)return a.frame;if(this.target>=b.stamp)return b.frame;
   const t=clamp((this.target-a.stamp)/(b.stamp-a.stamp),0,1),old=new Map(a.frame.balls.map(v=>[v.id,v]));
   // Never predict collisions, wraps or jumps; distance is unwrapped in Race.
-  return {...a.frame,time:mix(a.frame.time,b.frame.time,t),presentationTime:mix(a.frame.presentationTime??a.frame.time,b.frame.presentationTime??b.frame.time,t),balls:b.frame.balls.map(v=>{
+  return {...a.frame,battle:interpolateBattle(a.frame.battle,b.frame.battle,t),time:mix(a.frame.time,b.frame.time,t),presentationTime:mix(a.frame.presentationTime??a.frame.time,b.frame.presentationTime??b.frame.time,t),balls:b.frame.balls.map(v=>{
    const p=old.get(v.id);if(!p||p.status!==v.status||p.routeId!==v.routeId||!!p.fallPos!==!!v.fallPos)return p||v;
    return {...p,s:mix(p.s,v.s,t),x:mix(p.x,v.x,t),h:mix(p.h,v.h,t),v:mix(p.v,v.v,t),vx:mix(p.vx||0,v.vx||0,t),air:t<.5?p.air:v.air,q:quaternion(p.q,v.q,t),fallPos:p.fallPos&&v.fallPos?p.fallPos.map((x,i)=>mix(x,v.fallPos[i],t)):null};
   })};

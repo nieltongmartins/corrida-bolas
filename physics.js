@@ -1,7 +1,7 @@
 import {surfaceGradient,surfaceGravity} from './surface.js';
 export {surfaceGravity} from './surface.js';
 import {BELT_SPEED} from './belts.js';
-import {MarbleBattle,battleSettings,hasPowerEffect} from './battle.js';
+import {MarbleBattle,battleSettings,hasPowerEffect,phasesObstacles} from './battle.js';
 import {attachRoutes,trackForBall,routeTransition,guideRoute} from './routes.js';
 import {GP_LAYOUTS,GP_CALENDAR} from './grand-prix.js';
 // Motor de corrida em coordenadas curvilíneas (metros, segundos, gramas).
@@ -631,6 +631,13 @@ export class Race{
  // Barreira de largura compartilhada com a malha 3D; restituição normal e atrito tangencial.
  obstacleContact(b,time=this.time,previous=null){
   const t=trackForBall(this.track,b);
+  if(phasesObstacles(b,time))return false;
+  // If the timer expired inside a solid piece, allow a brief exit only
+  // while there is an actual overlap. Never disable road walls or gravity.
+  if(b.battle?.phaseExitUntil>time){
+   if(t.contactAt(b.s).some(o=>obstacleContacts(t,b,o,time).length))return false;
+   delete b.battle.phaseExitUntil;
+  }
   let pieces=t.contactAt(b.s);
   if(!pieces.length&&(!previous||!t.contactAt(previous.s).length&&!t.contactAt((b.s+previous.s)/2).length))return false;
   const find=body=>t.contactAt(body.s).flatMap(o=>obstacleContacts(t,body,o,time));
@@ -920,7 +927,7 @@ export class Race{
      b.v-=Math.min(7.5,Math.max(0,b.v-safe)*2.4)*dt;
     }
     const gate=t.obstacleAt(b.s);
-    if(gate?.type==='fork'&&Math.abs(p.t*t.length-gate.s)<gate.span*.75&&b.v>0){
+    if(!phasesObstacles(b,this.time)&&gate?.type==='fork'&&Math.abs(p.t*t.length-gate.s)<gate.span*.75&&b.v>0){
      const fast=(b.x-gate.x)*forkFastSide(gate,this.time)>0;
      b.v+=dt*(fast?Math.max(0,(12+3*(gate.power??1))-b.v)*1.8*(gate.power??1):-Math.max(0,b.v-(5.5-1.5*(gate.power??1)))*.85*(gate.power??1));
      b.route=fast?'boost':'brake';
@@ -928,7 +935,7 @@ export class Race{
     if(['boost','brake'].includes(gate?.type)&&Math.abs(p.t*t.length-gate.s)<gate.span&&b.v>0){
      const power=gate.power??1,target=gate.type==='boost'?19:4.5;
      if(gate.type==='boost')b.v+=Math.min(9,Math.max(0,target-b.v)*2.1)*power*dt;
-     else b.v-=Math.min(15,Math.max(0,b.v-target)*3.5)*power*dt;
+     else if(!phasesObstacles(b,this.time))b.v-=Math.min(15,Math.max(0,b.v-target)*3.5)*power*dt;
     }
     if(p.boost>0&&b.v>=0&&!runoff){
      const target=p.targetSpeed??t.config.speedway?.targetSpeed??18;
@@ -964,7 +971,7 @@ export class Race{
    }
    // O portão deixa uma faixa permanentemente livre; em baixa velocidade o
    // guia de recuperação encaminha a esfera para essa abertura.
-   if(!this.natural&&!(this.strictEscape&&runoff&&!this.competitive)&&t.advanced&&b.v<4.8&&allowGuide&&(!this.competitive||b.assist>0)){
+   if(!this.natural&&!(this.strictEscape&&runoff&&!this.competitive)&&t.advanced&&!phasesObstacles(b,this.time)&&b.v<4.8&&allowGuide&&(!this.competitive||b.assist>0)){
     const piece=t.obstacleAt(b.s);
     if(['gate','sweeper','deflector','chicane'].includes(piece?.type)&&mod(b.s,t.length)<piece.s+.25){
      b.vx+=((clearLane(t,piece,b,this.time)-b.x)*1.9-b.vx)*dt*4;
@@ -1045,7 +1052,7 @@ export class Race{
   for(let iteration=0;iteration<3;iteration++){
    const displaced=new Set();
    for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){
-    const a=active[i],b=active[j];if(a.status!=='active'||b.status!=='active'||hasPowerEffect(a,this.time,'ghost')||hasPowerEffect(b,this.time,'ghost'))continue;
+    const a=active[i],b=active[j];if(a.status!=='active'||b.status!=='active'||hasPowerEffect(a,this.time,'ghost')||hasPowerEffect(b,this.time,'ghost')||phasesObstacles(a,this.time)||phasesObstacles(b,this.time))continue;
     const ds=mod(b.s-a.s+L/2,L)-L/2;if(Math.abs(ds)>(t.routes?.length?5.5:3.6)||(!t.routes?.length&&Math.abs(b.x-a.x)>2))continue;
     const pa=ballCenter(t,a),pb=ballCenter(t,b),delta=sub3(pb,pa);let d=Math.hypot(...delta);if(d>=diam)continue;
     displaced.add(a);displaced.add(b);

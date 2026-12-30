@@ -61,7 +61,7 @@ export function resultSnapshot(race,order=race.standings()){
 }
 export function makeProgramFrame(race,picture,camera,settings,plan,serial,audio=null,beltStyle=null){
  const source=picture||race,order=source.standings(),focus=picture?.replayPlan?.ids?.[0]||(camera.mode==='broadcast'?plan?.ids?.[0]:null)||(camera.rank?order[camera.rank-1]?.id:camera.selected),selected=order.find(b=>b.id===focus)||order[0],i=order.indexOf(selected);
- const battle=source.battle?{settings:{visual:source.battle.settings.visual},capsules:source.battle.capsules,traps:source.battle.traps.map(({hitIds,...t})=>t)}:null;
+ const battle=source.battle?{settings:{visual:source.battle.settings.visual},capsules:source.battle.capsules,traps:source.battle.traps.map(({hitIds,...t})=>t),projectiles:(source.battle.projectiles||[]).map(({hitIds,...p})=>({...p})),bursts:(source.battle.bursts||[]).map(p=>({...p}))}:null;
  // Sensor gaps are valid for live standings only. Do not display live gaps in a replay.
  const gap=(a,b)=>picture?'—':formatGap(race.gap(a,b));
  return {serial,audio,beltStyle:sanitizeBeltStyle(beltStyle),audioPaused:picture?!!picture.audioPaused:!!race.catchup,soundEvents:(source.soundEvents||[]).filter(e=>e.time<=source.time+1e-6&&e.time>=source.time-.55).slice(-32),time:source.time,presentationTime:source.presentationTime??source.time,state:source.state,trackName:race.track?.config?.name||'',countdown:picture?null:race.countdown,qualLaps:race.qualLaps,
