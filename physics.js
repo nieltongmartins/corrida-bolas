@@ -1,3 +1,5 @@
+import {surfaceGradient,surfaceGravity} from './surface.js';
+export {surfaceGravity} from './surface.js';
 import {BELT_SPEED} from './belts.js';
 import {MarbleBattle,battleSettings,hasPowerEffect} from './battle.js';
 import {attachRoutes,trackForBall,routeTransition,guideRoute} from './routes.js';
@@ -190,6 +192,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
  function at(s){
   let u=mod(s,length)/ds,i=Math.floor(u),f=u-i,a=samples[i],b=samples[(i+1)%n],p={lift:a.lift,escape:a.escape};
   for(const k of ['x','y','z','tx','tz','nx','nz','slope','curve','bank','width'])p[k]=a[k]+(b[k]-a[k])*f;
+  p.bankRate=(b.bank-a.bank)/ds;p.heightRate=(b.y-a.y)/ds;
   if(config.speedway)p.boost=a.boost+(b.boost-a.boost)*f;
   p.t=mod(s,length)/length;return p;
  }
@@ -207,7 +210,8 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
   let open=smooth(clamp(dist/5.5,0,1))*clearance/3.65;
   return {escape:true,width:widthAt(s)/2+3.65*open,open};
  }
- function frame(s,x=0,p=at(s)){const k=Math.max(.45,1-p.curve*x),grade=p.slope-(config.speedway?x*(at(s+.16).bank-at(s-.16).bank)/.32:0),forward=unit([p.tx*k,grade,p.tz*k]),side0=unit([p.nx,-p.bank,p.nz]),up=unit(cross3(side0,forward)),side=unit(cross3(forward,up));return {forward,side,up}}
+ function gradient(s,x=0,p=at(s)){return surfaceGradient(at,ramp,s,x,p)}
+ function frame(s,x=0,p=at(s)){const {grade,cross}=gradient(s,x,p),forward=unit([p.tx,grade,p.tz]),side0=unit([p.nx,cross,p.nz]),up=unit(cross3(side0,forward)),side=unit(cross3(forward,up));return {forward,side,up}}
  function center(s,x=0,h=0){let p=at(s),up=frame(s,x,p).up;return [p.x+p.nx*x+up[0]*RADIUS,p.y-p.bank*x+ramp(s,x)+up[1]*RADIUS+h,p.z+p.nz*x+up[2]*RADIUS]}
  // Ilhas com duas passagens e defletores laterais. Um mesmo sorteio vale para todas as voltas.
  const obstacles=[],random=rng(layoutSeed);
@@ -327,7 +331,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
  const cameraStations=[...config.cameras.map((u,i)=>({s:u*length,side:i%2?1:-1,kind:'sector',name:'Câmera '+String(i+1).padStart(2,'0')})),
   ...features.filter(f=>f.type==='camera').map((f,i)=>({s:f.start*length,side:f.side,kind:f.cameraStyle||'low',name:'Personalizada '+(i+1)})),
   ...obstacles.map((o,i)=>({s:o.s,side:o.fast===1?-1:1,kind:'obstacle',name:'Obstáculo '+(i+1)}))].sort((a,b)=>a.s-b.s);
- return attachRoutes({layoutSeed,advanced,competitionLevel:profileLevel,speedZones,obstacles,widthAt,knots,cameraStations,randomCount:total,placedRandomCount:planned.length,obstacleMix:mix,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,frame,center,sensorCount:Math.ceil(length/7.5)},features);
+ return attachRoutes({layoutSeed,advanced,competitionLevel:profileLevel,speedZones,obstacles,widthAt,knots,cameraStations,randomCount:total,placedRandomCount:planned.length,obstacleMix:mix,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,gradient,frame,center,sensorCount:Math.ceil(length/7.5)},features);
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
@@ -857,21 +861,26 @@ export class Race{
    previous.set(b.id,b.s);b.impact=Math.max(0,b.impact-dt*3.5);
    const p=t.at(b.s),edge=t.widthAt(b.s)/2-RADIUS,runoff=Math.abs(b.x)>edge&&t.boundary(b.s).escape;
    const priorS=b.s,priorX=b.x,priorH=b.h,oldGround=t.advanced?t.center(b.s,b.x)[1]:0;
+   let downhillDrift=false;
    if(t.advanced&&b.air&&!p.lift){this.stepAir(b,dt,p)}
    else {
    b.air=false;b.h=0;b.vy=0;
    const material=t.surface(b.s,b.x),gripFactor=material==='grip'?1.3:material==='polished'?.56:1;
-   const rampSlope=t.advanced?(t.ramp(b.s+.12,b.x)-t.ramp(b.s-.12,b.x))/.24:0;
-   const gradeSlope=p.slope-(t.config.speedway&&!t.routeGeometry?b.x*(t.at(b.s+.16).bank-t.at(b.s-.16).bank)/.32:0);
-   const grav=-9.81*(gradeSlope+rampSlope)/1.4,drag=(.045+.0045*b.v*b.v)*(5/b.mass),roll=(.045+.09*b.grip)*(material==='grip'?1.25:material==='polished'?.64:1);
+   const gradient=t.gradient(b.s,b.x,p),gravity=surfaceGravity(gradient);
+   const grav=gravity.forward,drag=(.045+.0045*b.v*b.v)*(5/b.mass),roll=(.045+.09*b.grip)*(material==='grip'?1.25:material==='polished'?.64:1);
+   // Let a slow sphere seek the low side or roll backwards before guides act.
+   const lowSpeed=Math.abs(b.v)<2,sideFall=Math.abs(gravity.side)>.12&&Math.abs(b.x)<edge-.18;
+   const naturalRecovery=lowSpeed&&(sideFall||Math.abs(grav)>.12);
+   const waitingForGravity=Math.abs(b.v)<.2&&b.stuck<(this.competitive?7.5:3.8);
+   const allowGuide=b.assist>0||(!naturalRecovery&&!waitingForGravity);
    if(p.lift){b.v+=(BELT_SPEED-b.v)*dt*5;b.vx*=Math.exp(-dt*4);b.vx+=-b.x*dt*.45}
    else {
     // Vácuo de uma esfera próxima à frente.
-    const draft=this.mode==='race'&&!runoff&&(!this.natural||b.v>2)&&this.balls.some(a=>a.status==='active'&&a.routeId===b.routeId&&a.s>b.s&&a.s-b.s<5&&Math.abs(a.x-b.x)<1.15);
-    let resistance=drag*(draft?.32:1)+roll+(runoff?1.5:0);let next=b.v+(grav+(!this.natural&&!runoff&&t.config.id==="monaco"&&b.v<8?1.1:0)+(draft?.55:0)-Math.sign(b.v)*resistance)*dt;
+    const draft=this.mode==='race'&&!runoff&&b.v>2&&this.balls.some(a=>a.status==='active'&&a.routeId===b.routeId&&a.s>b.s&&a.s-b.s<5&&Math.abs(a.x-b.x)<1.15);
+    let resistance=drag*(draft?.32:1)+roll+(runoff?1.5:0);let next=b.v+(grav+(!this.natural&&!runoff&&t.config.id==="monaco"&&b.v<8&&allowGuide?1.1:0)+(draft?.55:0)-Math.sign(b.v)*resistance)*dt;
     if(Math.sign(next)!==Math.sign(b.v)&&Math.abs(grav)<resistance)next=0;if(this.natural&&Math.abs(b.v)<.06&&Math.abs(grav)<resistance)next=0;b.v=next;
     // Retomada progressiva após perda de embalo em circuitos equipados.
-    if(!this.natural&&t.obstacles.length&&!runoff&&b.v<5&&(!this.competitive||!t.contactAt(b.s).length||b.assist>0))b.v+=Math.min(3,(5-b.v)*.85)*dt;
+    if(!this.natural&&t.obstacles.length&&!runoff&&b.v<5&&allowGuide&&(!this.competitive||!t.contactAt(b.s).length||b.assist>0))b.v+=Math.min(3,(5-b.v)*.85)*dt;
     // Atrito progressivo da curva, antecipando a entrada sem teletransportar
     // nem limitar instantaneamente a velocidade. Esferas pesadas ainda podem
     // exceder a tolerância em impactos e rampas.
@@ -896,7 +905,11 @@ export class Race{
      b.v+=p.boost*clamp((target-b.v)*2.6+resistance-grav-(draft?.55:0),0,8)*dt;
     }
     const effective=Math.max(.45,1-p.curve*b.x),outward=-p.curve*(b.v/effective)**2;
-    b.vx+=(outward+9.81*p.bank-b.vx*(1.1+b.grip*2.6*gripFactor)+(this.natural?0:(this.random()-.5)*.65))*dt;
+    // Keep racing-speed damping, but reduce artificial resistance at low speed.
+    const lateralDamping=(1.1+b.grip*2.6*gripFactor)*(.38+.62*clamp(Math.abs(b.v)/5,0,1));
+    const lateralNoise=this.natural?0:(this.random()-.5)*.65*clamp(Math.abs(b.v)/3,0,1);
+    b.vx+=(outward+gravity.side-b.vx*lateralDamping+lateralNoise)*dt;
+    downhillDrift=lowSpeed&&((sideFall&&b.vx*gravity.side>.025)||(grav<-.12&&b.v<-.18));
     if(runoff){
      if(this.competitive){
       // Ombro de retorno inclinado: perde embalo na brita e tende a voltar
@@ -904,7 +917,7 @@ export class Race{
       b.v*=Math.exp(-dt*.42);b.vx+=-Math.sign(b.x)*dt*4.6;b.vx*=Math.exp(-dt*2.2);
      }else{
       if(!this.natural&&!this.strictEscape)b.vx+=-Math.sign(b.x)*dt*7;
-      b.vx*=Math.exp(-dt*(this.strictEscape?3.2:1.3));if(this.strictEscape){b.v*=Math.exp(-dt*.85);if(Math.abs(b.v)<.15)b.v=0;if(Math.abs(b.vx)<.12&&Math.abs(9.81*p.bank)<.7)b.vx=0}
+      b.vx*=Math.exp(-dt*(this.strictEscape?3.2:1.3));if(this.strictEscape){b.v*=Math.exp(-dt*.85);if(Math.abs(b.v)<.15)b.v=0;if(Math.abs(b.vx)<.12&&Math.abs(gravity.side)<.12)b.vx=0}
      }
     }
    }
@@ -921,7 +934,7 @@ export class Race{
    }
    // O portão deixa uma faixa permanentemente livre; em baixa velocidade o
    // guia de recuperação encaminha a esfera para essa abertura.
-   if(!this.natural&&!(this.strictEscape&&runoff&&!this.competitive)&&t.advanced&&b.v<4.8&&(!this.competitive||b.assist>0)){
+   if(!this.natural&&!(this.strictEscape&&runoff&&!this.competitive)&&t.advanced&&b.v<4.8&&allowGuide&&(!this.competitive||b.assist>0)){
     const piece=t.obstacleAt(b.s);
     if(['gate','sweeper','deflector','chicane'].includes(piece?.type)&&mod(b.s,t.length)<piece.s+.25){
      b.vx+=((clearLane(t,piece,b,this.time)-b.x)*1.9-b.vx)*dt*4;
@@ -930,11 +943,11 @@ export class Race{
      b.vx+=(side*2.5-b.vx)*dt*4;
     }
    }
-   if(!this.natural&&!runoff)guideRoute(base,b,dt,this.seed);
+   if(!this.natural&&!runoff&&allowGuide)guideRoute(base,b,dt,this.seed);
    if(t.advanced&&this.mode==='race'&&this.flagsEnabled&&this.yellowUntil[this.sector(b.s)]>this.time&&b.v>12)b.v-=(b.v-12)*dt*1.5;
    const maxSpeed=this.battle?this.battle.motion(this,b,dt):23;
    b.v=clamp(b.v,-7,maxSpeed);b.vx=clamp(b.vx,-11,11);
-   const grade=t.advanced?Math.sqrt(1+(gradeSlope+rampSlope)**2):1;
+   const grade=Math.hypot(1,gradient.grade);
    b.s+=b.v*dt/(Math.max(.50,1-p.curve*b.x)*grade*(p.metric||1));b.x+=b.vx*dt;
    const jump=t.advanced?t.obstacleAt(priorS):null;
    if(jump?.type==='jump'&&b.v>5&&priorX*jump.fast>1&&Math.abs(priorX)<Math.min(3.05,t.widthAt(priorS)/2-.55)){
@@ -965,7 +978,7 @@ export class Race{
     }
     if(b.stranded&&b.stuck===0&&Math.hypot(b.v,b.vx)>.65){b.stranded=false;b.immobileSince=null;this.emit('info',b.name+' retomou a corrida naturalmente',b)}
     if(this.flagsEnabled&&t.advanced&&b.stranded&&this.time-(b.immobileSince??this.time)>6)this.yellowUntil[this.sector(b.s)]=Math.max(this.yellowUntil[this.sector(b.s)],this.time+1);
-   }else if(b.stuck>(this.competitive?7.5:3.8)&&b.assist<=0){
+   }else if(b.stuck>(this.competitive?7.5:3.8)+(downhillDrift?3:0)&&b.assist<=0){
     if(this.retire&&this.mode==='race'&&!this.competitive&&b.assists>=2&&Math.abs(b.x)>edge){this.retireBall(b,'imobilizada na área de escape');continue}
     b.assist=b.assists?2.8:1.8;b.assists++;b.stuck=0;b.progressMark=b.s;
     if(this.competitive){

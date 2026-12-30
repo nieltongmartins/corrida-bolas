@@ -1,3 +1,4 @@
+import {surfaceGradient} from './surface.js';
 // Ramais físicos contínuos: s é o progresso comum; metric converte avanço
 // no circuito em distância horizontal realmente percorrida pelo ramal.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -49,12 +50,15 @@ export function buildRoute(track,feature,id=1){
   }
   const p={width:ROUTE_WIDTH,t:wrapped/track.length,lift:false,escape:false};
   for(const k of ['x','y','z','tx','tz','nx','nz','metric','slope','curve','bank'])p[k]=mix(a[k],b[k],f);
+  p.bankRate=(b.bank-a.bank)/step;p.heightRate=(b.y-a.y)/step;
   return p;
  }
  function point(s,x=0,y=0){const p=at(s);return [p.x+p.nx*x,p.y-p.bank*x+y,p.z+p.nz*x]}
- function frame(s,x=0,p=at(s)){const k=Math.max(.45,1-p.curve*x),forward=unit([p.tx*k,p.slope,p.tz*k]),side0=unit([p.nx,-p.bank,p.nz]),up=unit(cross(side0,forward)),side=unit(cross(forward,up));return {forward,side,up}}
+ const ramp=()=>0;
+ function gradient(s,x=0,p=at(s)){return surfaceGradient(at,ramp,s,x,p)}
+ function frame(s,x=0,p=at(s)){const {grade,cross:crossSlope}=gradient(s,x,p),forward=unit([p.tx,grade,p.tz]),side0=unit([p.nx,crossSlope,p.nz]),up=unit(cross(side0,forward)),side=unit(cross(forward,up));return {forward,side,up}}
  function center(s,x=0,h=0){const pos=point(s,x,h),up=frame(s,x).up;return pos.map((v,i)=>v+up[i]*.6)}
- route.track={...track,at,point,frame,center,widthAt:()=>ROUTE_WIDTH,boundary:()=>({width:ROUTE_WIDTH/2,escape:false,open:0}),obstacleAt:()=>null,contactAt:()=>NONE,ramp:()=>0,tunnelAt:()=>undefined,surface:()=>feature.rise<0?'polished':'asphalt',metric:s=>at(s).metric,obstacles:NONE,belts:NONE,routeGeometry:route,baseTrack:track};
+ route.track={...track,at,point,gradient,frame,center,widthAt:()=>ROUTE_WIDTH,boundary:()=>({width:ROUTE_WIDTH/2,escape:false,open:0}),obstacleAt:()=>null,contactAt:()=>NONE,ramp:()=>0,tunnelAt:()=>undefined,surface:()=>feature.rise<0?'polished':'asphalt',metric:s=>at(s).metric,obstacles:NONE,belts:NONE,routeGeometry:route,baseTrack:track};
  return route;
 }
 export function routeIssue(track,f,others=[]){
