@@ -49,6 +49,7 @@ export function buildRoute(track,feature,id=1){
    return {...p,x,y,z,width:ROUTE_WIDTH,metric:Math.max(.35,1-p.curve*offset),escape:false,lift:false};
   }
   const p={width:ROUTE_WIDTH,t:wrapped/track.length,lift:false,escape:false};
+  if(['boost','chute'].includes(feature.style)){const q=(wrapped-start)/span;p.boost=bump(q);p.targetSpeed=feature.targetSpeed??16;}
   for(const k of ['x','y','z','tx','tz','nx','nz','metric','slope','curve','bank'])p[k]=mix(a[k],b[k],f);
   p.bankRate=(b.bank-a.bank)/step;p.heightRate=(b.y-a.y)/step;
   return p;
@@ -58,7 +59,7 @@ export function buildRoute(track,feature,id=1){
  function gradient(s,x=0,p=at(s)){return surfaceGradient(at,ramp,s,x,p)}
  function frame(s,x=0,p=at(s)){const {grade,cross:crossSlope}=gradient(s,x,p),forward=unit([p.tx,grade,p.tz]),side0=unit([p.nx,crossSlope,p.nz]),up=unit(cross(side0,forward)),side=unit(cross(forward,up));return {forward,side,up}}
  function center(s,x=0,h=0){const pos=point(s,x,h),up=frame(s,x).up;return pos.map((v,i)=>v+up[i]*.6)}
- route.track={...track,at,point,gradient,frame,center,widthAt:()=>ROUTE_WIDTH,boundary:()=>({width:ROUTE_WIDTH/2,escape:false,open:0}),obstacleAt:()=>null,contactAt:()=>NONE,ramp:()=>0,tunnelAt:()=>undefined,surface:()=>feature.rise<0?'polished':'asphalt',metric:s=>at(s).metric,obstacles:NONE,belts:NONE,routeGeometry:route,baseTrack:track};
+ route.track={...track,at,point,gradient,frame,center,widthAt:()=>ROUTE_WIDTH,boundary:()=>({width:ROUTE_WIDTH/2,escape:false,open:0}),obstacleAt:()=>null,contactAt:()=>NONE,ramp:()=>0,tunnelAt:()=>undefined,surface:()=>feature.rise<0||feature.style==='boost'?'polished':'asphalt',metric:s=>at(s).metric,obstacles:NONE,belts:NONE,routeGeometry:route,baseTrack:track};
  return route;
 }
 export function routeIssue(track,f,others=[]){

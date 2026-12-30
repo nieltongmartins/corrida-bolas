@@ -127,7 +127,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
   let h=level(t,config);
   for(const f of extraLift){
    // Elevação contínua: subida na esteira e retorno suave ao perfil básico antes da próxima subida principal.
-   const end=Math.min(config.liftStart,f.end+Math.max(.06,(f.end-f.start)*2));
+   const end=Math.min(config.liftStart,f.end+(f.returnSpan??Math.max(.06,(f.end-f.start)*2)));
    if(t>=f.start&&t<f.end)h+=f.rise*smooth((t-f.start)/(f.end-f.start));
    else if(t>=f.end&&t<end)h+=f.rise*(1-smooth((t-f.end)/(end-f.end)));
   }
@@ -180,6 +180,15 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
    p.boost=zone&&!p.lift?smooth(clamp(Math.min(p.s-zone[0],zone[1]-p.s)/8,0,1)):0;
   }
  }
+ // Manual powered sectors (only explicit speed features; the other tracks
+ // retain their existing physics and procedural obstacle rules).
+ const powered=features.filter(f=>f.type==='speed').map(f=>[f.start*length,f.end*length,clamp(Number(f.targetSpeed)||18,12,23)]);
+ for(const [a,b,target] of powered)speedZones.push([a,b]);
+ if(powered.length)for(const p of samples){
+  const zone=powered.find(([a,b])=>p.s>=a&&p.s<=b);
+  if(zone&&!p.lift){p.boost=smooth(clamp(Math.min(p.s-zone[0],zone[1]-p.s)/6,0,1));p.targetSpeed=zone[2]}
+  else {p.boost??=0;p.targetSpeed??=18}
+ }
  // Limitar a extensão da brita pelo raio local, suavizando os dois ombros.
  for(let i=0;i<n;i++){
   let room=3.65;
@@ -193,7 +202,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
   let u=mod(s,length)/ds,i=Math.floor(u),f=u-i,a=samples[i],b=samples[(i+1)%n],p={lift:a.lift,escape:a.escape};
   for(const k of ['x','y','z','tx','tz','nx','nz','slope','curve','bank','width'])p[k]=a[k]+(b[k]-a[k])*f;
   p.bankRate=(b.bank-a.bank)/ds;p.heightRate=(b.y-a.y)/ds;
-  if(config.speedway)p.boost=a.boost+(b.boost-a.boost)*f;
+  if(config.speedway||powered.length){p.boost=(a.boost||0)+((b.boost||0)-(a.boost||0))*f;p.targetSpeed=a.targetSpeed??b.targetSpeed;}
   p.t=mod(s,length)/length;return p;
  }
  function widthAt(s){return at(s).width}
@@ -921,7 +930,7 @@ export class Race{
      else b.v-=Math.min(15,Math.max(0,b.v-target)*3.5)*power*dt;
     }
     if(p.boost>0&&b.v>=0&&!runoff){
-     const target=t.config.speedway.targetSpeed;
+     const target=p.targetSpeed??t.config.speedway?.targetSpeed??18;
      b.v+=p.boost*clamp((target-b.v)*2.6+resistance-grav-(draft?.55:0),0,8)*dt;
     }
     const effective=Math.max(.45,1-p.curve*b.x),outward=-p.curve*(b.v/effective)**2;

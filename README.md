@@ -1,3 +1,7 @@
+## V1.9.0 — Vale das Encruzilhadas procedural
+
+Novo traçado a cada prova independente (ou ao recarregar/reiniciar), com quatro famílias geométricas, escala, relevo, esteira em curva, descidas, setores acelerados, tobogãs físicos e caminhos curtos/longos. A classificação preserva o traçado da corrida; a transmissão recebe a geometria e semente exatas. Os circuitos restantes permanecem fixos.
+
 ## V1.8.9 — bifurcações alternantes
 
 - Cada bifurcação troca os lados acelerador (verde) e desacelerador (laranja) em intervalos pseudoaleatórios próprios de 4 a 10 segundos de corrida. O lado definido no editor vale na largada. A geometria não se move; o efeito aplicado pela rampa e a sinalização alternam juntos, inclusive na TV e no replay. Pausar congela os relógios.

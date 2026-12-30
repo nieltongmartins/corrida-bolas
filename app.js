@@ -11,6 +11,7 @@ import {ReplayDirector} from './replay.js';
 import {RegularPassageEditorial} from './studio-timing.js';
 import {trackForBall} from './routes.js';
 import {VIADUCT,CROSSROADS,SPEEDWAYS,generateCircuitFromSketch,validateCircuit,draftConfig,defaultFeatures,worldPoints,ELEMENTS,EDITOR_LIMITS,inspectFeatures,suggestPlacement,autoPieces} from './circuits.js';
+import {ADVENTURE_ID,generateAdventure,nextAdventureSeed} from './adventure.js';
 import {GP_METADATA,trackGroups,trackLabel,directionLabel} from './grand-prix.js';
 import {DEFAULT_POINTS,MAX_ROUNDS,parsePoints,makeSeason,summarizeRace,scoreRound,seasonStandings,emptyArchive,archiveResult,refreshPendingGPLayouts} from './championship.js';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), STORAGE='arena-marble-racing-v1';
@@ -40,8 +41,22 @@ function settingsFrom(raw={}){
  const obstacles=Number.isInteger(raw.obstacles)?clamp(raw.obstacles,0,25):8;
  return {audio:audioSettings(raw.audio),beltStyle:beltPreference(raw.beltStyle),obstacles,obstacleMix:resizeObstacleMix(raw.obstacleMix,obstacles),battle:battleSettings(raw.battle),track:catalog().some(t=>t.id===raw.track)?raw.track:TRACKS[0].id,advanced:raw.advanced!==false,flags:raw.flags!==false,replays:raw.replays!==false,laps:clamp(Math.floor(+raw.laps)||5,1,30),qualLaps:clamp(Math.floor(+raw.qualLaps)||2,1,5),seed:clamp(Math.floor(+raw.seed)||2026,1,2147483647),...competitionRules(raw),finishGrace:clamp(Math.round(Number(raw.finishGrace)||45),15,120),raceFormat:raw.raceFormat==='combat'?'combat':'classic',driverCount:Math.max(raw.raceFormat==='combat'?2:1,countDrivers(raw.driverCount)),autoRace:raw.autoRace!==false,wallRestitution:clamp(Number(raw.wallRestitution)||.64,.15,.95),ballRestitution:clamp(Number(raw.ballRestitution)||.72,.15,.95),wallFriction:clamp(Number(raw.wallFriction)||.18,.03,.6),graphicsMode:['auto','clean','panel'].includes(raw.graphicsMode)?raw.graphicsMode:'auto',basePace:sanitizePace(raw.basePace),showMap:raw.showMap!==false,showLabels:raw.showLabels===true,drivers:sanitizeDrivers(raw.drivers)};
 }
+const ADVENTURE_KEY='arena-marble-adventure-seed-v1';
+let previousAdventure=readJSON(ADVENTURE_KEY,null);
+function freshAdventure(p){
+ const seed=nextAdventureSeed(previousAdventure);
+ const next=generateAdventure(seed,{obstacles:p.obstacles,advanced:p.advanced,level:p.competitionLevel,mix:p.obstacleMix});
+ previousAdventure=seed;writeJSON(ADVENTURE_KEY,seed);return next;
+}
+function buildSelected(id,p,current=null,fresh=false,config=catalog().find(t=>t.id===id)){
+ if(id===ADVENTURE_ID){
+  if(fresh||current?.config.id!==id||!current.config.adventureSeed)return freshAdventure(p);
+  return makeTrack(current.config,current.layoutSeed,p.obstacles,p.advanced,p.competitionLevel,p.obstacleMix);
+ }
+ return makeTrack(config,p.seed,p.obstacles,p.advanced,p.competitionLevel,p.obstacleMix)
+}
 let prefs=settingsFrom(readPrefs()),track;
-try{track=makeTrack(catalog().find(t=>t.id===prefs.track),prefs.seed,prefs.obstacles,prefs.advanced,prefs.competitionLevel,prefs.obstacleMix)}
+try{track=buildSelected(prefs.track,prefs)}
 catch{prefs.track=TRACKS[0].id;track=makeTrack(TRACKS[0],prefs.seed,prefs.obstacles,prefs.advanced,prefs.competitionLevel,prefs.obstacleMix)}
 let race=new Race(track,prefs.drivers,prefs),renderer=null,mode='broadcast',selected=1,manual=-1,accum=0,last=performance.now(),lastUI=0,lastMap=0,shownResults=false,toastTimer,formBase=null;
 let beltRace=null,beltSerial=-1,randomBelt=BELT_DEFAULT;
@@ -59,7 +74,7 @@ let reviewOpen=false,reviewList=[],reviewIndex=-1,reviewEndedAt=0;
 let aerialZoom=1,onboardRear=false,aerialDragEnabled=true,aerialDrag=null;const wipe=new ReplayWipe(),reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
 $('shuffle').onclick=()=>{
  const previous=prefs.seed;prefs.seed=1+Math.floor(Math.random()*2147483646);
- if(setTrack(prefs.track))toast(track.obstacles.length+' obstáculos · Semente '+prefs.seed);else prefs.seed=previous
+ if(setTrack(prefs.track,true))toast(track.obstacles.length+' obstáculos · Semente '+track.layoutSeed);else prefs.seed=previous
 };
 $('byRank').onchange=()=>{rank=$('byRank').checked?race.standings().findIndex(b=>b.id===selected)+1:0};
 $('picks').onclick=e=>{
@@ -120,13 +135,13 @@ function updateOptions(){
   Object.entries({boost:'rampas aceleradoras',brake:'rampas desaceleradoras',pin:'pinos fixos',moving:'móveis',deflector:'defletores',fork:'bifurcações',jump:'rampas de salto',rotor:'giradores',gate:'portões',chicane:'chicanes',bumpers:'trios elásticos',sweeper:'braços oscilantes'}).filter(([k])=>counts[k]).map(([k,label])=>counts[k]+' '+label).join(' · '):'Pista livre';
  if(track.speedZones?.length)$('courseInfo').textContent=track.speedZones.length+' rampas longas de aceleração · '+Math.round(track.speedZones.reduce((n,[a,b])=>n+b-a,0))+' m · '+(track.obstacles.length?$('courseInfo').textContent:'sem obstáculos');
  $('routeKey').hidden=!track.obstacles.length&&!track.routes?.length;$('shortcutKey').hidden=!track.routes?.length;
- $('trackName').textContent=track.config.name;const gp=GP_METADATA[track.config.id];$('trackFlag').hidden=!gp;$('trackFlag').textContent=gp?.flag||'';$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.belts.length+' '+(track.belts.length===1?'esteira mecânica':'esteiras mecânicas'))+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos'+(track.placedRandomCount<track.randomCount?' ('+track.placedRandomCount+' de '+track.randomCount+' aleatórios solicitados; limite seguro)':'')+(track.obstacles.some(o=>o.manual)?' ('+track.obstacles.filter(o=>o.manual).length+' fixados no editor)':'');$('entryCount').textContent=prefs.driverCount+' inscrições';if(race.battle)$('trackMeta').textContent+=' · '+race.battle.capsules.length/3+' pontos de poder'+(race.battle.capsules.length/3<prefs.battle.rows&&prefs.battle.automatic?' (limite seguro)':'');
+ $('trackName').textContent=track.config.name;const gp=GP_METADATA[track.config.id];$('trackFlag').hidden=!gp;$('trackFlag').textContent=gp?.flag||'';$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.belts.length+' '+(track.belts.length===1?'esteira mecânica':'esteiras mecânicas'))+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos'+(track.placedRandomCount<track.randomCount?' ('+track.placedRandomCount+' de '+track.randomCount+' aleatórios solicitados; limite seguro)':'')+(track.obstacles.some(o=>o.manual)?' ('+track.obstacles.filter(o=>o.manual).length+' fixados no editor)':'');if(track.config.adventureSeed){$('trackMeta').textContent+=' · Traçado '+track.config.adventureSeed+' · '+track.routes.length+' caminhos alternativos';$('courseInfo').textContent+=' · '+track.routes.filter(r=>r.feature.style==='chute').length+' tobogã(s) · '+track.routes.filter(r=>r.feature.style==='boost').length+' ramal(is) acelerado(s)'}$('entryCount').textContent=prefs.driverCount+' inscrições';if(race.battle)$('trackMeta').textContent+=' · '+race.battle.capsules.length/3+' pontos de poder'+(race.battle.capsules.length/3<prefs.battle.rows&&prefs.battle.automatic?' (limite seguro)':'');
 }
 function applyMapVisibility(){$('miniMap').hidden=!prefs.showMap;$('transmissionFooter').classList.toggle('map-off',!prefs.showMap)}
 function createRace(keepGrid=false){stopAerialDrag();if(reviewOpen)closeHighlights(false);setReplayPanel();incidentSignature='';resultReplay=false;let grid=keepGrid?race.grid:[];race=new Race(track,prefs.drivers,prefs);race.grid=grid;race.reset('race');replay.reset(race);accum=0;shownResults=false;finishAt=0;graphics.reset(-1,performance.now());updateOptions();updateUI();}
-function setTrack(id){
+function setTrack(id,fresh=false){
  let next;
- try{next=makeTrack(catalog().find(t=>t.id===id),prefs.seed,prefs.obstacles,prefs.advanced,prefs.competitionLevel,prefs.obstacleMix)}
+ try{next=buildSelected(id,prefs,track,fresh)}
  catch(e){$('trackSelect').value=prefs.track;toast('Não foi possível montar este traçado com os obstáculos atuais.');return false}
  prefs.track=id;track=next;manual=-1;renderer?.setTrack(track);createRace();save();return true
 }
@@ -141,7 +156,7 @@ function chooseTrack(id){
  const previous=prefs,config=catalog().find(t=>t.id===id);
  if(!config)return false;
  if((config.id.startsWith('custom-')||config.speedway)&&Number.isInteger(config.randomObstacles))prefs=settingsFrom({...prefs,obstacles:config.randomObstacles});
- if(!setTrack(id)){prefs=previous;updateOptions();return false}return true;
+ if(!setTrack(id,true)){prefs=previous;updateOptions();return false}return true;
 }
 $('trackSelect').addEventListener('change',e=>chooseTrack(e.target.value));
 $('competitionQuick').onchange=e=>{
@@ -208,13 +223,18 @@ $('laps').addEventListener('change',e=>{if(prefs.raceFormat==='combat'){e.target
 function canStartSession(){return !reviewOpen&&!replay.playing&&['ready','finished'].includes(race.state)}
 function startSession(which){
  if(!canStartSession())return false;
+ // The qualifying grid belongs to this exact geometry; independent races
+ // after a finish receive a new adventure, never each lap or TV refresh.
+ if(track.config.id===ADVENTURE_ID&&race.state==='finished'&&!(race.mode==='qual'&&which==='race'&&race.grid.length)&&!race.roundToken){
+  if(!setTrack(ADVENTURE_ID,true))return false;
+ }
  setReplayPanel();incidentSignature='';resultReplay=false;race.laps=prefs.raceFormat==='combat'?combatLaps(prefs.driverCount):prefs.laps;race.qualLaps=prefs.qualLaps;if(which==='test'){rank=0;$('byRank').checked=false;race.openLap(selected)}else race.reset(which);replay.reset(race);accum=0;shownResults=false;finishAt=0;graphics.reset(-1,performance.now());race.start();updateUI();return true;
 }
 $('solo').onclick=()=>startSession('test');
 $('startQual').onclick=()=>startSession('qual');
 $('startRace').onclick=()=>startSession('race');
 $('pauseBtn').onclick=()=>{replay.stop();if(race.state==='paused'){race.start();accum=0}else race.pause();updateUI()};
-$('resetBtn').onclick=()=>{if(reviewOpen)return;setReplayPanel();incidentSignature='';resultReplay=false;if(race.roundToken){delete race.roundToken;toast('Etapa interrompida. Reinicie pelo campeonato.')}replay.reset();race.reset(race.mode==="test"?"race":race.mode);accum=0;shownResults=false;finishAt=0;graphics.reset(-1,performance.now());updateUI()};
+$('resetBtn').onclick=()=>{if(reviewOpen)return;setReplayPanel();incidentSignature='';resultReplay=false;if(race.roundToken){delete race.roundToken;toast('Etapa interrompida. Reinicie pelo campeonato.')}if(track.config.id===ADVENTURE_ID){setTrack(ADVENTURE_ID,true);return}replay.reset();race.reset(race.mode==="test"?"race":race.mode);accum=0;shownResults=false;finishAt=0;graphics.reset(-1,performance.now());updateUI()};
 $('skipReplay').onclick=()=>{replay.stop();accum=0;updateUI()};
 let flagSignature='',librarySignature='';
 function panelOpen(){return !$('flagPanel').hidden||!$('replayLibrary').hidden||!$('lapHistoryPanel').hidden}
@@ -790,7 +810,7 @@ $('settingsBtn').onclick=()=>{applyForm(prefs);$('settingsNote').textContent='As
 $('closeSettings').onclick=()=>$('settings').close();$('defaultsBtn').onclick=()=>applyForm(settingsFrom({...prefs,audio:AUDIO_DEFAULTS,beltStyle:BELT_DEFAULT,drivers:defaultDrivers(),qualLaps:2,seed:2026,competitionLevel:'arcade',battle:battleSettings(),obstacleMix:obstacleMix(),finishGrace:45,autoRace:true,wallRestitution:.64,ballRestitution:.72,wallFriction:.18,basePace:1.65}));
 $('randomizeBtn').onclick=()=>{if(!$('settingsForm').reportValidity())return;let draft=formSettings(),seed=Math.floor(Math.random()*2147483646)+1;draft.drivers=randomizeDrivers(draft.drivers,seed,draft.driverCount,{colors:$('randomColors').checked});draft.seed=seed;applyForm(draft);$('settingsNote').textContent='Esferas ativas e obstáculos sorteados. Salve para aplicar.'};
 $('settingsForm').onsubmit=e=>{e.preventDefault();const draft=formSettings();let next=track;
- try{if(track.config.id!==draft.track||track.layoutSeed!==draft.seed||track.randomCount!==draft.obstacles||track.advanced!==draft.advanced||track.competitionLevel!==draft.competitionLevel||JSON.stringify(track.obstacleMix)!==JSON.stringify(draft.obstacleMix))next=makeTrack(catalog().find(t=>t.id===draft.track),draft.seed,draft.obstacles,draft.advanced,draft.competitionLevel,draft.obstacleMix)}
+ try{if(track.config.id!==draft.track||(draft.track!==ADVENTURE_ID&&track.layoutSeed!==draft.seed)||track.randomCount!==draft.obstacles||track.advanced!==draft.advanced||track.competitionLevel!==draft.competitionLevel||JSON.stringify(track.obstacleMix)!==JSON.stringify(draft.obstacleMix))next=buildSelected(draft.track,draft,track)}
  catch{$('settingsNote').textContent='O circuito não comporta esta configuração de obstáculos.';return}
  prefs=draft;updateAudioButton();if(prefs.audio.enabled)raceAudio.unlock();if(track!==next){track=next;manual=-1;renderer?.setTrack(track)}let saved=save();createRace();$('settings').close();toast(saved?'Configurações salvas neste navegador.':'Configurações aplicadas; armazenamento indisponível.')};
 $('exportBtn').onclick=()=>{if(!$('settingsForm').reportValidity())return;let blob=new Blob([JSON.stringify({version:4,...formSettings()},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='arena-marble-config.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
@@ -951,7 +971,7 @@ $('nextRound').onclick=()=>{
  const season=archive.season,index=season.results.length,config=season.rounds[index];if(!config)return;
  const seed=1+((season.rules.seed-1+index*7919)%2147483646);
  const nextPrefs=settingsFrom({...prefs,...season.rules,battle:season.rules.battle??battleSettings(),obstacleMix:season.rules.obstacleMix??obstacleMix(),competitionLevel:season.rules.competitionLevel??'custom',seed,track:config.id,drivers:season.roster,driverCount:season.roster.length,autoRace:true,raceFormat:'classic'});
- let next;try{next=makeTrack(config,seed,nextPrefs.obstacles,nextPrefs.advanced,nextPrefs.competitionLevel,nextPrefs.obstacleMix)}catch(err){toast('Não foi possível montar a etapa.');return}
+ let next;try{next=buildSelected(config.id,nextPrefs,null,true,config)}catch(err){toast('Não foi possível montar a etapa.');return}
  prefs=nextPrefs;track=next;manual=-1;renderer?.setTrack(track);createRace();save();
  race.roundToken={id:season.id,index};$('championship').close();buttonMode('broadcast');startSession('qual');
 };
@@ -1141,7 +1161,7 @@ function putElement(update=false,start=null,end=null){
  if(!(a>0&&a<1)||meta.segment&&!(b>a&&b<1)){note('Defina uma posição válida ou um início anterior ao fim (sem cruzar a largada).');return}
  if(!update&&editorFeatures.length>=EDITOR_LIMITS.features){note('Limite de '+EDITOR_LIMITS.features+' elementos atingido.');return}
  snapshot();const f=formElement(a,b);
- if(update){if(selectedElement<0)return;editorFeatures[selectedElement]=f}else{editorFeatures.push(f);selectedElement=editorFeatures.length-1}
+ if(update){if(selectedElement<0)return;const old=editorFeatures[selectedElement];editorFeatures[selectedElement]=old.type===f.type?{...old,...f}:f}else{editorFeatures.push(f);selectedElement=editorFeatures.length-1}
  changed('Elemento registrado. Confira a cor e o motivo, se houver.',false);selectElement(selectedElement)
 }
 function pickAt(x,y){
