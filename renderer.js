@@ -1,7 +1,7 @@
 import {BELT_STYLES,BELT_DEFAULT,beltStyle,beltTravel,beltZones,planTrackSupports} from './belts.js';
 import {soundPointVisible} from './audio.js';
 import {trackForBall,junctionOpen,ROUTE_WIDTH,routeDeckClip,separatedRoute,routeSupportClear} from './routes.js';
-import {POWERS} from './battle.js';
+import {POWERS,rotatingPowerId} from './battle.js';
 import {forkFastSide,obstaclePosts,obstacleBeams,obstacleWalls,POST_HEIGHT,ballCenter,finishPose,gridSlot,WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
 import {BroadcastDirector} from './broadcast.js';
 const PI=Math.PI,TAU=PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
@@ -731,8 +731,9 @@ export class Renderer{
     if(c.readyAt>race.time||c.until!==undefined&&c.until<=race.time||c.empty||race.battle.settings?.reveal===true&&!c.powerId)continue;
     const road=trackForBall(t,c),pos=road.point(c.s,c.x,1.05),a=race.time*1.8+c.id*.17;
     if(Math.hypot(pos[0]-this.eye[0],pos[2]-this.eye[2])>range.visibility)continue;
-    const def=race.battle.settings?.reveal!==false?POWERS[c.powerId]:null,tint=def?rgb(def.color):[.10,.83,1];
+    const def=race.battle.settings?.reveal!==false?POWERS[rotatingPowerId(c,race.time,race.battle.discardPool)]:null,tint=def?rgb(def.color):[.10,.83,1];
     this.draw(this.ring,road.point(c.s,c.x,.05),[.75,1,.75],tint,0,0,0,1,upQuat(road.frame(c.s,c.x).up));
+    if(c.kind==='discard')this.draw(this.ring,road.point(c.s,c.x,.10),[1.08,1,1.08],tint,0,0,0,.65+.35*Math.sin(race.time*12)**2,upQuat(road.frame(c.s,c.x).up));
     if(def)this.drawPowerGlyph(def.icon,pos,1.4,tint);
     else{this.draw(this.beam,pos,[.85,.85,.85],tint,a,0,0,.7);this.draw(this.sphere,pos,[.29,.29,.29],[.85,1,1],0,0,0,.9)}
    }

@@ -4,7 +4,7 @@ const SAMPLE=1/24,HISTORY=16,CLIP=4.4;
 export const MAX_HIGHLIGHTS=96,MAX_FLAG_CLIPS=120;
 const PRE=2.6,POST=2.6,PACK_GAP=1.7,PACK_SPAN=6,ARRIVAL_GAP=2.6,ARRIVAL_SPAN=10;
 const lerp=(a,b,t)=>a+(b-a)*t;
-const battleSnapshot=race=>race.battle?{settings:{visual:race.battle.settings.visual,reveal:race.battle.settings.reveal},capsules:race.battle.capsules.map(c=>({...c})),traps:race.battle.traps.map(({hitIds,...tr})=>({...tr})),projectiles:(race.battle.projectiles||[]).map(({hitIds,...pr})=>({...pr})),bursts:(race.battle.bursts||[]).map(p=>({...p})),drops:(race.battle.drops||[]).map(p=>({...p})),portals:(race.battle.portals||[]).map(p=>({...p}))}:null;
+const battleSnapshot=race=>race.battle?{settings:{visual:race.battle.settings.visual,reveal:race.battle.settings.reveal},capsules:race.battle.capsules.map(c=>({...c})),traps:race.battle.traps.map(({hitIds,...tr})=>({...tr})),projectiles:(race.battle.projectiles||[]).map(({hitIds,...pr})=>({...pr})),bursts:(race.battle.bursts||[]).map(p=>({...p})),discardPool:[...(race.battle.discardPool||[])],drops:(race.battle.drops||[]).map(p=>({...p})),portals:(race.battle.portals||[]).map(p=>({...p}))}:null;
 const snapshot=(race)=>({time:race.time,soundEvents:(race.soundEvents||[]).filter(e=>e.time>=race.time-.55).slice(-32),battle:battleSnapshot(race),order:race.standings().map(b=>b.id),balls:race.balls.map(b=>({
  battle:b.battle?{inventory:b.battle.inventory.slice(),effects:Object.fromEntries(Object.entries(b.battle.effects).map(([k,e])=>[k,{...e}])),personality:b.battle.personality,last:b.battle.last}:null,
  id:b.id,name:b.name,color:b.color,extra:b.extra?.slice(),routeId:b.routeId??null,powerWarp:b.powerWarp||0,s:b.s,x:b.x,h:b.h||0,air:b.air,v:b.v,vx:b.vx,q:[...b.q],

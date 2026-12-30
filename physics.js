@@ -1076,6 +1076,7 @@ export class Race{
   }
   this.battle?.resolvePortals(this);
   this.processRaceRules();
+  if(this.battle?.drops.length)this.battle.syncDiscards(this);
   if(this.finishOrder.length>1)this.finishOrder.sort((a,b)=>this.balls.find(x=>x.id===a).finish-this.balls.find(x=>x.id===b).finish);
   if(this.balls.every(b=>['finished','retired','eliminated'].includes(b.status))){
    this.state='finished';this.catchup=false;if(this.mode==='qual'){
