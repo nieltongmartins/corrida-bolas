@@ -1,6 +1,6 @@
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import assert from 'node:assert/strict';
 const root=process.cwd(),mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json'};
@@ -23,17 +23,53 @@ try{
  await q('applyObstacleTypes').click();await q('obstacleDialog').waitFor({state:'hidden'});
  assert.equal(await q('courseInfo').innerText(),'25 rampas aceleradoras');
  await q('battleQuick').selectOption('battle');await q('powerHud').waitFor({state:'visible'});assert.equal(await page.locator('.power-slot').count(),2);
+ assert(await q('powerRowsQuick').isVisible());
+ await q('powerRowsQuick').fill('15');await q('powerRowsQuick').press('Tab');
+ assert.equal(await q('powerRowsQuick').inputValue(),'15');
+ await q('shufflePowers').click();
+ assert(await page.evaluate(()=>JSON.parse(localStorage.getItem('arena-marble-racing-v1')).battle.layoutSeed>0));
  await q('settingsBtn').click();await page.locator('#battleSettingsPanel summary').click();
- assert.equal(await page.locator('.power-config-row').count(),16);await q('battleRows').fill('6');await q('battleRespawn').fill('4');await q('power-freeze-enabled').uncheck();
+ assert.equal(await page.locator('.power-config-row').count(),19);await q('battleRows').fill('6');await q('battleRespawn').fill('4');await q('power-freeze-enabled').uncheck();
  assert(await page.locator('#settingsForm').evaluate(el=>el.checkValidity()));await page.locator('#settingsForm button[type=submit]').click();await q('settings').waitFor({state:'hidden'});
  await page.reload();await page.waitForFunction(()=>document.querySelectorAll('#leaderboard tr').length===22);
  assert.equal(await q('battleQuick').inputValue(),'battle');assert.equal(await q('courseInfo').innerText(),'25 rampas aceleradoras');
  const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('arena-marble-racing-v1')));
  assert.equal(stored.battle.rows,6);assert.equal(stored.battle.respawn,4);assert.equal(stored.battle.powers.freeze.enabled,false);
+ // Exercise actual WebGL projectile, impact and phantom rendering with a
+ // deterministic scene; normal random races cannot guarantee all three.
+ const rendered=await page.evaluate(async()=>{
+  const {Race,makeTrack,TRACKS,defaultDrivers,STEP}=await import('./physics.js');
+  const {Renderer}=await import('./renderer.js');
+  const track=makeTrack(TRACKS[0],2026,0,true,'arcade');
+  const race=new Race(track,defaultDrivers(),{driverCount:4,competitionLevel:'arcade',battle:{enabled:true}});
+  race.state='running';race.time=1;
+  const [a,b,c,d]=race.balls;race.balls.forEach((x,i)=>Object.assign(x,{status:'active',s:54-i*6,x:0,v:8}));
+  const sys=race.battle;b.battle.inventory=['twister'];sys.use(race,b,'twister',sys.context(race,b,race.balls));
+  c.battle.inventory=['freeze'];sys.use(race,c,'freeze',sys.context(race,c,race.balls));
+  sys.apply(d,'phantomSpeed',race.time,4,1);
+  for(let i=0;i<9;i++){race.time+=STEP;sys.advanceProjectiles(race,STEP,race.balls)}
+  sys.bursts.push({id:'freeze',s:a.s,x:a.x,h:0,routeId:null,at:race.time,until:race.time+.65});
+  const canvas=document.createElement('canvas'),labels=document.createElement('canvas');
+  canvas.id='battlePreview';Object.assign(canvas.style,{position:'fixed',left:'0',top:'0',width:'800px',height:'450px',zIndex:'9999'});
+  document.body.append(canvas,labels);Object.assign(labels.style,{position:'fixed',left:'0',top:'0',width:'800px',height:'450px',pointerEvents:'none',zIndex:'10000'});
+  const renderer=new Renderer(canvas,labels),draw=renderer.draw.bind(renderer),counts={twister:0,freeze:0,phantom:0};
+  renderer.draw=(mesh,pos,scale,tint,...args)=>{if(tint?.length===3){
+   const similar=(r,g,b)=>Math.abs(tint[0]-r)+Math.abs(tint[1]-g)+Math.abs(tint[2]-b)<.02;
+   if(similar(210/255,166/255,1))counts.twister++;
+   if(similar(136/255,232/255,1))counts.freeze++;
+   if(similar(.25,1,.84))counts.phantom++;
+  }return draw(mesh,pos,scale,tint,...args)};
+  renderer.setTrack(track);renderer.render(race,'chase',c.id,-1,1/60,true);
+  window.removeBattlePreview=()=>{renderer.dispose();canvas.remove();labels.remove();delete window.removeBattlePreview};
+  return {counts,error:renderer.gl.getError(),projectiles:sys.projectiles.length};
+ });
+ assert.equal(rendered.error,0);assert.equal(rendered.projectiles,2);assert(rendered.counts.twister>=5);assert(rendered.counts.freeze>=2);assert(rendered.counts.phantom>=1);
+ await mkdir('screenshots',{recursive:true});await page.locator('#battlePreview').screenshot({path:'screenshots/battle-projectiles.png'});
+ await page.evaluate(()=>window.removeBattlePreview());
  await page.setViewportSize({width:390,height:844});await q('powerHud').waitFor({state:'visible'});
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await q('driverCount').selectOption('4');await q('laps').fill('1');await q('laps').press('Tab');await q('startRace').click();
  await page.waitForFunction(()=>document.querySelector('#statusDot').classList.contains('running'),null,{timeout:15000});
- assert(await q('obstacleTypesBtn').isDisabled());assert(await q('battleQuick').isDisabled());assert(!await q('renderError').isVisible());
- assert.deepEqual(errors,[]);console.log('Marble Battle: desktop/celular, WebGL, composição, 16 poderes, HUD, persistência e início da corrida OK');
+ assert(await q('powerRowsQuick').isDisabled());assert(await q('shufflePowers').isDisabled());assert(await q('obstacleTypesBtn').isDisabled());assert(await q('battleQuick').isDisabled());assert(!await q('renderError').isVisible());
+ assert.deepEqual(errors,[]);console.log('Marble Battle: desktop/celular, WebGL, composição, 19 poderes, HUD, persistência e início da corrida OK');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}

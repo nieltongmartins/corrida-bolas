@@ -1,3 +1,10 @@
+## V1.10.0 — Marble Battle: ataques em movimento e recuperação
+
+- Congelamento, descarga elétrica, orbe de frenagem e redemoinho são projéteis originais: seguem a pista, possuem alcance e velocidade limitados e só aplicam o efeito no contato. O redemoinho pode afetar até três esferas. Escudo, reflexão e imunidade continuam válidos.
+- Velocidade fantasma acelera por 4,5 s (padrão), atravessa esferas e obstáculos sólidos, evita rampas de frenagem e protege de ataques; não atravessa paredes, não ignora o piso nem a gravidade. Aura e rastro distinguem o efeito. O replay/TV recebem os ataques e impactos.
+- O sorteio inteligente considera posição entre esferas ativas e distância ao líder, favorecendo recuperação sem garantir um item.
+- Na tela principal, em Marble Battle, escolha 0–24 pontos de coleta (três cápsulas por ponto) e use **Sortear poderes** para redistribuí-los. Em Configurações, escolha posicionamento aleatório ou distribuído. Pontos fixados no editor permanecem prioritários; pistas sem espaço suficiente informam o limite seguro. O formato eliminação continua independente da modalidade Marble Battle.
+
 ## V1.9.1 — Junções seguras e câmeras automáticas mais longas
 
 Vale: entrada e saída coplanares, separação horizontal antes da mudança de altura, recorte da malha nas junções, proteção de apoios e reserva de área para rampas. Cinema/Fixa alternam esferas em tomadas de 15–21 s reais; clique dá prioridade de 26–32 s, retornando ao automático. TV também desacelera: líder 10 s, disputas 14 s, classificação 12 s e ângulo 11 s; eventos de chegada/incidente preservam prioridade.

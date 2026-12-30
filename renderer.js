@@ -722,6 +722,35 @@ export class Renderer{
     const size=tr.id==='vortex'?2.4:.85;
     const bt=trackForBall(t,tr);this.draw(this.ring,bt.point(tr.s,tr.x,.12),[size,1,size],rgb(POWERS[tr.id].color),0,0,0,.95,upQuat(bt.frame(tr.s,tr.x).up));
    }
+   if(race.battle.settings?.visual!==false){
+    for(const pr of race.battle.projectiles||[]){
+     const road=trackForBall(t,pr),tint=rgb(POWERS[pr.id]?.color||'#ffffff'),pos=road.point(pr.s,pr.x,.58+pr.h);
+     if(Math.hypot(pos[0]-this.eye[0],pos[2]-this.eye[2])>range.visibility)continue;
+     // Trail follows the road's curvature and height, not a straight beam
+     // cutting across ramps or walls. The core stays bright in every camera.
+     for(let i=1;i<=5;i++){
+      const d=Math.min(pr.travel,i*.48),at=pr.s-d/Math.max(.5,road.at(pr.s).metric||1);
+      if(pr.routeId!=null&&at<road.routeGeometry.start+Math.floor(pr.s/t.length)*t.length)continue;
+      const tail=road.point(at,pr.x,.58+pr.h),size=.25-i*.035;
+      this.draw(this.sphere,tail,[size,size,size],tint,0,0,0,.95);
+     }
+     if(pr.id==='twister'){
+      for(let i=0;i<5;i++){
+       const r=.35+i*.24,angle=race.time*13+i*1.4;
+       this.draw(this.ring,[pos[0]+Math.cos(angle)*.15,pos[1]+i*.42,pos[2]+Math.sin(angle)*.15],[r,1,r],tint,angle,0,0,.98);
+      }
+     }else{
+      this.draw(this.sphere,pos,[.39,.39,.39],tint,0,0,0,1);
+      this.draw(this.ring,pos,[.62,1,.62],tint,race.time*9,0,0,.98,upQuat(road.frame(pr.s,pr.x).up));
+     }
+    }
+    for(const fx of race.battle.bursts||[]){
+     if(fx.until<=race.time||fx.at>race.time)continue;
+     const road=trackForBall(t,fx),p=road.point(fx.s,fx.x,.5+fx.h),k=(race.time-fx.at)/.65,tint=rgb(POWERS[fx.id]?.color||'#fff');
+     if(Math.hypot(p[0]-this.eye[0],p[2]-this.eye[2])>range.visibility)continue;
+     for(let i=0;i<2;i++){const r=.5+k*(1.8+i*.4);this.draw(this.ring,[p[0],p[1]+i*.35,p[2]],[r,1,r],tint,0,0,0,1,upQuat(road.frame(fx.s,fx.x).up))}
+    }
+   }
   }
   const markers=[];
   for(const original of race.balls){
@@ -735,7 +764,16 @@ export class Renderer{
    gl.uniform3fv(this.u.uSecond,rgb(stops[0]||b.color));
    gl.uniform3fv(this.u.uThird,rgb(stops[1]||b.color));
    gl.uniform3fv(this.u.uFourth,rgb(stops[2]||b.color));
+   const phantom=race.battle?.settings?.visual!==false&&b.battle?.effects?.phantomSpeed?.until>race.time&&b.status==='active';
+   if(phantom){gl.enable(gl.BLEND);gl.uniform1f(this.u.uOpacity,.45+.12*Math.sin(race.time*13))}
    this.draw(this.sphere,pos,[RADIUS,RADIUS,RADIUS],rgb(b.color),0,0,1,0,b.q);
+   if(phantom){gl.uniform1f(this.u.uOpacity,1);gl.disable(gl.BLEND);
+    for(let i=1;i<=4;i++){
+     const trail=bt.point(b.s-i*.7,b.x,RADIUS+(b.h||0)),size=RADIUS*(.78-i*.13);
+     if(b.routeId!=null&&b.s-i*.7<bt.routeGeometry.start+Math.floor(b.s/t.length)*t.length)continue;
+     this.draw(this.sphere,trail,[size,size,size],[.25,1,.84],0,0,0,.95);
+    }
+   }
    if(fading){gl.uniform1f(this.u.uOpacity,1);gl.disable(gl.BLEND)}
    // Be conservative around covered tunnels: an exterior shot cannot hear a
    // contact behind the roof, even when it projects within screen bounds.
