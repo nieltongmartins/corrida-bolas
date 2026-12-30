@@ -13,6 +13,26 @@ export const ROUTE_WIDTH=4.6;
 export const MAX_ROUTES=12;
 export const ROUTE_COLOR='#4bd9d1';
 const bump=u=>Math.sin(Math.PI*clamp(u,0,1))**2;
+const smooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u)};
+export const separatedRoute=f=>f.junctionProfile==='separated';
+// Keep both decks coplanar while their footprints overlap. Height changes
+// only after there is room for both walls and a marble.
+export function routeSeparation(track,f,s){
+ const u=(s-f.start*track.length)/((f.end-f.start)*track.length);
+ return (f.separation||14)*bump(u)
+}
+function elevationBlend(track,f,s){
+ const u=(s-f.start*track.length)/((f.end-f.start)*track.length);
+ if(!separatedRoute(f))return bump(u);
+ const separation=routeSeparation(track,f,s),limit=ROUTE_WIDTH+2;
+ return smooth((separation-limit)/Math.max(1,(f.separation||14)-limit));
+}
+export function routeDeckClip(track,r,s){
+ const half=ROUTE_WIDTH/2;
+ if(!separatedRoute(r.feature))return [-half,half];
+ const f=r.feature,offset=routeOffset(track,f,s),edge=f.side*track.widthAt(s)/2-offset;
+ return f.side===1?[clamp(edge,-half,half),half]:[-half,clamp(edge,-half,half)];
+}
 export function routeOffset(track,feature,s){
  const u=(s-feature.start*track.length)/((feature.end-feature.start)*track.length);
  return feature.side*(Math.max(0,(track.widthAt(s)-ROUTE_WIDTH)/2)+(feature.separation||14)*bump(u));
@@ -22,7 +42,7 @@ export function buildRoute(track,feature,id=1){
  if(!Number.isFinite(span)||span<45||span>1500)throw Error('O ramal precisa ter entre 45 e 1.500 m.');
  const count=Math.max(40,Math.ceil(span/.55)),step=span/count,points=[];
  const position=s=>{
-  const p=track.at(s),x=routeOffset(track,feature,s),y=(feature.rise||0)*bump((s-start)/span);
+  const p=track.at(s),x=routeOffset(track,feature,s),y=(feature.rise||0)*elevationBlend(track,feature,s);
   return track.point(s,x,y);
  };
  let length=0;
@@ -35,7 +55,14 @@ export function buildRoute(track,feature,id=1){
   const p=points[i],a=points[Math.max(0,i-1)],b=points[Math.min(count,i+1)],d=Math.hypot(a.x-b.x,a.z-b.z)||1e-8;
   p.curve=((b.tx-a.tx)*p.nx+(b.tz-a.tz)*p.nz)/d;
   const main=track.at(p.s),f=bump((p.s-start)/span);
-  p.bank=mix(main.bank,clamp(p.curve*2.35,-.28,.28),Math.min(1,f*4));
+  const separation=routeSeparation(track,feature,p.s);
+  const blend=separatedRoute(feature)?smooth((separation-ROUTE_WIDTH-1.7)/3):Math.min(1,f*4);
+  p.bank=mix(main.bank,clamp(p.curve*2.35,-.28,.28),blend);
+  if(separatedRoute(feature)){
+   // Align the common cross-section to the main road exactly.
+   const n=unit([mix(main.nx,p.nx,blend),mix(main.nz,p.nz,blend)]);
+   p.nx=n[0];p.nz=n[1];
+  }
  }
  let mainLength=0;
  for(let i=1;i<points.length;i++){
@@ -78,7 +105,12 @@ export function routeIssue(track,f,others=[]){
   const p=r.points[i],x=Math.floor(p.x/20),z=Math.floor(p.z/20);
   for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(const q of cells.get((x+dx)+':'+(z+dz))||[]){
    const delta=Math.abs(p.s-q.s);
-   if(Math.min(delta,track.length-delta)<Math.max(22,Math.abs(routeOffset(track,f,p.s))*1.7))continue;
+   if(separatedRoute(f)){
+    const sharing=routeSeparation(track,f,p.s)<ROUTE_WIDTH+2.1;
+    const near=Math.min(delta,track.length-delta)<Math.max(11,Math.abs(routeOffset(track,f,p.s))*.85);
+    if(sharing&&near)continue;
+    if(!sharing&&near&&Math.hypot(p.x-q.x,p.z-q.z)>=(q.width+ROUTE_WIDTH)/2+.65)continue;
+   }else if(Math.min(delta,track.length-delta)<Math.max(22,Math.abs(routeOffset(track,f,p.s))*1.7))continue;
    if(Math.hypot(p.x-q.x,p.z-q.z)<(q.width+ROUTE_WIDTH)/2+.65&&Math.abs(p.y-q.y)<6.5)return 'O ramal invade outro trecho sem altura suficiente.';
   }
  }
@@ -100,6 +132,17 @@ export function attachRoutes(track,features){
  const routes=features.filter(f=>f.type==='shortcut').map((f,i)=>buildRoute(track,f,i+1));
  track.routes=routes;track.routeById=new Map(routes.map(r=>[r.id,r]));
  return track;
+}
+// A high branch must not have a post piercing a lower road or chute.
+export function routeSupportClear(track,route,p,radius=.65){
+ const cells=spatial(track),x=Math.floor(p.x/20),z=Math.floor(p.z/20),blocked=q=>
+  q.y-Math.abs(q.bank||0)*(q.width/2)-.5<p.y-.45&&Math.hypot(p.x-q.x,p.z-q.z)<q.width/2+radius+1;
+ for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(const q of cells.get((x+dx)+':'+(z+dz))||[])if(blocked(q))return false;
+ for(const other of track.routes||[])for(let i=0;i<other.points.length;i+=3){
+  const q=other.points[i];if(other===route&&Math.abs(q.s-p.s)<12)continue;
+  if(blocked(q))return false;
+ }
+ return true;
 }
 export function trackForBall(track,b){
  if(track.routeGeometry&&b.routeId===track.routeGeometry.id)return track;
@@ -132,7 +175,7 @@ export function junctionOpen(track,s,side){
  return track.routes?.some(r=>{
   if(r.feature.side!==side||u<r.start-1||u>r.end+1)return false;
   const offset=Math.abs(routeOffset(track,r.feature,u));
-  return offset<track.widthAt(u)/2+ROUTE_WIDTH/2+.8;
+  return offset<track.widthAt(u)/2+ROUTE_WIDTH/2+(separatedRoute(r.feature)?1.8:.8);
  })||false;
 }
 

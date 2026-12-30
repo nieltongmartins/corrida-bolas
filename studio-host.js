@@ -1,5 +1,5 @@
 import {LOCAL_INTERVAL} from './studio-motion.js';
-import {BroadcastDirector} from './broadcast.js';
+import {BroadcastDirector,SubjectDirector,automaticSubjectMode} from './broadcast.js';
 import {studioSettings,cameraState,makeProgramFrame,makeControlState,trackDescriptor,pairToken,shareURL,sanitizeCommand} from './studio-state.js';
 import {showPairingQR,clearPairingQR} from './studio-qr.js';
 import {parseFirebaseConfig,connectFirebase,connectionError,createRemoteRoom} from './studio-firebase.js';
@@ -11,7 +11,7 @@ export function mountStudio(api){
  const token=pairToken(),channel=typeof BroadcastChannel==='function'?new BroadcastChannel('marble-tv-'+token):null;
  let audioViewer=-Infinity;
  let settings=studioSettings(load('marble-studio',{})),program=cameraState(api.camera()),lastViewer=-Infinity,lastLocal=-Infinity,lastRemote=-Infinity,previousRace,previousTrack,previousSerial,serial=0,descriptor,frame,seq=0,remote=null,connecting=false,offset=0,expires=0,off=[],publishing=false,lastAck='',clockBusy=false,trackPending=false,trackRevision=0,localRevision=-1,lastTick=-Infinity,frameStamp=0,lastDescriptor=-Infinity;
- const director=new BroadcastDirector();
+ const director=new BroadcastDirector(),subjectDirector=new SubjectDirector();
  const status=t=>$(STATUS).textContent=t;
  const active=()=>performance.now()-lastViewer<2500;
  const path=k=>remote.client.ref(remote.client.db,'marbleRooms/'+remote.room+(k?'/'+k:''));
@@ -22,7 +22,7 @@ export function mountStudio(api){
  }
  function setting(k,v){const before=settings;settings=studioSettings({...settings,[k]:v,...(k==='format'?{model:v==='16:9'?'D':'B'}:{})});if(k==='director'&&settings.director&&!before.director)program=cameraState(api.camera());save('marble-studio',settings);drawFields()}
  for(const k of ['format','model','opacity','scale','margin','towerMode','clean','tower','map','labels','director'])$('studio-'+k).onchange=e=>setting(k,e.target.type==='checkbox'?e.target.checked:e.target.value);
- $('studioSend').onclick=()=>{program=cameraState(api.camera());status('Câmera da prévia enviada ao vivo.')};
+ $('studioSend').onclick=()=>{program=cameraState(api.camera());subjectDirector.reset();if(previousRace)subjectDirector.select(previousRace,program.mode,program.selected);status('Câmera da prévia enviada ao vivo.')};
  $('studioBtn').onclick=()=>{$('studioDialog').showModal();drawFields()};
  $('studioClose').onclick=()=>$('studioDialog').close();
  $('studioOpen').onclick=()=>{
@@ -61,10 +61,16 @@ export function mountStudio(api){
   if(cmd.type==='replay'||cmd.type==='live')return api.replay(cmd.type);
   if(cmd.type==='position'&&cmd.value>api.count())return false;
   if(cmd.type==='camera')program=cameraState({...program,mode:cmd.value,pan:[0,0,0]});
-  if(cmd.type==='position')program=cameraState({...program,rank:cmd.value,mode:program.mode==='broadcast'||program.mode==='fixed'&&program.manual>=0?'chase':program.mode});
+  if(cmd.type==='position'){
+   program=cameraState({...program,rank:cmd.value,mode:program.mode==='broadcast'?'chase':program.mode,...(program.mode==='fixed'?{manual:-1}:{})});
+   if(settings.director&&previousRace&&automaticSubjectMode(program.mode)){
+    const subject=previousRace.standings()[cmd.value-1];
+    if(subject){program=cameraState({...program,selected:subject.id,rank:0});subjectDirector.select(previousRace,program.mode,subject.id)}
+   }
+  }
   if(cmd.type==='zoom')program=cameraState({...program,zoom:cmd.value});
   if(cmd.type==='rear')program=cameraState({...program,rear:cmd.value});
-  if(!settings.director)api.apply(program);
+  if(!settings.director)api.apply(program,cmd.type);
   return true;
  }
  async function stop(){
@@ -103,6 +109,10 @@ export function mountStudio(api){
   if(track!==previousTrack){previousTrack=track;descriptor=trackDescriptor(track);trackRevision++;if(remote?.viewer){const current=remote;trackPending=true;remote.client.set(path('track'),JSON.stringify({revision:trackRevision,descriptor})).catch(e=>status(connectionError(e))).finally(()=>{if(remote===current)trackPending=false})}}
   if(!active()&&!remote)return;
   if(hold)return;
+  if(settings.director&&!picture&&automaticSubjectMode(program.mode)&&!(program.mode==='fixed'&&program.manual>=0)){
+   const focus=subjectDirector.update(race,program.mode,program.selected,dt,program.manual);
+   program=cameraState({...program,selected:focus.id,rank:0});
+  }
   const plan=program.mode==='broadcast'?director.update(race,dt):null;
   if(now-lastLocal>=(active()?LOCAL_INTERVAL:100)){frame=makeProgramFrame(race,picture,program,settings,plan,serial,api.audio?.()||null,api.beltStyle?.());seq++;lastLocal=now;frameStamp=performance.timeOrigin+now;if(active())localFrame()}
   if(remote&&Date.now()+offset>=expires){stop();return}

@@ -4,7 +4,7 @@ import {mountStudio} from './studio-host.js';
 import {POWERS,battleSettings} from './battle.js';
 import {TRACKS,ALL_TRACKS,GP_TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,countDrivers,formatTime,formatGap,STEP,MAX_DRIVERS,PIECE_SPANS,combatLaps,COMPETITION_LEVELS,competitionRules,OBSTACLE_TYPES,obstacleMix,resizeObstacleMix} from './physics.js';
 import {Renderer,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX} from './renderer.js';
-import {BroadcastGraphics,ReplayWipe,lapClockState,sectorComparison,arrivalWindow} from './broadcast.js';
+import {BroadcastGraphics,ReplayWipe,lapClockState,sectorComparison,arrivalWindow,SubjectDirector,automaticSubjectMode} from './broadcast.js';
 import {advancePlayback,sanitizePace} from './playback.js';
 import {createUpdateController} from './updates.js';
 import {ReplayDirector} from './replay.js';
@@ -69,6 +69,7 @@ function activeBeltStyle(){
  }
  return randomBelt;
 }
+const subjectDirector=new SubjectDirector();
 let lastPowerHud='',rank=0,incidentSignature='',resultReplay=false,finishAt=0;
 let reviewOpen=false,reviewList=[],reviewIndex=-1,reviewEndedAt=0;
 let aerialZoom=1,onboardRear=false,aerialDragEnabled=true,aerialDrag=null;const wipe=new ReplayWipe(),reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -76,13 +77,18 @@ $('shuffle').onclick=()=>{
  const previous=prefs.seed;prefs.seed=1+Math.floor(Math.random()*2147483646);
  if(setTrack(prefs.track,true))toast(track.obstacles.length+' obstáculos · Semente '+track.layoutSeed);else prefs.seed=previous
 };
+function holdSelected(){
+ if(!automaticSubjectMode(mode))return;
+ rank=0;$('byRank').checked=false;if(mode==='fixed'){manual=-1;$('fixedCam').value=-1}
+ subjectDirector.select(race,mode,selected);
+}
 $('byRank').onchange=()=>{rank=$('byRank').checked?race.standings().findIndex(b=>b.id===selected)+1:0};
 $('picks').onclick=e=>{
  const btn=e.target.closest('button');if(!btn)return;
  const i=Number(btn.dataset.index);
  rank=$('byRank').checked?i+1:0;selected=race.standings()[i].id;
- if(mode==='broadcast'||mode==='fixed'&&manual>=0)buttonMode('chase');
- updateUI()
+ if(mode==='broadcast')buttonMode('chase');
+ holdSelected();updateUI()
 };
 function paintBall(el,b){
  el.style.setProperty('--ball',b.color);
@@ -138,7 +144,7 @@ function updateOptions(){
  $('trackName').textContent=track.config.name;const gp=GP_METADATA[track.config.id];$('trackFlag').hidden=!gp;$('trackFlag').textContent=gp?.flag||'';$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.belts.length+' '+(track.belts.length===1?'esteira mecânica':'esteiras mecânicas'))+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos'+(track.placedRandomCount<track.randomCount?' ('+track.placedRandomCount+' de '+track.randomCount+' aleatórios solicitados; limite seguro)':'')+(track.obstacles.some(o=>o.manual)?' ('+track.obstacles.filter(o=>o.manual).length+' fixados no editor)':'');if(track.config.adventureSeed){$('trackMeta').textContent+=' · Traçado '+track.config.adventureSeed+' · '+track.routes.length+' caminhos alternativos';$('courseInfo').textContent+=' · '+track.routes.filter(r=>r.feature.style==='chute').length+' tobogã(s) · '+track.routes.filter(r=>r.feature.style==='boost').length+' ramal(is) acelerado(s)'}$('entryCount').textContent=prefs.driverCount+' inscrições';if(race.battle)$('trackMeta').textContent+=' · '+race.battle.capsules.length/3+' pontos de poder'+(race.battle.capsules.length/3<prefs.battle.rows&&prefs.battle.automatic?' (limite seguro)':'');
 }
 function applyMapVisibility(){$('miniMap').hidden=!prefs.showMap;$('transmissionFooter').classList.toggle('map-off',!prefs.showMap)}
-function createRace(keepGrid=false){stopAerialDrag();if(reviewOpen)closeHighlights(false);setReplayPanel();incidentSignature='';resultReplay=false;let grid=keepGrid?race.grid:[];race=new Race(track,prefs.drivers,prefs);race.grid=grid;race.reset('race');replay.reset(race);accum=0;shownResults=false;finishAt=0;graphics.reset(-1,performance.now());updateOptions();updateUI();}
+function createRace(keepGrid=false){subjectDirector.reset();stopAerialDrag();if(reviewOpen)closeHighlights(false);setReplayPanel();incidentSignature='';resultReplay=false;let grid=keepGrid?race.grid:[];race=new Race(track,prefs.drivers,prefs);race.grid=grid;race.reset('race');replay.reset(race);accum=0;shownResults=false;finishAt=0;graphics.reset(-1,performance.now());updateOptions();updateUI();}
 function setTrack(id,fresh=false){
  let next;
  try{next=buildSelected(id,prefs,track,fresh)}
@@ -147,11 +153,11 @@ function setTrack(id,fresh=false){
 }
 try{renderer=new Renderer($('scene'),$('labels'));renderer.setTrack(track)}catch(e){$('renderError').textContent='Renderização 3D indisponível: '+e.message+'. A classificação ainda pode ser simulada.';$('renderError').hidden=false;console.error(e)}
 updateOptions();
-function buttonMode(next){if(reviewOpen)return;replay.stop();if(next!==mode){stopAerialDrag();renderer?.resetAerialPan()}mode=next;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));$('fixedCam').disabled=mode!=='fixed';if(renderer)renderer.eye=null;updateCameraTools()}
+function buttonMode(next){if(reviewOpen)return;replay.stop();if(next!==mode){subjectDirector.reset();stopAerialDrag();renderer?.resetAerialPan()}mode=next;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));$('fixedCam').disabled=mode!=='fixed';if(renderer)renderer.eye=null;updateCameraTools()}
 buttonMode(mode);
 $('cameraButtons').addEventListener('click',e=>{let b=e.target.closest('button[data-mode]');if(b)buttonMode(b.dataset.mode)});
-$('fixedCam').addEventListener('change',e=>{manual=+e.target.value;if(renderer)renderer.eye=null});
-$('selectedDriver').addEventListener('change',e=>{selected=+e.target.value;updateUI()});
+$('fixedCam').addEventListener('change',e=>{manual=+e.target.value;subjectDirector.reset();if(renderer)renderer.eye=null});
+$('selectedDriver').addEventListener('change',e=>{selected=+e.target.value;holdSelected();updateUI()});
 function chooseTrack(id){
  const previous=prefs,config=catalog().find(t=>t.id===id);
  if(!config)return false;
@@ -490,7 +496,7 @@ function standingsTable(order){let tbody=$('leaderboard'),fragment=document.crea
  td(row,formatTime(b.best));td(row,gap);td(row,b.status==='eliminated'?'ELIM':b.status==='retired'?'DNF':b.status==='falling'?'SAÍDA':b.status==='finished'?'FIN':b.stranded?'PARADA':b.laps+'/'+(race.mode==='qual'?race.qualLaps:race.laps));fragment.append(row)}
  tbody.replaceChildren(fragment);
 }
-function selectRow(e){let tr=e.target.closest('tr[data-id]');if(tr){rank=0;$('byRank').checked=false;selected=+tr.dataset.id;$('selectedDriver').value=selected;updateUI()}}
+function selectRow(e){let tr=e.target.closest('tr[data-id]');if(tr){rank=0;$('byRank').checked=false;selected=+tr.dataset.id;$('selectedDriver').value=selected;holdSelected();updateUI()}}
 $('leaderboard').onclick=selectRow;$('leaderboard').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectRow(e)}};
 function updateUI(){
  updatePicks(race.standings());
@@ -1340,7 +1346,7 @@ const studio=mountStudio({
  canStart:canStartRemoteRace,
  startRace:()=>{if(!canStartRemoteRace())return false;if($('results').open)$('results').close();return startSession('race')},
  tick:now=>frame(now,true),
- apply:c=>{if(reviewOpen)return;buttonMode(c.mode);rank=Math.min(c.rank,race.balls.length);selected=rank?race.standings()[rank-1].id:c.selected;$('byRank').checked=!!rank;manual=c.manual;$('fixedCam').value=manual;setAerialZoom(c.zoom);setOnboardRear(c.rear);if(renderer)renderer.aerialPan=c.pan.slice();updateUI()},
+ apply:(c,reason)=>{if(reviewOpen)return;buttonMode(c.mode);rank=Math.min(c.rank,race.balls.length);selected=rank?race.standings()[rank-1].id:c.selected;$('byRank').checked=!!rank;manual=c.manual;$('fixedCam').value=manual;setAerialZoom(c.zoom);setOnboardRear(c.rear);if(renderer)renderer.aerialPan=c.pan.slice();if(reason==='position')holdSelected();updateUI()},
  flagAvailable:id=>{const flag=(race.yellowFlags||[]).find(f=>f.id===id);return !!(flag&&replay.flagClip(flag))},
  flagReplay:id=>{if(reviewOpen||replay.playing)return false;const flag=(race.yellowFlags||[]).find(f=>f.id===id);if(!flag||!replay.startFlag(flag))return false;showInlineReplay();return true},
  replay:type=>{if(reviewOpen)return false;if(type==='live'){replay.stop();return true}return !!replay.start(false)}
@@ -1371,6 +1377,11 @@ function frame(now,external=false){
   transition=syncWipe(now);
   if(!replay.playing&&!transition.active&&resultReplay&&race.state==='finished'){resultReplay=false;if(!$('results').open)$('results').showModal()}
  }
+ if(!picture&&!transition.hold&&automaticSubjectMode(mode)&&!(mode==='fixed'&&manual>=0)){
+  const focus=subjectDirector.update(race,mode,selected,real,manual);
+  if(focus.id!==selected){selected=focus.id;rank=0;$('byRank').checked=false;updatePicks(race.standings())}
+  if(!focus.held&&race.state==='running'){rank=0;$('byRank').checked=false}
+ }
  // O canvas mantém o último quadro enquanto a cortina se fecha; o primeiro
  // quadro do outro modo é desenhado quando a cortina cobre toda a imagem.
  if(!document.hidden&&!transition.hold&&renderer&&!$('trackEditor').open&&(!race.catchup||arrivalWindow(race)||race.state==='finished'||picture)&&(!studio.active()||transition.changed||now-lastPreview>=(document.hasFocus()?38:75))){
@@ -1378,7 +1389,7 @@ function frame(now,external=false){
   let caption=renderer.render(picture||race,picture?'replay':mode,selected,manual,previewDT,prefs.showLabels),el=$('cameraCaption');
   if(el.textContent!==caption)el.textContent=caption;
   const plan=picture||mode==='broadcast'?renderer.tvPlan:null;
-  const kind=plan?.kind||mode,focus=plan?.ids.join(',')||'',positions=plan?.positions.join(',')||'';
+  const kind=plan?.kind||mode,focus=plan?.ids.join(',')||(automaticSubjectMode(mode)?String(selected):''),positions=plan?.positions.join(',')||'';
   if(el.dataset.kind!==kind)el.dataset.kind=kind;
   if(el.dataset.focus!==focus)el.dataset.focus=focus;
   if(el.dataset.positions!==positions)el.dataset.positions=positions;

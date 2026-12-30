@@ -91,7 +91,7 @@ function normalizeFeatures(raw){
   const segment=ELEMENTS[f.type].segment,start=round(f.start);
   if(!segment)return {type:f.type,start,side:f.side===-1?-1:1,...(PIECE_SPANS[f.type]?{power:clamp(Number(f.power)||1,.55,1.7)}:{}),...(f.type==='camera'?{cameraStyle:['low','high','sector'].includes(f.cameraStyle)?f.cameraStyle:'low'}:{})};
   if(typeof f.end!=='number'||!Number.isFinite(f.end)||f.end<=f.start||f.end>=1)throw Error('Selecione início e fim do trecho em ordem, sem cruzar a largada.');
-  return {type:f.type,start,end:round(f.end),...(f.type==='lift'?{rise:clamp(Number(f.rise)||0,0,30),...(Number.isFinite(f.returnSpan)?{returnSpan:clamp(f.returnSpan,.006,.12)}:{})}:{}),...(f.type==='shortcut'?{side:f.side===-1?-1:1,separation:clamp(Number(f.separation)||14,9,45),rise:clamp(Number(f.rise)||0,-18,25),...(['boost','chute','plain'].includes(f.style)?{style:f.style}:{}),...(Number.isFinite(f.targetSpeed)?{targetSpeed:clamp(f.targetSpeed,12,23)}:{})}:{}),...(f.type==='speed'?{targetSpeed:clamp(Number(f.targetSpeed)||18,12,23)}:{})};
+  return {type:f.type,start,end:round(f.end),...(f.type==='lift'?{rise:clamp(Number(f.rise)||0,0,30),...(Number.isFinite(f.returnSpan)?{returnSpan:clamp(f.returnSpan,.006,.12)}:{})}:{}),...(f.type==='shortcut'?{side:f.side===-1?-1:1,separation:clamp(Number(f.separation)||14,9,45),rise:clamp(Number(f.rise)||0,-18,25),...(['boost','chute','plain'].includes(f.style)?{style:f.style}:{}),...(f.junctionProfile==='separated'?{junctionProfile:f.junctionProfile}:{}),...(Number.isFinite(f.targetSpeed)?{targetSpeed:clamp(f.targetSpeed,12,23)}:{})}:{}),...(f.type==='speed'?{targetSpeed:clamp(Number(f.targetSpeed)||18,12,23)}:{})};
  });
 }
 export function draftConfig(raw,id=raw?.id){

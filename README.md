@@ -1,3 +1,7 @@
+## V1.9.1 — Junções seguras e câmeras automáticas mais longas
+
+Vale: entrada e saída coplanares, separação horizontal antes da mudança de altura, recorte da malha nas junções, proteção de apoios e reserva de área para rampas. Cinema/Fixa alternam esferas em tomadas de 15–21 s reais; clique dá prioridade de 26–32 s, retornando ao automático. TV também desacelera: líder 10 s, disputas 14 s, classificação 12 s e ângulo 11 s; eventos de chegada/incidente preservam prioridade.
+
 ## V1.9.0 — Vale das Encruzilhadas procedural
 
 Novo traçado a cada prova independente (ou ao recarregar/reiniciar), com quatro famílias geométricas, escala, relevo, esteira em curva, descidas, setores acelerados, tobogãs físicos e caminhos curtos/longos. A classificação preserva o traçado da corrida; a transmissão recebe a geometria e semente exatas. Os circuitos restantes permanecem fixos.

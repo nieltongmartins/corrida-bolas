@@ -4,7 +4,7 @@ import {ADVENTURE_ID,generateAdventure,nextAdventureSeed} from '../adventure.js'
 import {makeTrack,Race,defaultDrivers,STEP} from '../physics.js';
 import {inspectFeatures,CROSSROADS} from '../circuits.js';
 import {trackDescriptor} from '../studio-state.js';
-import {routeTransition,trackForBall} from '../routes.js';
+import {routeTransition,trackForBall,routeDeckClip,routeOffset,routeSeparation,junctionOpen,ROUTE_WIDTH} from '../routes.js';
 const make=seed=>generateAdventure(seed,{obstacles:4,level:'arcade'});
 test('Vale procedural varia extensão, geometria, altura, zonas e caminhos sem repetir sementes',()=>{
  const seeds=[1,104730,987654,123456789,2026,555,99999,4308491],layouts=seeds.map(make);
@@ -22,6 +22,22 @@ test('Vale procedural varia extensão, geometria, altura, zonas e caminhos sem r
   assert(t.belts.length>=2);assert(t.speedZones.length>=1);
   for(const s of t.samples)assert(Number.isFinite(s.y)&&Number.isFinite(s.slope));
   assert(inspectFeatures(t.config).issues.every(x=>!x));
+  for(const r of t.routes){
+   assert.equal(r.feature.junctionProfile,'separated');
+   for(const p of r.points){
+    if(routeSeparation(t,r.feature,p.s)<=ROUTE_WIDTH+1.65){
+     const offset=routeOffset(t,r.feature,p.s);
+     for(const x of [-ROUTE_WIDTH/2,0,ROUTE_WIDTH/2]){
+      const actual=r.track.point(p.s,x),shared=t.point(p.s,offset+x);
+      assert(Math.hypot(...actual.map((v,i)=>v-shared[i]))<.005,'junction floor must be exactly shared');
+     }
+     assert(junctionOpen(t,p.s,r.feature.side),'no wall across the shared deck');
+    }
+    const [lo,hi]=routeDeckClip(t,r,p.s);
+    assert(lo>=-ROUTE_WIDTH/2&&hi<=ROUTE_WIDTH/2&&lo<=hi);
+   }
+   assert(t.obstacles.every(o=>o.s+o.span<r.start||o.s-o.span>r.end));
+  }
   for(const r of t.routes){
    const lane=r.feature.side*(t.widthAt(r.start)-r.track.widthAt(r.start))/2;
    const b={s:r.start+.001,x:lane,routeId:null,v:8,h:0};

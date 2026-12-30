@@ -203,6 +203,13 @@ try{
  await page.setViewportSize({width:1440,height:960});
  await page.locator('#speed').selectOption('8');
  await page.locator('#tvGraphic').waitFor({state:'hidden',timeout:20000});assert.equal(await page.locator('#miniMap').isVisible(),true);
+ // A click in either mode stays in that mode and focuses the selected marble.
+ for(const camera of ['cinema','fixed']){
+  await page.locator('[data-mode='+camera+']').click();
+  await page.locator('#picks button').first().click();
+  await page.waitForFunction(mode=>document.querySelector('#cameraCaption').dataset.kind===mode&&document.querySelector('#cameraCaption').dataset.focus===document.querySelector('#selectedDriver').value,camera);
+  assert.equal(await page.locator('[data-mode='+camera+']').getAttribute('class'),'active');
+ }
  for(let mode of ['broadcast','fixed','onboard','chase','cinema','overview']){await page.locator('[data-mode='+mode+']').click();await page.waitForTimeout(250);assert(await page.locator('#cameraCaption').textContent());}
  await page.locator('#speed').selectOption('1');
  await page.locator('[data-mode=overview]').click();await page.locator('#aerialControls').waitFor({state:'visible'});

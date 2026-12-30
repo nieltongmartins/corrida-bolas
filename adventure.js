@@ -2,7 +2,7 @@
 // no renderer nem no receptor TV. Cada geração usa a geometria do editor.
 import {CROSSROADS,featureIssue,validateCircuit} from './circuits.js';
 import {makeTrack,resizeObstacleMix} from './physics.js';
-import {buildRoute} from './routes.js';
+import {buildRoute,routeIssue} from './routes.js';
 export const ADVENTURE_ID=CROSSROADS.id;
 const limit=2147483646;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -53,11 +53,11 @@ function allocate(config,r){
  for(let i=0;i<desired;i++){
   const kind=kinds[i],wantShort=i%2===0;let best=null,bestScore=-Infinity;
   for(let j=0;j<95;j++){
-   const start=.055+r()*(config.liftStart-.19),span=(60+r()*Math.min(95,L*.085))/L,end=start+span;
+   const start=.055+r()*(config.liftStart-.19),span=(85+r()*Math.min(110,L*.085))/L,end=start+span;
    if(end>config.liftStart-.035)continue;
    const p=base.at((start+end)*L/2),side=j%3===0?(r()<.5?-1:1):(Math.sign(p.curve)||1)*(wantShort?1:-1);
-   const separation=12+r()*14,depth=kind==='chute'?-(7+r()*9):wantShort?-(r()*2):2+r()*8;
-   const f=seg('shortcut',start,end,{side,separation,rise:depth,style:kind,...(kind==='boost'||kind==='chute'?{targetSpeed:kind==='chute'?13+r()*3:16+r()*5}:{})});
+   const separation=16+r()*13,depth=kind==='chute'?-(7+r()*9):wantShort?-(r()*2):2+r()*8;
+   const f=seg('shortcut',start,end,{side,separation,rise:depth,style:kind,junctionProfile:'separated',...(kind==='boost'||kind==='chute'?{targetSpeed:kind==='chute'?13+r()*3:16+r()*5}:{})});
    if(!allowed(f))continue;
    const route=buildRoute(base,f),score=(wantShort?-route.delta:route.delta)+(r()-.5)*1.5;
    if((wantShort?route.delta<-.8:route.delta>.8)&&score>bestScore){best=f;bestScore=score;if(j>10)break}
@@ -74,12 +74,23 @@ function allocate(config,r){
    if(allowed(f)){features.push(f);break}
   }
  }
+ // Longer safe ramals may consume the random candidates. Reserve a shorter
+ // free speed sector if needed rather than accepting a layout without one.
+ if(!features.some(f=>f.type==='speed')){
+  for(let start=.05;start<config.liftStart-.04;start+=5/L){
+   const end=start+20/L;
+   if(end>=config.liftStart-.025||features.some(f=>f.end&&start<(f.type==='lift'?f.end+(f.returnSpan||.06):f.end)+.006&&end>f.start-.006))continue;
+   const f=seg('speed',start,end,{targetSpeed:16});
+   if(allowed(f)){features.push(f);break}
+  }
+ }
+ if(!features.some(f=>f.type==='speed'))throw Error('Sem espaço para setor acelerado');
  base=makeTrack({...config,features},0,0,true);
  const types=['fork','jump','boost','brake','moving','gate','rotor','bumpers','chicane','sweeper'];
  const fixed=6+Math.floor(r()*5);
  for(let i=0;i<fixed;i++)for(let j=0;j<80;j++){
   const type=types[(i+Math.floor(r()*types.length))%types.length],start=.035+r()*(config.liftStart-.065),f={type,start,side:r()<.5?-1:1,power:.7+r()*.85};
-  if(features.some(g=>g.type==='shortcut'&&start>g.start-.016&&start<g.end+.016))continue;
+  if(features.some(g=>g.type==='shortcut'&&start>g.start-.016&&start<g.end+.016||g.type==='lift'&&start>g.start-.011&&start<g.end+(g.returnSpan||.06)+.011))continue;
   if(allowed(f)){features.push(f);break}
  }
  return features.map(f=>({...f,start:Math.round(f.start*1e6)/1e6,...(f.end?{end:Math.round(f.end*1e6)/1e6}:{})}));
@@ -95,6 +106,7 @@ export function generateAdventure(seed,{obstacles=8,advanced=true,level='custom'
    const {config}=validateCircuit(raw,{obstacles:0,seed});
    const finished={...config,id:ADVENTURE_ID,name:CROSSROADS.name,tag:raw.tag,adventureSeed:seed,randomObstacles:obstacles};
    const t=makeTrack(finished,seed,obstacles,advanced,level,resizeObstacleMix(mix,obstacles));
+   if(t.routes.some(r=>routeIssue(t,r.feature,finished.features)))throw Error('Ramais interferem na geometria final');
    if(!t.routes.some(x=>x.delta<-.8)||!t.routes.some(x=>x.delta>.8))throw Error('Faltam trajetos curtos e longos');
    return t;
   }catch(e){error=e}

@@ -227,9 +227,10 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
  const total=quantity==null?(layoutSeed?Math.min(25,Math.round(length/120)):0):clamp(Math.round(quantity)||0,0,25);
  // Espaçar as peças pelo comprimento real e reservar as passagens livres.
  const slots=[],junctions=features.filter(f=>f.type==='shortcut').flatMap(f=>[f.start*length,f.end*length]);
+ const reservedRoad=features.filter(f=>f.type==='shortcut'&&f.junctionProfile==='separated'||config.adventureSeed&&f.type==='lift'&&f.returnSpan).map(f=>[f.start*length-12,(f.end+(f.returnSpan||0))*length+12]);
  for(let i=0;i<n;i++){
   const p=samples[i],s=p.s;
-  if(s<14||s>length-24||junctions.some(j=>Math.abs(s-j)<12)||p.lift||p.escape||p.boost>0||(Math.abs(p.curve)>(competitiveLayout?.078:.137)||Math.abs(p.curve)*p.width/2>(competitiveLayout?.38:.57))||
+  if(s<14||s>length-24||junctions.some(j=>Math.abs(s-j)<12)||reservedRoad.some(([a,b])=>s>a&&s<b)||p.lift||p.escape||p.boost>0||(Math.abs(p.curve)>(competitiveLayout?.078:.137)||Math.abs(p.curve)*p.width/2>(competitiveLayout?.38:.57))||
    (competitiveLayout&&(p.width<6.5||p.slope>.025))||
    inZone(tunnels,p.t))continue;
   slots.push(i);
@@ -984,6 +985,7 @@ export class Race{
     if(mod(priorS,L)<lip&&mod(b.s,L)>=lip){
      const rampRise=.78*(jump.power??1)/(jump.span*1.12);
      b.air=true;b.jumps++;b.vy=b.v*(p.slope+rampRise);
+     if(base.config.adventureSeed){const g=t.gradient(priorS,priorX,p);b.vy=b.v*g.grade/Math.hypot(1,g.grade)+b.vx*g.cross;}
      b.h=Math.max(.006,oldGround-t.center(b.s,b.x)[1]+b.vy*dt);
      this.emit('jump',b.name+' saltou na rampa',b);
     }
