@@ -1,3 +1,9 @@
+## V1.8.8 — gravidade na superfície
+
+- A altura da pista e o peralte, inclusive suas transições, ramais e relevos transversais de rampas, determinam a gravidade de rolagem e a normal de contato.
+- Esferas lentas têm menor amortecimento lateral e tentam rolar para a parte baixa antes dos guias de recuperação. A assistência continua disponível nos modos assistidos; o modo Extremo permanece sem resgate artificial. Esteiras, poderes e proteções de escape conservam suas regras.
+- Os tempos de volta podem mudar em relação a versões anteriores do motor.
+
 ## V1.8.7 — Classificação em todas as câmeras
 
 - O placar temporário de passagens e chegadas da tela principal permanece disponível em TV automática, aérea, fixa, onboard, perseguição e cinema. Mudar a tomada não reinicia o temporizador nem altera a ordem/diferenças oficiais. Tela limpa e os replays continuam sem o placar ao vivo; o ticker antigo não duplica o painel durante corridas. O Studio TV permanece independente.
