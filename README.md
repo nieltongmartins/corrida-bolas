@@ -1,3 +1,7 @@
+## V1.8.9 — bifurcações alternantes
+
+- Cada bifurcação troca os lados acelerador (verde) e desacelerador (laranja) em intervalos pseudoaleatórios próprios de 4 a 10 segundos de corrida. O lado definido no editor vale na largada. A geometria não se move; o efeito aplicado pela rampa e a sinalização alternam juntos, inclusive na TV e no replay. Pausar congela os relógios.
+
 ## V1.8.8 — gravidade na superfície
 
 - A altura da pista e o peralte, inclusive suas transições, ramais e relevos transversais de rampas, determinam a gravidade de rolagem e a normal de contato.

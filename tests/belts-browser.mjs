@@ -66,6 +66,34 @@ try{
  }
  await mkdir('screenshots',{recursive:true});
  for(const [style,uri] of Object.entries(result.images))await writeFile('screenshots/belt-'+style+'.png',Buffer.from(uri.split(',')[1],'base64'));
+ // Bifurcações também usam o relógio da cena e buffers pré-construídos.
+ const forks=await page.evaluate(async revision=>{
+  const {Renderer}=await import('./renderer.js?v='+revision),{TRACKS,makeTrack,Race,defaultDrivers,forkFastSide}=await import('./physics.js?v='+revision);
+  const canvas=document.createElement('canvas'),labels=document.createElement('canvas');
+  canvas.style.cssText='width:640px;height:420px;display:block';document.body.append(canvas);
+  const t=makeTrack(TRACKS[1],2026,25,true,'arcade',{mode:'custom',counts:{fork:25}}),race=new Race(t,defaultDrivers(),{driverCount:1}),r=new Renderer(canvas,labels,{program:true});
+  r.setTrack(t);
+  const f=r.forkBuffers[0],o=f.o,initial=forkFastSide(o,0);
+  let after=4;while(forkFastSide(o,after)===initial&&after<11)after+=.01;
+  r.camera=function(){this.eye=t.point(o.s-9,3,7);this.target=t.point(o.s,0,.1);this.camKey='fork-test';this.camName='Bifurcação';return 55};
+  let drawn=[],baseDraw=r.draw;r.draw=function(m,...args){const index=f.variants.indexOf(m);if(index>=0)drawn.push(index);return baseDraw.call(this,m,...args)};
+  const capture=time=>{
+   race.time=time;drawn=[];r.render(race,'chase',1,-1,1/60,false);
+   const gl=r.gl,pixels=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+   let hash=2166136261;for(const value of pixels)hash=Math.imul(hash^value,16777619);
+   return {drawn:drawn.slice(),hash,error:gl.getError()};
+  };
+  const first=capture(0),changed=capture(after),replay=capture(0);
+  const reused=r.forkBuffers[0]===f;r.dispose();canvas.remove();
+  return {first,changed,replay,reused,expected:initial===1?1:0};
+ },release.revision);
+ assert.deepEqual(forks.first.drawn,[forks.expected]);
+ assert.deepEqual(forks.changed.drawn,[1-forks.expected]);
+ assert.deepEqual(forks.replay.drawn,forks.first.drawn);
+ assert.notEqual(forks.first.hash,forks.changed.hash);
+ assert.equal(forks.replay.hash,forks.first.hash);
+ assert(forks.reused);
+ assert.equal(forks.first.error+forks.changed.error+forks.replay.error,0);
  assert.deepEqual(errors,[]);
  console.log('Esteiras: seleção persistente, quatro materiais WebGL, animação, pausa e reutilização de buffers aprovados.');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
