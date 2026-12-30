@@ -8,7 +8,7 @@ export const VIADUCT={
 };
 // Circuito largo e original: quatro curvas amplas com ramais independentes.
 export const CROSSROADS={
- id:'encruzilhada',name:'Vale das Encruzilhadas',tag:'Montanha · atalhos e rampas',theme:'mountain',coordinateScale:1,
+ id:'encruzilhada',name:'Vale das Encruzilhadas',tag:'Aventura procedural · nova pista a cada prova',theme:'mountain',coordinateScale:1,
  points:[[-125,-110],[70,-110],[160,-55],[160,85],[85,155],[-45,155],[-100,85],[-210,85],[-240,-30],[-210,-110]],
  roadWidth:12,height:78,liftStart:.82,pointProfiles:Array.from({length:10},()=>({radius:42})),
  features:[
@@ -47,6 +47,7 @@ export const ELEMENTS={
  escape:{name:'Área de escape',color:'#bca476',segment:true},
  grip:{name:'Piso aderente',color:'#7ed99b',segment:true},
  polished:{name:'Piso polido',color:'#7bc9ea',segment:true},
+ speed:{name:'Faixa de velocidade',color:'#35dfb2',segment:true},
  pin:{name:'Pino fixo',color:'#ffd15c'},
  moving:{name:'Pino móvel',color:'#f08cdf'},
  rotor:{name:'Obstáculo giratório',color:'#ff994c'},
@@ -90,7 +91,7 @@ function normalizeFeatures(raw){
   const segment=ELEMENTS[f.type].segment,start=round(f.start);
   if(!segment)return {type:f.type,start,side:f.side===-1?-1:1,...(PIECE_SPANS[f.type]?{power:clamp(Number(f.power)||1,.55,1.7)}:{}),...(f.type==='camera'?{cameraStyle:['low','high','sector'].includes(f.cameraStyle)?f.cameraStyle:'low'}:{})};
   if(typeof f.end!=='number'||!Number.isFinite(f.end)||f.end<=f.start||f.end>=1)throw Error('Selecione início e fim do trecho em ordem, sem cruzar a largada.');
-  return {type:f.type,start,end:round(f.end),...(f.type==='lift'?{rise:clamp(Number(f.rise)||0,0,30)}:{}),...(f.type==='shortcut'?{side:f.side===-1?-1:1,separation:clamp(Number(f.separation)||14,9,45),rise:clamp(Number(f.rise)||0,-18,25)}:{})};
+  return {type:f.type,start,end:round(f.end),...(f.type==='lift'?{rise:clamp(Number(f.rise)||0,0,30),...(Number.isFinite(f.returnSpan)?{returnSpan:clamp(f.returnSpan,.006,.12)}:{})}:{}),...(f.type==='shortcut'?{side:f.side===-1?-1:1,separation:clamp(Number(f.separation)||14,9,45),rise:clamp(Number(f.rise)||0,-18,25),...(['boost','chute','plain'].includes(f.style)?{style:f.style}:{}),...(Number.isFinite(f.targetSpeed)?{targetSpeed:clamp(f.targetSpeed,12,23)}:{})}:{}),...(f.type==='speed'?{targetSpeed:clamp(Number(f.targetSpeed)||18,12,23)}:{})};
  });
 }
 export function draftConfig(raw,id=raw?.id){
@@ -124,6 +125,7 @@ function sectionIssue(t,f,others){
  const L=t.length;
  if(t.speedZones?.some(([a,b])=>f.start*L<b&&f.end*L>a)&&['shortcut','lift','escape','tunnel'].includes(f.type))return 'Trecho reservado à rampa de alta velocidade.';
  if(f.type==='shortcut')return routeIssue(t,f,others);
+ if(f.type==='speed'&&others.some(g=>g!==f&&g.end&&['shortcut','lift','tunnel','escape','speed'].includes(g.type)&&f.start<g.end&&g.start<f.end))return 'Faixa de velocidade sobre trecho incompatível.';
  if((f.end-f.start)*L<(f.type==='lift'?12:5))return 'trecho curto demais.';
  if(f.start*L<12||f.end*L>L-24)return 'muito perto da largada/grid.';
  if(['lift','escape','tunnel'].includes(f.type)&&f.start<.94&&f.end>t.config.liftStart)return 'Sobre a esteira principal.';

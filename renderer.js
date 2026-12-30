@@ -356,12 +356,28 @@ function terrain(track,program=false){
  // medida, não um bônus artificial. A geometria converge nas junções.
  for(const route of track.routes||[]){
   const rt=route.track,half=ROUTE_WIDTH/2,accent=route.delta<0?[.22,.80,.63]:[.96,.67,.24];
-  const points=route.points;
+  const points=route.points,chute=route.feature.style==='chute',powered=route.feature.style==='boost';
+  const tubeColor=[.79,.41,.19];
   for(let k=0;k<points.length-1;k++){
    const a=points[k],b=points[k+1],s=a.s,u=b.s;
    const pt=(v,x,y=0)=>rt.point(v,x,y+.038);
    const strip=(lo,hi,y,color)=>m.quad(pt(s,lo,y),pt(s,hi,y),pt(u,hi,y),pt(u,lo,y),color);
-   strip(-half,half,0,[.16,.24,.28]);
+   strip(-half,half,0,chute?[.20,.12,.09]:powered?[.075,.32,.29]:[.16,.24,.28]);
+   // The chute is a real lowered channel with open roof ribs and a mouth:
+   // spheres keep their position and roll continuously to the rejoin.
+   const separate=!junctionOpen(track,(s+u)/2,route.feature.side);
+   if(chute&&separate&&k%9===0&&s<route.start+route.span*.76){
+    const end=Math.min(u,route.end);
+    for(const side of [-1,1]){
+     const x=side*half;
+     m.quad(pt(s,x,.75),pt(end,x,.75),pt(end,x,2.1),pt(s,x,2.1),tubeColor);
+     m.quad(pt(s,x,2.1),pt(end,x,2.1),pt(end,side*half*.62,2.8),pt(s,side*half*.62,2.8),tubeColor);
+    }
+    m.quad(pt(s,-half*.62,2.8),pt(end,-half*.62,2.8),pt(end,half*.62,2.8),pt(s,half*.62,2.8),tubeColor);
+   }
+   if(powered&&separate&&k%12===0){
+    for(const side of [-1,1])m.quad(pt(s-.65,side*1.35,.04),pt(s+.55,0,.04),pt(s+.85,0,.04),pt(s-.35,side*1.35,.04),[.56,.96,.78]);
+   }
    for(const side of [-1,1]){
     const edge=side*half;
     strip(edge-side*.24,edge,.015,accent);
