@@ -68,9 +68,9 @@ export function detectBattles(order,previous=[]){
 }
 
 // Tempos de exibição em segundos reais, independentes da velocidade da simulação.
-export const TV_TIMING=Object.freeze({battle:12,leader:8,qual:10,angle:9,confirm:1.2,aftermath:4,incident:3.5,winner:4,arrival:2.5});
+export const TV_TIMING=Object.freeze({battle:14,leader:10,qual:12,angle:11,confirm:1.2,aftermath:5,leaderMinimum:8,incident:3.5,winner:4,arrival:2.5});
 // Longer single-subject takes, measured in actual viewing seconds.
-export const SUBJECT_TIMING=Object.freeze({min:13,max:19,manualMin:24,manualMax:30});
+export const SUBJECT_TIMING=Object.freeze({min:15,max:21,manualMin:26,manualMax:32});
 export const automaticSubjectMode=mode=>mode==='cinema'||mode==='fixed';
 export class SubjectDirector{
  constructor(random=Math.random){this.random=random;this.reset()}
@@ -123,7 +123,7 @@ export class BroadcastDirector{
  canInterrupt(priority=0){
   // Replay automático é uma decisão editorial; não interrompe um lance ao vivo.
   return !this.current||(!['battle','follow','incident','finish','grid'].includes(this.current.kind)&&this.elapsed>=TV_TIMING.leader)||
-   (priority>=5&&this.current.kind==='leader'&&this.elapsed>=4);
+   (priority>=5&&this.current.kind==='leader'&&this.elapsed>=TV_TIMING.leaderMinimum);
  }
  update(race,dt){
   if(this.race!==race||this.serial!==race.serial){this.reset();this.race=race;this.serial=race.serial}
@@ -202,7 +202,7 @@ export class BroadcastDirector{
    return cut(make('leader',active[0]));
   }
   if(!current||!['leader'].includes(current.kind))return cut(best||make('leader',active[0]));
-  if(best&&confirmed&&this.elapsed>=4)return cut(best);
+  if(best&&confirmed&&this.elapsed>=TV_TIMING.leaderMinimum)return cut(best);
   const subject=active.find(b=>b.id===current.ids[0]);
   if(arrivals.length&&this.elapsed>=TV_TIMING.leader&&!best){this.arrival=arrivals[0].id;return cut(make('finish',arrivals[0]))}
   if(subject&&this.elapsed<TV_TIMING.leader)return keep(make('leader',subject));

@@ -8,18 +8,18 @@ function run(d,r,mode,selected,seconds,station=-1){
 }
 for(const mode of ['fixed','cinema'])test(mode+' holds one marble, then cycles and returns to automatic after manual selection',()=>{
  const r=race(),d=new SubjectDirector(()=>.5);
- assert(SUBJECT_TIMING.min>TV_TIMING.leader);
- assert.equal(run(d,r,mode,1,15).id,1);
+ assert(SUBJECT_TIMING.min>Math.max(TV_TIMING.leader,TV_TIMING.battle,TV_TIMING.qual));
+ assert.equal(run(d,r,mode,1,17).id,1);
  assert.notEqual(run(d,r,mode,1,2).id,1);
  d.select(r,mode,1);
  assert.equal(run(d,r,mode,1,20).id,1);
  assert.equal(d.held,true);
  r.state='paused';assert.equal(run(d,r,mode,1,30).id,1);
- r.state='running';assert.equal(run(d,r,mode,1,6).id,1);
+ r.state='running';assert.equal(run(d,r,mode,1,8).id,1);
  assert.notEqual(run(d,r,mode,1,2).id,1);
  assert.equal(d.held,false);
  const ids=new Set();
- for(let i=0;i<6;i++)ids.add(run(d,r,mode,1,20).id);
+ for(let i=0;i<6;i++)ids.add(run(d,r,mode,1,23).id);
  assert(ids.size>=4);
  r.serial++;assert.equal(run(d,r,mode,4,.25).id,4);
 });

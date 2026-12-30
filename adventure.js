@@ -74,6 +74,17 @@ function allocate(config,r){
    if(allowed(f)){features.push(f);break}
   }
  }
+ // Longer safe ramals may consume the random candidates. Reserve a shorter
+ // free speed sector if needed rather than accepting a layout without one.
+ if(!features.some(f=>f.type==='speed')){
+  for(let start=.05;start<config.liftStart-.04;start+=5/L){
+   const end=start+20/L;
+   if(end>=config.liftStart-.025||features.some(f=>f.end&&start<(f.type==='lift'?f.end+(f.returnSpan||.06):f.end)+.006&&end>f.start-.006))continue;
+   const f=seg('speed',start,end,{targetSpeed:16});
+   if(allowed(f)){features.push(f);break}
+  }
+ }
+ if(!features.some(f=>f.type==='speed'))throw Error('Sem espaço para setor acelerado');
  base=makeTrack({...config,features},0,0,true);
  const types=['fork','jump','boost','brake','moving','gate','rotor','bumpers','chicane','sweeper'];
  const fixed=6+Math.floor(r()*5);
