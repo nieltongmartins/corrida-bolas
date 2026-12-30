@@ -853,7 +853,7 @@ $('obstacleForm').onsubmit=e=>{
  $('obstacleDialog').close();toast(track.placedRandomCount+' de '+count+' obstáculos aleatórios posicionados'+(track.placedRandomCount<count?' · limite de espaço seguro':''));
 };
 function fillBattleForm(raw){
- const p=battleSettings(raw);$('battleEnabled').checked=p.enabled;$('battleAutomatic').checked=p.automatic;$('battleRows').value=p.rows;$('battleDistribution').value=p.distribution;$('battleRespawn').value=p.respawn;$('battleCooldown').value=p.cooldown;$('battleStrategy').value=Math.round(p.strategy*100);$('battleBalanced').checked=p.balanced;$('battleVisual').checked=p.visual;$('battleSound').checked=p.sound;
+ const p=battleSettings(raw);$('battleEnabled').checked=p.enabled;$('battleAutomatic').checked=p.automatic;$('battleRows').value=p.rows;$('battleDistribution').value=p.distribution;$('battleRespawn').value=p.respawn;$('battleCooldown').value=p.cooldown;$('battleStrategy').value=Math.round(p.strategy*100);$('battleBalanced').checked=p.balanced;$('battleVisual').checked=p.visual;$('battleReveal').checked=p.reveal;$('battlePortalSeconds').value=p.portalSeconds;$('battleSound').checked=p.sound;
  const root=$('powerConfig');root.replaceChildren();
  for(const [id,def] of Object.entries(POWERS)){
   const row=document.createElement('div');row.className='power-config-row';const toggle=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=p.powers[id].enabled;check.id='power-'+id+'-enabled';toggle.className='toggle';toggle.append(check,def.icon+' '+def.name);row.append(toggle);
@@ -865,7 +865,7 @@ function fillBattleForm(raw){
 }
 function readBattleForm(){
  const powers=Object.fromEntries(Object.keys(POWERS).map(id=>[id,{enabled:$('power-'+id+'-enabled').checked,duration:+$('power-'+id+'-duration').value,strength:+$('power-'+id+'-strength').value,weight:+$('power-'+id+'-weight').value}]));
- return battleSettings({enabled:$('battleEnabled').checked,automatic:$('battleAutomatic').checked,rows:+$('battleRows').value,distribution:$('battleDistribution').value,layoutSeed:formBase?.battle?.layoutSeed??prefs.battle.layoutSeed,respawn:+$('battleRespawn').value,cooldown:+$('battleCooldown').value,strategy:+$('battleStrategy').value/100,balanced:$('battleBalanced').checked,visual:$('battleVisual').checked,sound:$('battleSound').checked,powers});
+ return battleSettings({enabled:$('battleEnabled').checked,automatic:$('battleAutomatic').checked,rows:+$('battleRows').value,distribution:$('battleDistribution').value,layoutSeed:formBase?.battle?.layoutSeed??prefs.battle.layoutSeed,respawn:+$('battleRespawn').value,cooldown:+$('battleCooldown').value,strategy:+$('battleStrategy').value/100,balanced:$('battleBalanced').checked,visual:$('battleVisual').checked,reveal:$('battleReveal').checked,portalSeconds:+$('battlePortalSeconds').value,sound:$('battleSound').checked,powers});
 }
 function updatePowerHud(b){
  const frame=replay.playing?.clip?.frames?.[replay.playing.index],subject=frame?frame.balls.find(x=>x.id===b.id):b,st=subject?.battle;

@@ -1,3 +1,9 @@
+## V1.11.0 — 29 poderes e símbolos na pista
+
+- Dez novos poderes no Marble Battle: míssil perseguidor, caçador do líder, ataque triplo, roubo de poder, superímã, nuvem de fumaça, onda de choque traseira, turbo progressivo, inversor de posições e portal de transporte. Projéteis têm física, alcance, alvo e rastro; o caçador prioriza o primeiro colocado. O item roubado cai na pista por 18 s e pode ser recolhido por qualquer competidor (a vítima não pode recolhê-lo pelos primeiros 2,5 s).
+- Inversor: troca a posição e a vantagem de um rival à frente entre esferas ativas na mesma volta. Portal: fica físico na pista, com seta verde de avanço ou roxa de retorno, disparo único no cruzamento e deslocamento configurável de 1–10 s (padrão 5, convertido em metros pela velocidade da esfera). Destinos permanecem dentro da volta, buscam espaço livre, não inventam sensores/chegadas e a volta afetada não conta para recorde de melhor volta.
+- Por padrão, cápsulas exibem o símbolo 3D do poder real; permanecem estáveis até a coleta. O sorteio do reaparecimento considera a esfera prevista a chegar à faixa. Em **Configurações → Marble Battle → Mostrar símbolo do poder na pista**, desative para manter cápsulas-surpresa e o sorteio no instante da coleta. Replays e TV recebem itens caídos, portais, símbolos e transições de transporte.
+
 ## V1.10.0 — Marble Battle: ataques em movimento e recuperação
 
 - Congelamento, descarga elétrica, orbe de frenagem e redemoinho são projéteis originais: seguem a pista, possuem alcance e velocidade limitados e só aplicam o efeito no contato. O redemoinho pode afetar até três esferas. Escudo, reflexão e imunidade continuam válidos.

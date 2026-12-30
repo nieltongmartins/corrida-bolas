@@ -36,6 +36,20 @@ class Mesh{
  cylinder(center,r,h,color,n=12,r2=r){let [x,y,z]=center;for(let i=0;i<n;i++){let a=i/n*TAU,b=(i+1)/n*TAU,pt=(q,R,Y)=>[x+Math.cos(q)*R,Y,z+Math.sin(q)*R];
  this.quad(pt(a,r,y),pt(a,r2,y+h),pt(b,r2,y+h),pt(b,r,y),color);this.tri([x,y+h,z],pt(b,r2,y+h),pt(a,r2,y+h),color)}}
 }
+// Turn the same HUD character into a little depth-tested 3D sign, with no
+// external assets or overlay shining through bridges. Merge raster runs.
+function powerGlyph(symbol){
+ const canvas=document.createElement('canvas');canvas.width=32;canvas.height=32;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ ctx.font='bold 25px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.fillText(symbol,16,16);
+ const rgba=ctx.getImageData(0,0,32,32).data,m=new Mesh();
+ for(let y=0;y<32;y++)for(let x=0;x<32;){
+  if(rgba[(y*32+x)*4+3]<92){x++;continue}
+  const start=x;while(x<32&&rgba[(y*32+x)*4+3]>=92)x++;
+  const a=(start-16)/25,b=(x-16)/25,top=(16-y)/25,bottom=(15-y)/25;
+  m.quad([a,bottom,0],[b,bottom,0],[b,top,0],[a,top,0],[1,1,1]);
+ }
+ return m;
+}
 const VERT=`attribute vec3 aPos;attribute vec3 aNorm;attribute vec3 aCol;uniform mat4 uVP;uniform vec3 uOffset;uniform vec3 uScale;uniform float uAngle;uniform float uSpin;uniform float uStatic;uniform vec4 uQuat;varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;
 void main(){if(uStatic>.5){vWorld=aPos;vN=aNorm;vCol=aCol;vLocal=aPos;gl_Position=uVP*vec4(aPos,1.);return;}float c=cos(uAngle),s=sin(uAngle),q=cos(uSpin),r=sin(uSpin);vec3 p=aPos*uScale;vec3 n=aNorm;
 p=vec3(p.x,p.y*q-p.z*r,p.y*r+p.z*q);n=vec3(n.x,n.y*q-n.z*r,n.y*r+n.z*q);
@@ -587,7 +601,7 @@ export class Renderer{
  const post=new Mesh();
  for(const [y,h,r,v] of [[0,.15,1,.28],[.15,.52,1,1],[.67,.17,1,.32],[.84,.28,1,1],[1.12,POST_HEIGHT-1.12,1,.72]])
   post.cylinder([0,y,0],r,h,[v,v,v],20);
- this.post=this.buffer(post);const beam=new Mesh();beam.box([0,0,0],[1,1,1],[1,1,1]);this.beam=this.buffer(beam);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.director=new BroadcastDirector();this.tvDirection=null;
+ this.post=this.buffer(post);const beam=new Mesh();beam.box([0,0,0],[1,1,1],[1,1,1]);this.beam=this.buffer(beam);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.powerGlyphs=new Map();this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.director=new BroadcastDirector();this.tvDirection=null;
  }
  buffer(m){this.boundMesh=null;let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
  setTrack(t){this.track=t;this.aerialBounds=aerialBounds(t);for(const b of [...(this.static||[]),...(this.beltBuffers||[]),...(this.forkBuffers||[]).flatMap(f=>f.variants)])this.gl.deleteBuffer(b.b);
@@ -595,9 +609,14 @@ export class Renderer{
   this.forkBuffers=mesh.forkMeshes.map(({o,variants})=>{const p=t.at(o.s);return {o,x:p.x,z:p.z,variants:variants.map(m=>({...this.buffer(m),bounds:meshBounds(m)}))}});
   this.beltBuffers=[...mesh.beltMesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z,bounds:meshBounds(m)}));
   this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.fixedState=null;this.director.reset();this.tvDirection=null}
- dispose(){for(const b of [...(this.static||[]),...(this.beltBuffers||[]),...(this.forkBuffers||[]).flatMap(f=>f.variants),this.sphere,this.post,this.beam,this.disc,this.ring])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
+ dispose(){for(const b of [...(this.static||[]),...(this.beltBuffers||[]),...(this.forkBuffers||[]).flatMap(f=>f.variants),this.sphere,this.post,this.beam,this.disc,this.ring,...this.powerGlyphs.values()])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
  draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0,quat=[0,0,0,1]){let gl=this.gl,u=this.u;if(this.boundMesh!==mesh.b){this.boundMesh=mesh.b;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);this.attribs.forEach((loc,i)=>gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12));}
  gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
+ drawPowerGlyph(symbol,pos,size,tint){
+  let glyph=this.powerGlyphs.get(symbol);if(!glyph){glyph=this.buffer(powerGlyph(symbol));this.powerGlyphs.set(symbol,glyph)}
+  const d=sub(this.eye,pos),angle=Math.atan2(d[0],d[2]),spin=-Math.atan2(d[1],Math.hypot(d[0],d[2]));
+  this.draw(glyph,pos,[size,size,size],tint,angle,spin,0,1);
+ }
  // Desloca olho e alvo pelo mesmo vetor horizontal: não muda altura,
  // inclinação, distância ao alvo nem campo de visão.
  panAerial(dx,dy,height){
@@ -708,29 +727,42 @@ export class Renderer{
    for(const p of posts)this.draw(this.post,t.point(p.s,p.x,.018),[p.r,1,p.r],tint,0,0,0,.45);
   }
   if(race.battle){
-   for(const c of race.battle.capsules){
-    if(c.readyAt>race.time)continue;
-    const pos=t.point(c.s,c.x,.76),a=race.time*1.8+c.id*.17;
+   for(const c of [...race.battle.capsules,...(race.battle.drops||[])]){
+    if(c.readyAt>race.time||c.until!==undefined&&c.until<=race.time||c.empty||race.battle.settings?.reveal===true&&!c.powerId)continue;
+    const road=trackForBall(t,c),pos=road.point(c.s,c.x,1.05),a=race.time*1.8+c.id*.17;
     if(Math.hypot(pos[0]-this.eye[0],pos[2]-this.eye[2])>range.visibility)continue;
-    const tint=[.10,.83,1];
-    this.draw(this.ring,t.point(c.s,c.x,.05),[.75,1,.75],tint,0,0,0,1,upQuat(t.frame(c.s,c.x).up));
-    this.draw(this.beam,pos,[.85,.85,.85],tint,a,0,0,.7);
-    this.draw(this.sphere,pos,[.29,.29,.29],[.85,1,1],0,0,0,.9);
+    const def=race.battle.settings?.reveal!==false?POWERS[c.powerId]:null,tint=def?rgb(def.color):[.10,.83,1];
+    this.draw(this.ring,road.point(c.s,c.x,.05),[.75,1,.75],tint,0,0,0,1,upQuat(road.frame(c.s,c.x).up));
+    if(def)this.drawPowerGlyph(def.icon,pos,1.4,tint);
+    else{this.draw(this.beam,pos,[.85,.85,.85],tint,a,0,0,.7);this.draw(this.sphere,pos,[.29,.29,.29],[.85,1,1],0,0,0,.9)}
+   }
+   // Portals have visible direction in the world, independent of mystery
+   // pickups. The ring is vertical with a glowing direction symbol.
+   for(const p of race.battle.portals||[]){
+    if(p.spent||p.until<=race.time)continue;
+    const road=trackForBall(t,p),pos=road.point(p.s,p.x,1.1),tint=p.direction>0?[.24,1,.72]:[.85,.4,1],frame=road.frame(p.s,p.x);
+    if(Math.hypot(pos[0]-this.eye[0],pos[2]-this.eye[2])>range.visibility)continue;
+    const angle=Math.atan2(frame.forward[0],frame.forward[2]);
+    this.draw(this.ring,pos,[1.3,1,1.3],tint,angle,PI/2,0,1);
+    this.draw(this.ring,road.point(p.s,p.x,.08),[1.6,1,1.6],tint,0,0,0,1,upQuat(frame.up));
+    this.drawPowerGlyph(p.direction>0?'↠':'↞',pos,1.45,tint);
    }
    if(race.battle.settings?.visual!==false)for(const tr of race.battle.traps||[]){
     if(tr.until<=race.time)continue;
-    const size=tr.id==='vortex'?2.4:.85;
+    const size=tr.id==='vortex'||tr.id==='smoke'?2.4:.85;
     const bt=trackForBall(t,tr);this.draw(this.ring,bt.point(tr.s,tr.x,.12),[size,1,size],rgb(POWERS[tr.id].color),0,0,0,.95,upQuat(bt.frame(tr.s,tr.x).up));
+    if(tr.id==='smoke'){gl.enable(gl.BLEND);gl.uniform1f(this.u.uOpacity,.35);for(let i=0;i<6;i++){const a=i*TAU/6+race.time*.5,p=bt.point(tr.s+Math.cos(a)*1.4,tr.x+Math.sin(a)*1.1,.5+i*.17);this.draw(this.sphere,p,[.82,.6,.82],[.66,.73,.79],0,0,0,.6)}gl.uniform1f(this.u.uOpacity,1);gl.disable(gl.BLEND)}
    }
    if(race.battle.settings?.visual!==false){
     for(const pr of race.battle.projectiles||[]){
+     if(pr.readyAt>race.time)continue;
      const road=trackForBall(t,pr),tint=rgb(POWERS[pr.id]?.color||'#ffffff'),pos=road.point(pr.s,pr.x,.58+pr.h);
      if(Math.hypot(pos[0]-this.eye[0],pos[2]-this.eye[2])>range.visibility)continue;
      // Trail follows the road's curvature and height, not a straight beam
      // cutting across ramps or walls. The core stays bright in every camera.
      for(let i=1;i<=5;i++){
-      const d=Math.min(pr.travel,i*.48),at=pr.s-d/Math.max(.5,road.at(pr.s).metric||1);
-      if(pr.routeId!=null&&at<road.routeGeometry.start+Math.floor(pr.s/t.length)*t.length)continue;
+      const d=Math.min(pr.travel,i*.48),at=pr.s-(pr.direction||1)*d/Math.max(.5,road.at(pr.s).metric||1);
+      if(pr.routeId!=null&&(at<road.routeGeometry.start+Math.floor(pr.s/t.length)*t.length||at>=road.routeGeometry.end+Math.floor(pr.s/t.length)*t.length))continue;
       const tail=road.point(at,pr.x,.58+pr.h),size=.25-i*.035;
       this.draw(this.sphere,tail,[size,size,size],tint,0,0,0,.95);
      }
@@ -742,6 +774,7 @@ export class Renderer{
      }else{
       this.draw(this.sphere,pos,[.39,.39,.39],tint,0,0,0,1);
       this.draw(this.ring,pos,[.62,1,.62],tint,race.time*9,0,0,.98,upQuat(road.frame(pr.s,pr.x).up));
+      if(['missile','leaderHunter','triple','steal','rearShock','rivalSwap'].includes(pr.id))this.drawPowerGlyph(POWERS[pr.id].icon,[pos[0],pos[1]+.65,pos[2]],.9,tint);
      }
     }
     for(const fx of race.battle.bursts||[]){

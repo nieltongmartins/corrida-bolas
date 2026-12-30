@@ -25,7 +25,7 @@ export function sanitizeCommand(c){
  return null;
 }
 export const trackDescriptor=t=>({config:t.config,seed:t.layoutSeed,quantity:t.randomCount,advanced:t.advanced,level:t.competitionLevel,mix:t.obstacleMix});
-const copyBall=b=>({air:!!b.air,id:b.id,name:b.name,color:b.color,extra:b.extra||[],routeId:b.routeId??null,s:b.s,x:b.x,h:b.h||0,v:b.v,vx:b.vx||0,q:b.q,fallPos:b.fallPos||null,status:b.status,laps:b.laps,best:Number.isFinite(b.best)?b.best:null,finish:b.finish??null,finishMotion:b.finishMotion??null,battle:b.battle?{inventory:b.battle.inventory,effects:b.battle.effects}:null});
+const copyBall=b=>({air:!!b.air,id:b.id,name:b.name,color:b.color,extra:b.extra||[],routeId:b.routeId??null,powerWarp:b.powerWarp||0,s:b.s,x:b.x,h:b.h||0,v:b.v,vx:b.vx||0,q:b.q,fallPos:b.fallPos||null,status:b.status,laps:b.laps,best:Number.isFinite(b.best)?b.best:null,finish:b.finish??null,finishMotion:b.finishMotion??null,battle:b.battle?{inventory:b.battle.inventory,effects:b.battle.effects}:null});
 // Timing uses real sensor crossings, last completed laps and official finish times.
 export function timingSnapshot(race,order=race.standings()){
  const qual=race.mode==='qual',final=race.state==='finished',out=b=>['retired','falling','eliminated'].includes(b.status);
@@ -61,7 +61,7 @@ export function resultSnapshot(race,order=race.standings()){
 }
 export function makeProgramFrame(race,picture,camera,settings,plan,serial,audio=null,beltStyle=null){
  const source=picture||race,order=source.standings(),focus=picture?.replayPlan?.ids?.[0]||(camera.mode==='broadcast'?plan?.ids?.[0]:null)||(camera.rank?order[camera.rank-1]?.id:camera.selected),selected=order.find(b=>b.id===focus)||order[0],i=order.indexOf(selected);
- const battle=source.battle?{settings:{visual:source.battle.settings.visual},capsules:source.battle.capsules,traps:source.battle.traps.map(({hitIds,...t})=>t),projectiles:(source.battle.projectiles||[]).map(({hitIds,...p})=>({...p})),bursts:(source.battle.bursts||[]).map(p=>({...p}))}:null;
+ const battle=source.battle?{settings:{visual:source.battle.settings.visual,reveal:source.battle.settings.reveal},capsules:source.battle.capsules.map(c=>({...c})),traps:source.battle.traps.map(({hitIds,...t})=>t),projectiles:(source.battle.projectiles||[]).map(({hitIds,...p})=>({...p})),bursts:(source.battle.bursts||[]).map(p=>({...p})),drops:(source.battle.drops||[]).map(p=>({...p})),portals:(source.battle.portals||[]).map(p=>({...p}))}:null;
  // Sensor gaps are valid for live standings only. Do not display live gaps in a replay.
  const gap=(a,b)=>picture?'—':formatGap(race.gap(a,b));
  return {serial,audio,beltStyle:sanitizeBeltStyle(beltStyle),audioPaused:picture?!!picture.audioPaused:!!race.catchup,soundEvents:(source.soundEvents||[]).filter(e=>e.time<=source.time+1e-6&&e.time>=source.time-.55).slice(-32),time:source.time,presentationTime:source.presentationTime??source.time,state:source.state,trackName:race.track?.config?.name||'',countdown:picture?null:race.countdown,qualLaps:race.qualLaps,

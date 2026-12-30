@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {makeTrack,TRACKS,Race,defaultDrivers,STEP,resizeObstacleMix,obstaclePosts,obstacleContacts,RADIUS} from '../physics.js';
 import {POWERS,battleSettings,capsuleRows,capsuleIssue,hasPowerEffect,interpolateBattle} from '../battle.js';
 import {ReplayDirector} from '../replay.js';
+import {ProgramFrameBuffer} from '../studio-motion.js';
 import {makeProgramFrame} from '../studio-state.js';
 import {summarizeRace} from '../championship.js';
 const base=TRACKS[0];
@@ -11,8 +12,8 @@ function make(settings={},count=3){
  const r=new Race(t,defaultDrivers(),{laps:1,driverCount:count,competitionLevel:'arcade',battle:{enabled:true,...settings}});
  r.state='running';r.time=1;r.balls.forEach((b,i)=>Object.assign(b,{status:'active',s:34-i*2,x:0,v:8}));return r;
 }
-test('19 poderes; padrões compatíveis, sorteio determinístico e ajustes sanitizados',()=>{
- assert.equal(Object.keys(POWERS).length,19);assert.equal(battleSettings().enabled,false);
+test('29 poderes; padrões compatíveis, sorteio determinístico e ajustes sanitizados',()=>{
+ assert.equal(Object.keys(POWERS).length,29);assert.equal(battleSettings().enabled,false);
  const r=make(),other=make();assert.deepEqual(Array.from({length:50},()=>r.battle.drawPower(3,3)),Array.from({length:50},()=>other.battle.drawPower(3,3)));
  const config=battleSettings({rows:88,respawn:0,powers:{freeze:{duration:999}}});
  assert.equal(config.rows,24);assert.equal(config.respawn,1);assert.equal(config.powers.freeze.duration,1.5);
@@ -30,9 +31,9 @@ test('três cápsulas por ponto, coleta no cruzamento, reposição e limite de d
  r.pause();r.step(3);assert.equal(r.time,12);r.reset('race');assert.equal(r.battle.capsules[0].readyAt,0);assert.equal(r.balls[0].battle.inventory.length,0);
  r.reset('qual');assert.equal(r.battle,null);r.reset('test');assert.equal(r.battle,null);
 });
-test('todos os 19 poderes são utilizáveis e consomem exatamente um espaço',()=>{
+test('todos os 29 poderes são utilizáveis e consomem exatamente um espaço',()=>{
  for(const id of Object.keys(POWERS)){
-  const r=make(),b=r.balls[1],sys=r.battle;b.battle.inventory=[id,'turbo'];
+  const r=make(),b=r.balls[1],sys=r.battle;b.battle.inventory=[id,'turbo'];r.balls[0].battle.inventory=['shield'];
   assert(sys.use(r,b,id,sys.context(r,b,r.balls)),id);
   assert.equal(b.battle.inventory.length,1,id);assert.equal(b.battle.stats.used,1,id);assert.equal(b.battle.nextUse,4,id);
   assert.equal(sys.use(r,b,'turbo',sys.context(r,b,r.balls)),false);
@@ -106,7 +107,7 @@ test('ataque percorre pista, não acerta atrás, em outro ramal/volta, e redemoi
 });
 test('sorteio dá vantagens de recuperação para retardatários e mantém desativados fora do sorteio',()=>{
  const a=make(),b=make(),c=make({balanced:false});
- const sample=(sys,rank,gap)=>{let n=0;for(let i=0;i<8000;i++)if(['phantomSpeed','super','superturbo','turbo','magnet'].includes(sys.drawPower(rank,12,gap)))n++;return n};
+ const sample=(sys,rank,gap)=>{let n=0;for(let i=0;i<8000;i++)if(['phantomSpeed','super','superturbo','turbo','magnet','progressiveTurbo','leaderHunter','portal','rivalSwap'].includes(sys.drawPower(rank,12,gap)))n++;return n};
  const front=sample(a.battle,1,0),back=sample(b.battle,12,100);
  assert(back>front*1.7,[front,back]);assert.equal(sample(c.battle,1,0)>0,true);
  assert.equal(battleSettings({rows:0}).rows,0);
@@ -138,4 +139,72 @@ test('projéteis são serializados para TV/replay e interpolados sem tocar na co
  assert.notEqual(a.projectiles[0].s,b.projectiles[0].s);
  const middle=interpolateBattle(a,b,.5).projectiles[0];assert(middle.s>a.projectiles[0].s&&middle.s<b.projectiles[0].s);
  assert(!('hitIds' in a.projectiles[0]));
+});
+
+test('símbolos revelam o item real, permanecem estáveis e modo surpresa preserva sorteio individual',()=>{
+ const r=make(),b=r.balls[0],sys=r.battle,c=sys.capsules[0],power=c.powerId;
+ assert(POWERS[power]);assert(battleSettings().reveal);assert.equal(battleSettings({reveal:false}).reveal,false);
+ r.balls.reverse();sys.refreshCapsules(r);assert.equal(c.powerId,power);
+ b.s=c.s+.2;b.x=c.x;sys.collect(r,b,c.s-.2,b.x);assert.equal(b.battle.inventory[0],power);assert.equal(c.powerId,null);
+ r.time=c.readyAt;sys.refreshCapsules(r);assert(POWERS[c.powerId]);
+ const mystery=make({reveal:false});assert.equal(mystery.battle.capsules[0].powerId,undefined);
+ const capsule=mystery.battle.capsules[0],a=mystery.balls[0];a.s=capsule.s+.3;a.x=capsule.x;
+ mystery.battle.drawPower=()=> 'progressiveTurbo';mystery.battle.collect(mystery,a,capsule.s-.1,a.x);assert.equal(a.battle.inventory[0],'progressiveTurbo');
+});
+test('roubo deixa exatamente o item perdido no chão para outra esfera e não duplica inventário',()=>{
+ const r=make(),[a,b,c]=r.balls,sys=r.battle;
+ a.battle.inventory=['super','shield'];b.battle.inventory=['steal'];assert(sys.use(r,b,'steal',sys.context(r,b,r.balls)));
+ for(let i=0;i<100&&sys.projectiles.length;i++){r.time+=STEP;sys.advanceProjectiles(r,STEP,r.balls)}
+ assert.deepEqual(a.battle.inventory,['shield']);assert.equal(sys.drops.length,1);assert.equal(sys.drops[0].powerId,'super');assert.equal(b.battle.inventory.length,0);
+ const d=sys.drops[0];r.time=d.readyAt;a.s=d.s+.2;a.x=d.x;sys.collect(r,a,d.s-.2,d.x);assert.equal(sys.drops.length,1);
+ c.s=d.s+.2;c.x=d.x;sys.collect(r,c,d.s-.2,d.x);assert.deepEqual(c.battle.inventory,['super']);assert.equal(sys.drops.length,0);
+});
+test('caçador mira o líder, ataque triplo agenda três tiros e onda traseira anda para trás',()=>{
+ const r=make({},4),sys=r.battle,[a,b,c,d]=r.balls;Object.assign(a,{s:120});Object.assign(b,{s:36});Object.assign(c,{s:32});Object.assign(d,{s:29});
+ c.battle.inventory=['leaderHunter'];assert(sys.use(r,c,'leaderHunter',sys.context(r,c,r.balls)));assert.equal(sys.projectiles[0].target,a.id);
+ b.battle.inventory=['rearShock'];assert(sys.use(r,b,'rearShock',sys.context(r,b,r.balls)));const rear=sys.projectiles.find(p=>p.id==='rearShock'),start=rear.s;
+ r.time+=STEP;sys.advanceProjectiles(r,STEP,r.balls);assert(rear.s<start);
+ d.battle.inventory=['triple'];assert(sys.use(r,d,'triple',sys.context(r,d,r.balls)));const triple=sys.projectiles.filter(p=>p.id==='triple');
+ assert.equal(triple.length,3);assert(triple[2].readyAt>triple[1].readyAt&&triple[1].readyAt>triple[0].readyAt);
+ for(let i=0;i<600&&sys.projectiles.length;i++){r.time+=STEP;sys.advanceProjectiles(r,STEP,r.balls)}
+ assert(a.battle.stats.received>0);
+});
+test('superímã aumenta alcance real de coleta, turbo progressivo cresce com a distância ao líder',()=>{
+ const r=make(),sys=r.battle,[a,b]=r.balls,c=sys.capsules.find(c=>c.x<0);
+ b.s=c.s+.2;b.x=c.x+1.9;sys.capsules=[c];sys.collect(r,b,c.s-.2,b.x);assert.equal(b.battle.inventory.length,0);
+ sys.apply(b,'superMagnet',r.time,6,1);sys.collect(r,b,c.s-.2,b.x);assert.equal(b.battle.inventory.length,1);
+ b.s=50;b.x=0;b.v=8;sys.apply(b,'progressiveTurbo',r.time,5,1);a.s=b.s+2;sys.motion(r,b,.1);const close=b.v-8;
+ b.v=8;a.s=b.s+95;sys.motion(r,b,.1);assert(b.v-8>close);
+});
+test('inversor troca a vantagem sem cruzar sensores de chegada, portal usa deslocamento configurável e volta fica inválida para recorde',()=>{
+ const r=make(),sys=r.battle,[a,b,c]=r.balls;Object.assign(a,{s:100,lapStart:0,nextSensor:8});Object.assign(b,{s:35,lapStart:0,nextSensor:4});c.status='retired';
+ const originalA=a.s,originalB=b.s;
+ assert(sys.hit(r,b,a,'rivalSwap',1.3,1));assert(b.s>a.s);assert(Math.abs(b.s-originalA)<3);assert(Math.abs(a.s-originalB)<3);
+ assert.equal(a.laps,0);assert.equal(b.laps,0);assert(b.powerLapInvalid&&a.powerLapInvalid);assert.equal(b.powerWarp,1);
+ const original=b.s;const portal={id:1,s:original+.1,x:b.x,routeId:null,absolute:true,radius:2,direction:1,seconds:5,readyAt:r.time,until:r.time+10};
+ sys.portals=[portal];b.s+=.2;sys.collect(r,b,original,b.x);assert.equal(sys.pendingPortals.length,1);sys.resolvePortals(r);assert(b.s>original);assert.equal(b.powerWarp,2);assert.equal(sys.portals.length,0);assert.equal(b.laps,0);
+ const far=r.powerDestination(b,r.track.length+200,b.x,[b.id]);assert(far.s<r.track.length);
+ const start=r.powerDestination(b,-100,b.x,[b.id]);assert(start.s>0);
+ const otherLap={...a,laps:1};assert.equal(sys.hit(r,b,otherLap,'rivalSwap',1,1),false);
+ // Restore near the line and record a legitimate physical finish; warped lap is not a record.
+ r.moveByPower(b,far);const old=b.s;b.s=r.track.length+.1;r.time=30;r.recordCrossings(b,old,STEP);assert.equal(b.laps,1);assert.equal(b.best,Infinity);assert.equal(b.status,'finished');
+});
+test('portal de retorno respeita a volta; defesa impede o inversor',()=>{
+ const r=make({portalSeconds:7}),sys=r.battle,[a,b,c]=r.balls;
+ a.s=125;b.s=65;c.status='retired';sys.apply(a,'shield',r.time,5,1);
+ assert.equal(sys.hit(r,b,a,'rivalSwap',1,1),false);assert.equal(a.s,125);assert.equal(b.s,65);
+ const portal={s:65.1,x:b.x,routeId:null,absolute:true,radius:2,direction:-1,seconds:sys.settings.portalSeconds,readyAt:r.time,until:r.time+12};
+ sys.portals=[portal];b.s=65.2;sys.collect(r,b,65,b.x);sys.resolvePortals(r);assert(b.s<65&&b.s>0);assert.equal(b.laps,0);assert.equal(b.powerWarp,1);
+});
+
+test('TV/replay mantêm portais, itens e saltos de posição sem interpolar através do cenário',()=>{
+ const r=make(),sys=r.battle,[a,b]=r.balls;sys.drops.push({id:10001,powerId:'turbo',s:40,x:0,absolute:true,routeId:null,readyAt:1,until:19});
+ sys.portals.push({id:1,s:34,x:0,absolute:true,routeId:null,direction:1,radius:1.6,seconds:5,readyAt:1,until:13});
+ const f=()=>makeProgramFrame(r,null,{mode:'chase',selected:b.id},{},null,1),before=f();
+ assert.equal(before.battle.drops[0].powerId,'turbo');assert.equal(before.battle.portals[0].direction,1);
+ const recorder=new ReplayDirector();recorder.capture(r);const capture=recorder.frames[0];
+ const dest=r.powerDestination(b,95,0,[b.id]);r.moveByPower(b,dest);r.time+=.2;sys.drops[0].powerId='shield';sys.portals[0].spent=true;
+ const after=f();assert.equal(before.battle.drops[0].powerId,'turbo');assert.equal(capture.battle.drops[0].powerId,'turbo');assert.equal(before.battle.portals[0].spent,undefined);
+ const frames=new ProgramFrameBuffer(false);frames.push(before,0);frames.push(after,100);const mid=frames.sample(110).balls.find(a=>a.id===b.id);
+ assert([before.balls.find(a=>a.id===b.id).s,dest.s].includes(mid.s));
 });
