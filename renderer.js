@@ -2,7 +2,7 @@ import {BELT_STYLES,BELT_DEFAULT,beltStyle,beltTravel,beltZones,planTrackSupport
 import {soundPointVisible} from './audio.js';
 import {trackForBall,junctionOpen,ROUTE_WIDTH} from './routes.js';
 import {POWERS} from './battle.js';
-import {obstaclePosts,obstacleBeams,obstacleWalls,POST_HEIGHT,ballCenter,finishPose,gridSlot,WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
+import {forkFastSide,obstaclePosts,obstacleBeams,obstacleWalls,POST_HEIGHT,ballCenter,finishPose,gridSlot,WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
 import {BroadcastDirector} from './broadcast.js';
 const PI=Math.PI,TAU=PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{let l=Math.hypot(...a)||1;return a.map(v=>v/l)};
@@ -109,7 +109,7 @@ function terrain(track,program=false){
  m.box(fitted?[cx,-.7,cz]:[0,-.7,0],fitted?[bw,1.4,bh]:track.length>700?[365,1.4,230]:[180,1.4,140],grass);
  if(track.length>1800||track.config.speedway)m.chunkSize=120;else if(program)m.chunkSize=32;
  let t=track,n=Math.min(t.samples.length,10000),step=t.length/n;
- const belts=new Mesh(64),zones=beltZones(t);m.beltMesh=belts;
+ const belts=new Mesh(64),zones=beltZones(t);m.beltMesh=belts;m.forkMeshes=[];
  // Consulta local para apoios, inclusive com traçados extensos e várias passagens em níveis diferentes.
  const cells=new Map(),key=(x,z)=>Math.floor(x/10)+':'+Math.floor(z/10);
  for(let i=0;i<t.samples.length;i+=5){const p=t.samples[i],k=key(p.x,p.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p)}
@@ -308,22 +308,28 @@ function terrain(track,program=false){
   if(o.type==='fork'){
    // Rampas com relevo compartilhado com a altura das esferas.
    const rampPoint=(s,x,h=0)=>{x=Math.sign(x)*Math.min(Math.abs(x),t.widthAt(s)/2-.15);return t.point(s,x,.04+h+t.ramp(s,x))};
+   const variants=[];
+   for(const fastSide of [-1,1]){
+   const forkMesh=new Mesh();
    for(const side of [-1,1]){
-    const fast=o.fast===side,paint=fast?[.02,.36+.13*(o.power??1),.34]:[.52+.14*(o.power??1),.16,.08];
+    const fast=fastSide===side,paint=fast?[.02,.36+.13*(o.power??1),.34]:[.52+.14*(o.power??1),.16,.08];
     for(let j=-16;j<16;j++){
      const a=o.s+j*o.span/16,b=a+o.span/16;
      for(let i=0;i<18;i++){const l=i*3.45/18,r=(i+1)*3.45/18;
-      m.quad(rampPoint(a,l*side),rampPoint(a,r*side),rampPoint(b,r*side),rampPoint(b,l*side),paint);
+      forkMesh.quad(rampPoint(a,l*side),rampPoint(a,r*side),rampPoint(b,r*side),rampPoint(b,l*side),paint);
      }
     }
     for(let j=-2;j<=2;j++){
      const s=o.s+j*1.47,mid=1.8*side;
      for(const k of [-1,1]){
-      const a=mid+k*.77,b=s+(fast?.51:0);
-      m.quad(rampPoint(s,a,.035),rampPoint(b,mid,.035),rampPoint(b+.2,mid,.035),rampPoint(s+.2,a,.035),white);
+      const a=mid+k*.77,b=s+(fast?.51:-.51);
+      forkMesh.quad(rampPoint(s,a,.035),rampPoint(b,mid,.035),rampPoint(b+.2,mid,.035),rampPoint(s+.2,a,.035),white);
      }
     }
    }
+   variants.push(forkMesh);
+   }
+   m.forkMeshes.push({o,variants});
   }
   // Contorno e altura vêm da geometria física compartilhada.
   for(const shape of obstacleWalls(t,o)){
@@ -546,11 +552,12 @@ export class Renderer{
  this.post=this.buffer(post);const beam=new Mesh();beam.box([0,0,0],[1,1,1],[1,1,1]);this.beam=this.buffer(beam);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.director=new BroadcastDirector();this.tvDirection=null;
  }
  buffer(m){this.boundMesh=null;let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
- setTrack(t){this.track=t;this.aerialBounds=aerialBounds(t);for(const b of [...(this.static||[]),...(this.beltBuffers||[])])this.gl.deleteBuffer(b.b);
+ setTrack(t){this.track=t;this.aerialBounds=aerialBounds(t);for(const b of [...(this.static||[]),...(this.beltBuffers||[]),...(this.forkBuffers||[]).flatMap(f=>f.variants)])this.gl.deleteBuffer(b.b);
   const mesh=terrain(t,this.programPerformance);this.static=[this.buffer(mesh),...[...mesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z,bounds:this.programPerformance?meshBounds(m):null}))];
+  this.forkBuffers=mesh.forkMeshes.map(({o,variants})=>{const p=t.at(o.s);return {o,x:p.x,z:p.z,variants:variants.map(m=>({...this.buffer(m),bounds:meshBounds(m)}))}});
   this.beltBuffers=[...mesh.beltMesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z,bounds:meshBounds(m)}));
   this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.fixedState=null;this.director.reset();this.tvDirection=null}
- dispose(){for(const b of [...(this.static||[]),...(this.beltBuffers||[]),this.sphere,this.post,this.beam,this.disc,this.ring])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
+ dispose(){for(const b of [...(this.static||[]),...(this.beltBuffers||[]),...(this.forkBuffers||[]).flatMap(f=>f.variants),this.sphere,this.post,this.beam,this.disc,this.ring])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
  draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0,quat=[0,0,0,1]){let gl=this.gl,u=this.u;if(this.boundMesh!==mesh.b){this.boundMesh=mesh.b;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);this.attribs.forEach((loc,i)=>gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12));}
  gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
  // Desloca olho e alvo pelo mesmo vetor horizontal: não muda altura,
@@ -640,7 +647,12 @@ export class Renderer{
   gl.uniform1f(this.u.uBeltDetail,mobile||this.resolutionScale<.8?.5:1);
   gl.uniform1f(this.u.uStatic,1);
   for(const m of this.beltBuffers)if(Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<range.visibility+46&&inFrustum(m.bounds,beltPlanes))this.draw(m);
-  gl.uniform1f(this.u.uBeltStyle,0);gl.uniform1f(this.u.uStatic,0);
+  gl.uniform1f(this.u.uBeltStyle,0);
+  for(const f of this.forkBuffers){
+   const m=f.variants[forkFastSide(f.o,race.time)===1?1:0];
+   if(Math.hypot(f.x-this.eye[0],f.z-this.eye[2])<range.visibility+12&&inFrustum(m.bounds,beltPlanes))this.draw(m);
+  }
+  gl.uniform1f(this.u.uStatic,0);
   for(const o of t.obstacles){
    const posts=obstaclePosts(o,race.time);
    const tint=o.type==='moving'?[1,.31,.93]:o.type==='rotor'?[.98,.45,.08]:o.type==='gate'?[.16,.68,1]:o.type==='bumpers'?[.72,.32,.94]:o.type==='sweeper'?[.98,.22,.19]:[1,.72,.12];

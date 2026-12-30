@@ -292,6 +292,8 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
   obstacles.push({type,s,x,span,fast,halfWidth:widthAt(s)/2,radius:type==='fork'?.54:type==='deflector'?1.45+random()*.45:type==='rotor'?.33:.36,
     phase:random()*Math.PI*2,rate:1.3+random()*.85,power:.75+((Math.floor(s*37+layoutSeed)%101)/100)*.65});
  }
+ // Cada bifurcação recebe um relógio próprio, independente do sorteio das esferas.
+ for(const [i,o] of obstacles.entries())if(o.type==='fork')o.forkSeed=(layoutSeed^Math.imul(i+1,0x9e3779b1)^Math.round(o.s*1000))>>>0;
  const nearby=Array(n).fill(null),contacts=Array(n).fill(null);
  for(const o of obstacles)for(let i=Math.floor((o.s-o.span-.1)/ds);i<=Math.ceil((o.s+o.span+.1)/ds);i++)nearby[i]=o;
  for(const o of obstacles){
@@ -315,7 +317,8 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
   }
   if(['boost','brake'].includes(o?.type))return Math.abs(d)<1?.11*Math.cos(d*Math.PI/2)**2:0;
   if(o?.type!=='fork')return 0;
-  const h=advanced?.405-.075*clamp(x*o.fast/.65,-1,1):.19;
+  // O relevo permanece imóvel: somente a função motorizada de cada lado alterna.
+  const h=advanced?.405:.19;
   return Math.abs(d)<1?h*Math.cos(d*Math.PI/2)**2*clamp((Math.min(3.45,widthAt(s)/2-.15)-Math.abs(x))*2,0,1):0;
  }
  const zonesGrip=zones('grip'),zonesPolished=zones('polished');
@@ -362,6 +365,23 @@ function impulseBody(b,f,impulse,contact){
  const vel=add3(planarVelocity(b,f),scale3(impulse,1/b.mass));
  b.v=clamp(dot3(vel,f.forward),-7,25);b.vx=clamp(dot3(vel,f.side),-13,13);
  b.omega=add3(b.omega,scale3(cross3(contact,impulse),inertiaInv(b)));
+}
+// Relógio de simulação: intervalos independentes de 4 a 10 s. O histórico
+// determinístico permite consultar qualquer instante (inclusive replay/TV),
+// sem consumir o RNG da corrida nem depender da taxa de quadros.
+const forkClocks=new WeakMap();
+export function forkFastSide(o,time=0){
+ if(!Number.isFinite(time)||time<=0)return o.fast;
+ let clock=forkClocks.get(o);
+ if(!clock){
+  const random=rng(o.forkSeed??(Math.round(o.s*1000)^0x7feb352d));
+  clock={random,changes:[4+6*random()]};forkClocks.set(o,clock);
+ }
+ const changes=clock.changes;
+ while(changes.at(-1)<=time)changes.push(changes.at(-1)+4+6*clock.random());
+ let lo=0,hi=changes.length;
+ while(lo<hi){const mid=(lo+hi)>>>1;if(changes[mid]<=time)lo=mid+1;else hi=mid}
+ return lo%2?-o.fast:o.fast;
 }
 export function movingPin(o,time){
  const a=o.phase+time*o.rate;
@@ -891,7 +911,7 @@ export class Race{
     }
     const gate=t.obstacleAt(b.s);
     if(gate?.type==='fork'&&Math.abs(p.t*t.length-gate.s)<gate.span*.75&&b.v>0){
-     const fast=b.x*gate.fast>0;
+     const fast=(b.x-gate.x)*forkFastSide(gate,this.time)>0;
      b.v+=dt*(fast?Math.max(0,(12+3*(gate.power??1))-b.v)*1.8*(gate.power??1):-Math.max(0,b.v-(5.5-1.5*(gate.power??1)))*.85*(gate.power??1));
      b.route=fast?'boost':'brake';
     }
