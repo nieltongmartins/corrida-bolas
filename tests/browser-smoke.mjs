@@ -254,6 +254,22 @@ try{
  await highlightPage.locator('#results').waitFor({state:'visible',timeout:120000});
  const official=await highlightPage.locator('#resultRows').textContent(),officialClock=await highlightPage.locator('#clock').textContent();
  const finisherIds=await highlightPage.locator('#resultRows tr').evaluateAll(rows=>rows.filter(r=>/^\d+:\d{2}\.\d{3}$/.test(r.cells[3].textContent.trim())).map(r=>String(Number(r.querySelector('.driver-cell').textContent.trim().split(' ')[0]))));assert(finisherIds.length>0);
+ await highlightPage.locator('#resultFull').click();
+ await highlightPage.waitForFunction(()=>document.querySelector('#filmInfo').textContent.includes('Volta'));
+ await highlightPage.locator('#filmSeek').evaluate(el=>{el.value=el.max*.6;el.dispatchEvent(new Event('input'))});
+ await highlightPage.waitForFunction(()=>document.querySelector('#filmPlay').textContent==='Continuar');
+ for(const cam of ['onboard','rear','overview','fixed','cinema','broadcast','chase']){
+  await highlightPage.locator('#filmCam').selectOption(cam);
+  await highlightPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  assert.match(await highlightPage.locator('#filmInfo').textContent(),/Volta/);
+ }
+ await highlightPage.locator('#filmBall').selectOption({index:1});
+ await highlightPage.locator('#filmEvent').selectOption('0');
+ await highlightPage.waitForFunction(()=>document.querySelector('#filmTime').textContent==='0:00');
+ await highlightPage.locator('#filmClose').click();
+ await highlightPage.locator('#stage #scene').waitFor();
+ assert.equal(await highlightPage.locator('#resultRows').textContent(),official);
+ assert.equal(await highlightPage.locator('#clock').textContent(),officialClock);
  await highlightPage.locator('#resultHighlights').click();await highlightPage.locator('#highlightPanel').waitFor({state:'visible'});
  assert.equal(await highlightPage.locator('#results').isVisible(),false);
  assert(await highlightPage.locator('#highlightList .highlight-card[data-type=overtake]').count()>3);
