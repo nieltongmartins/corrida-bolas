@@ -1,3 +1,9 @@
+## V1.11.1 — Descarte estratégico de poderes
+
+- IA avalia os dois slots, oportunidades de uso e próximas coletas; pode guardar ambos, usar um ou descartar um/dois quando houver uma melhoria provável. Em Configurações → Marble Battle, **Descarte estratégico** vem habilitado e pode ser desligado.
+- Cada descarte gera um item independente na pista, com anel duplo e símbolo que alterna a cada 0,5 s de corrida entre poderes habilitados com peso positivo. Em modo surpresa, o símbolo permanece oculto, sem impedir a rotação. Outra esfera com slot livre recebe exatamente o poder vigente no cruzamento, consumindo o item.
+- O proprietário não recolhe seu próprio descarte. Sem prazo fixo: cada item não coletado permanece até seu proprietário completar novamente os dois slots e ativar um poder depois dessa reposição; desaparece também quando o proprietário encerra a prova. Ao usar antes de preencher os dois slots, o item continua na pista. Até dois descartes simultâneos por esfera evitam acúmulo infinito. O roubo mantém o funcionamento anterior. TV/replay preservam a rotação e relatório contabiliza descartados e reaproveitados.
+
 ## V1.11.0 — 29 poderes e símbolos na pista
 
 - Dez novos poderes no Marble Battle: míssil perseguidor, caçador do líder, ataque triplo, roubo de poder, superímã, nuvem de fumaça, onda de choque traseira, turbo progressivo, inversor de posições e portal de transporte. Projéteis têm física, alcance, alvo e rastro; o caçador prioriza o primeiro colocado. O item roubado cai na pista por 18 s e pode ser recolhido por qualquer competidor (a vítima não pode recolhê-lo pelos primeiros 2,5 s).

@@ -40,7 +40,7 @@ export function battleSettings(raw={}){
  const powers=Object.fromEntries(Object.entries(POWERS).map(([id,p])=>{
   const v=raw.powers?.[id];return [id,{enabled:v?.enabled!==false,duration:number(v?.duration,p.duration,.3,id==='freeze'?1.5:12),strength:number(v?.strength,1,.5,1.5),weight:number(v?.weight,p.weight,0,30)}];
  }));
- return {enabled:raw.enabled===true,rows:Math.round(number(raw.rows,5,0,24)),distribution:raw.distribution==='uniform'?'uniform':'random',layoutSeed:Math.round(number(raw.layoutSeed,0,0,2147483646)),automatic:raw.automatic!==false,respawn:number(raw.respawn,5,1,30),cooldown:number(raw.cooldown,3,1,10),balanced:raw.balanced!==false,strategy:number(raw.strategy,.75,0,1),visual:raw.visual!==false,reveal:raw.reveal!==false,portalSeconds:number(raw.portalSeconds,5,1,10),sound:raw.sound===true,powers};
+ return {enabled:raw.enabled===true,rows:Math.round(number(raw.rows,5,0,24)),distribution:raw.distribution==='uniform'?'uniform':'random',layoutSeed:Math.round(number(raw.layoutSeed,0,0,2147483646)),automatic:raw.automatic!==false,respawn:number(raw.respawn,5,1,30),cooldown:number(raw.cooldown,3,1,10),balanced:raw.balanced!==false,discard:raw.discard!==false,strategy:number(raw.strategy,.75,0,1),visual:raw.visual!==false,reveal:raw.reveal!==false,portalSeconds:number(raw.portalSeconds,5,1,10),sound:raw.sound===true,powers};
 }
 export function capsuleIssue(t,s,others=[]){
  for(const d of [-1.5,0,1.5]){
@@ -81,12 +81,22 @@ const projectiles={freeze:{range:32,speed:32,radius:.9},shock:{range:42,speed:34
  rearShock:{range:26,speed:32,radius:2.5,multi:3,direction:-1},rivalSwap:{range:95,speed:47,radius:1.5,homing:18,locked:true}};
 const attackIds=['freeze','shock','wave','mine','vortex','time','twister','brakeOrb','missile','leaderHunter','triple','smoke','rearShock'];
 const effectStrength=(b,time,key)=>active(b,time,key)?b.battle.effects[key].strength:0;
-function stats(){return {collected:0,used:0,hits:0,received:0,defended:0,passes:0,lost:0}}
+function stats(){return {collected:0,used:0,hits:0,received:0,defended:0,passes:0,lost:0,discarded:0,recovered:0}}
+// The roulette uses simulated time, including in TV and replay. Only enabled,
+// positive-weight powers participate; the original item is shown first.
+export function rotatingPowerId(drop,time,pool=[]){
+ if(drop.kind!=='discard'||!pool.length)return drop.powerId;
+ return pool[mod(drop.rotationOffset+Math.floor(Math.max(0,time-drop.rotationStart+1e-8)/.5),pool.length)];
+}
+const availableDrop=(d,b,time)=>d.kind==='discard'?d.ownerId!==b.id:d.until>time&&!(d.blockedId===b.id&&d.blockedUntil>time);
 export class MarbleBattle{
  constructor(race,settings){
   this.settings=settings;this.capsules=capsuleRows(race.track,settings.automatic?settings.rows:0,settings.distribution,(race.track.layoutSeed??race.seed)^settings.layoutSeed);this.traps=[];this.projectiles=[];this.bursts=[];this.drops=[];this.portals=[];this.pendingPortals=[];this.pickupId=0;this.projectileId=0;this.nextDecision=0;this.random=seeded(race.seed);
   this.previousProgress=new Map();
-  for(const b of race.balls)b.battle={inventory:[],effects:{},immuneUntil:0,nextUse:0,baseMass:b.mass,personality:personalities[Math.floor(this.random()*personalities.length)],stats:stats(),last:'Aguardando cápsula'};
+  this.discardPool=Object.keys(POWERS).filter(id=>settings.powers[id].enabled&&settings.powers[id].weight>0);
+  const roulette=seeded(race.seed^0x6821b37d);
+  for(let i=this.discardPool.length-1;i>0;i--){const j=Math.floor(roulette()*(i+1));[this.discardPool[i],this.discardPool[j]]=[this.discardPool[j],this.discardPool[i]]}
+  for(const b of race.balls)b.battle={inventory:[],effects:{},immuneUntil:0,nextUse:0,nextDiscard:0,noticeUntil:0,baseMass:b.mass,personality:personalities[Math.floor(this.random()*personalities.length)],stats:stats(),last:'Aguardando cápsula'};
   if(settings.reveal)this.refreshCapsules(race);
  }
  drawPower(rank,count,gap=0){
@@ -129,15 +139,16 @@ export class MarbleBattle{
   if(b.battle.inventory.length>=2)return;
   const reach=active(b,time,'superMagnet')?Math.max(1.25,2.8*effectStrength(b,time,'superMagnet')):1.25;
   if(this.settings.reveal&&!routeId&&this.capsules.some(c=>c.readyAt<=time&&c.powerId==null&&!c.empty&&crosses(c)))this.refreshCapsules(race);
-  const items=[...(!routeId?this.capsules.filter(c=>crosses(c)):[]),...this.drops.filter(c=>c.routeId===routeId&&c.until>time&&crosses(c)&&!(c.blockedId===b.id&&c.blockedUntil>time))];
+  const items=[...(!routeId?this.capsules.filter(c=>crosses(c)):[]),...this.drops.filter(c=>c.routeId===routeId&&availableDrop(c,b,time)&&crosses(c))];
   const c=items.filter(c=>c.readyAt<=time&&crosses(c)&&(!this.settings.reveal||c.powerId)).sort((a,d)=>Math.abs(a.x-laneAt(a))-Math.abs(d.x-laneAt(d))).find(c=>Math.abs(c.x-laneAt(c))<=reach);
   if(!c)return;
   const running=race.standings().filter(a=>a.status==='active');
-  const id=c.absolute||this.settings.reveal?c.powerId:this.drawPower(running.indexOf(b)+1,running.length,Math.max(0,(running[0]?.s??b.s)-b.s));if(!id)return;
+  const id=c.absolute?rotatingPowerId(c,time,this.discardPool):this.settings.reveal?c.powerId:this.drawPower(running.indexOf(b)+1,running.length,Math.max(0,(running[0]?.s??b.s)-b.s));if(!id)return;
   b.battle.inventory.push(id);b.battle.stats.collected++;b.battle.last='Coletou '+POWERS[id].name;
-  if(c.absolute)this.drops=this.drops.filter(d=>d!==c);
+  if(c.absolute){this.drops=this.drops.filter(d=>d!==c);if(c.kind==='discard')b.battle.stats.recovered++;}
   else{c.readyAt=time+this.settings.respawn;c.powerId=null;}
-  race.emit('power',b.name+' coletou '+POWERS[id].name,b,{powerId:id,action:'collect'});
+  this.markRefill(b);
+  race.emit('power',b.name+' coletou '+POWERS[id].name,b,{powerId:id,action:'collect',recovered:c.kind==='discard'});
  }
  resolvePortals(race){
   for(const {portal,b} of this.pendingPortals.splice(0)){
@@ -154,8 +165,70 @@ export class MarbleBattle{
   const powerId=target.battle.inventory.shift();if(!powerId)return false;
   const road=trackForBall(race.track,target),x=clamp(target.x,-road.widthAt(target.s)/2+.7,road.widthAt(target.s)/2-.7);
   this.drops.push({id:10000+ ++this.pickupId,powerId,absolute:true,routeId:target.routeId??null,s:target.s,x,readyAt:race.time+.12,until:race.time+18,blockedId:target.id,blockedUntil:race.time+2.5});
-  if(this.drops.length>48)this.drops.shift();
+  const stolen=this.drops.filter(d=>d.kind!=='discard');if(stolen.length>48)this.drops=this.drops.filter(d=>d!==stolen[0]);
   race.emit('power',target.name+' perdeu '+POWERS[powerId].name+' na pista',target,{powerId,action:'drop'});return true;
+ }
+ // A discard is tied to its original owner. Refill is sticky and a use
+ // before the refill does not count. Pickups by other balls consume one item.
+ markRefill(b){
+  if(b.battle.inventory.length===2)for(const d of this.drops)if(d.kind==='discard'&&d.ownerId===b.id)d.refilled=true;
+ }
+ syncDiscards(race){
+  if(!this.drops.length)return;
+  const time=race.time,owners=new Map(race.balls.map(b=>[b.id,b]));
+  this.drops=this.drops.filter(d=>{
+   if(d.kind!=='discard')return d.until>time;
+   const owner=owners.get(d.ownerId);
+   if(!owner||owner.status!=='active')return false;
+   if(owner.battle.inventory.length===2)d.refilled=true;
+   d.powerId=rotatingPowerId(d,time,this.discardPool);return true;
+  });
+ }
+ discardSlots(race,b,slots){
+  const st=b.battle,time=race.time,road=trackForBall(race.track,b);
+  if(!this.settings.discard||!this.discardPool.length||b.status!=='active'||b.air||b.h>1.1||b.s<0||st.nextDiscard>time||road.at(b.s).lift||road.at(b.s).escape)return false;
+  const outstanding=this.drops.filter(d=>d.kind==='discard'&&d.ownerId===b.id).length;
+  const indices=[...new Set(slots)].filter(i=>Number.isInteger(i)&&i>=0&&i<st.inventory.length).sort((a,c)=>c-a).slice(0,Math.max(0,2-outstanding));
+  if(!indices.length)return false;
+  // Preserve the refill milestone of any earlier drops before opening slots.
+  this.markRefill(b);
+  for(const [j,i] of indices.entries()){
+   const [id]=st.inventory.splice(i,1),branch=race.track.routeById?.get(b.routeId),floor=branch?Math.floor(b.s/race.track.length)*race.track.length+branch.start:0;
+   const s=Math.max(floor,b.s-.7-j*1.5),width=road.widthAt(s),x=clamp(b.x,-width/2+.7,width/2-.7);
+   const rotationOffset=Math.max(0,this.discardPool.indexOf(id));
+   this.drops.push({id:10000+ ++this.pickupId,kind:'discard',powerId:this.discardPool[rotationOffset],absolute:true,ownerId:b.id,routeId:b.routeId??null,s,x,readyAt:time,rotationStart:time,rotationOffset,refilled:false});
+   st.stats.discarded++;race.emit('power',b.name+' descartou '+POWERS[id].name+' · item rotativo na pista',b,{powerId:id,action:'discard'});
+  }
+  st.nextDiscard=time+3;st.noticeUntil=time+1.5;st.last=indices.length===2?'Descartou os dois poderes':'Descartou um poder para buscar outro';return true;
+ }
+ // Retention gives rare comeback items, protection and situational attacks
+ // some future value even when they are not usable in the current instant.
+ retention(b,id,c,time,inventory){
+  const g=POWERS[id].group;
+  const base=[.48,.30,.55,.66][g]+(c.catchup&&(g===0||g===3)?.12:0)+(c.threat&&g===2?.1:0);
+  const duplicate=inventory.filter(p=>p===id).length>1?.18:0;
+  return Math.max(base,this.score(b,id,c,time))-(active(b,time,id)?.26:0)-duplicate;
+ }
+ tryDiscard(race,b,c){
+  const st=b.battle,time=race.time,L=race.track.length;
+  if(!this.settings.discard||st.inventory.length!==2||st.nextDiscard>time||!c.grounded||c.finish||b.v<2||active(b,time,'freeze'))return false;
+  const horizon=Math.min(30,Math.max(8,b.v*2.8)),reach=active(b,time,'superMagnet')?Math.max(1.25,2.8*effectStrength(b,time,'superMagnet')):1.25;
+  const items=[...(!b.routeId?this.capsules:[]),...this.drops.filter(d=>d.routeId===(b.routeId??null)&&availableDrop(d,b,time))];
+  const rows=[];
+  for(const item of items){
+   const distance=mod(item.s-b.s,L),eta=distance/Math.max(2,b.v);
+   if(distance<1||distance>horizon||item.readyAt>time+eta||item.empty||Math.abs(item.x-(b.x+b.vx*Math.min(.35,eta)))>reach||item.until!==undefined&&item.until<=time+eta)continue;
+   const id=this.settings.reveal?(item.absolute?rotatingPowerId(item,time+eta,this.discardPool):item.powerId):null;
+   // Mystery items are judged by expected value, not by peeking at their draw.
+   const utility=id?this.retention(b,id,c,time,[]):this.discardPool.length?this.discardPool.reduce((n,p)=>n+this.retention(b,p,c,time,[]),0)/this.discardPool.length:0;
+   const row=rows.find(r=>Math.abs(r.distance-distance)<1.5);
+   if(row)row.utility=Math.max(row.utility,utility);else rows.push({distance,utility});
+  }
+  rows.sort((a,d)=>d.utility-a.utility);
+  const held=st.inventory.map((id,i)=>({i,value:this.retention(b,id,c,time,st.inventory)})).sort((a,d)=>a.value-d.value);
+  const margin=.16+this.settings.strategy*.08+(st.personality==='Estrategista'?.04:0);
+  const slots=held.filter((h,i)=>rows[i]&&rows[i].utility>h.value+margin).map(h=>h.i);
+  return slots.length>0&&this.discardSlots(race,b,slots);
  }
  apply(b,key,time,duration,strength){b.battle.effects[key]={until:time+duration,strength};}
  hit(race,source,target,key,duration,strength,reflectable=true){
@@ -195,7 +268,7 @@ export class MarbleBattle{
   const targets=group.filter(a=>a!==b&&(a.routeId??null)===(b.routeId??null)&&a.s>b.s&&a.s-b.s<48&&Math.floor(a.s/race.track.length)<=Math.floor(b.s/race.track.length)+1&&Math.abs((a.h||0)-(b.h||0))<2).sort((a,c)=>a.s-c.s);
   const incoming=this.projectiles.some(p=>p.owner!==b.id&&p.routeId===(b.routeId??null)&&(b.s-p.s)*(p.direction||1)>=0&&Math.abs(b.s-p.s)<18);
   const obstacle=[0,3,6,10,15].some(d=>t.contactAt(b.s+d).length||t.obstacleAt(b.s+d)?.type==='brake');
-  const pickupAhead=this.capsules.some(c=>c.readyAt<=race.time&&mod(c.s-b.s,race.track.length)<Math.max(12,b.v*5))||this.drops.some(c=>c.routeId===(b.routeId??null)&&c.s-b.s>=0&&c.s-b.s<Math.max(12,b.v*5));
+  const pickupAhead=this.capsules.some(c=>c.readyAt<=race.time&&mod(c.s-b.s,race.track.length)<Math.max(12,b.v*5))||this.drops.some(c=>c.routeId===(b.routeId??null)&&availableDrop(c,b,race.time)&&mod(c.s-b.s,race.track.length)<Math.max(12,b.v*5));
   const gap=Math.max(0,...group.map(a=>a.s-b.s)),catchup=gap>12||group.filter(a=>a.s>b.s).length>=Math.max(1,group.length*.6);
   return {group,trackLength:race.track.length,ahead,behind,rivals,close,safe,threat:threat||incoming,targets,obstacle,catchup,pickupAhead,grounded:!b.air&&!p.lift&&!p.escape&&b.v>=0,finish:b.laps>=race.laps-1&&mod(b.s,t.length)>t.length-60};
  }
@@ -271,13 +344,14 @@ export class MarbleBattle{
    if(id==='phantomSpeed')for(const key of attackIds){delete st.effects[key]}
    this.apply(b,id,time,duration,strength);
   }
-  st.inventory.splice(i,1);st.stats.used++;st.nextUse=time+this.settings.cooldown;st.last='Usou '+POWERS[id].name;
+  this.markRefill(b);
+  st.inventory.splice(i,1);this.drops=this.drops.filter(d=>!(d.kind==='discard'&&d.ownerId===b.id&&d.refilled));st.stats.used++;st.nextUse=time+this.settings.cooldown;st.last='Usou '+POWERS[id].name;
   race.emit('power',b.name+' ativou '+POWERS[id].name,b,{powerId:id,action:'use'});return true;
  }
  update(race,dt){
   const time=race.time,group=race.balls.filter(b=>b.status==='active'),decide=time>=this.nextDecision;
   if(decide){this.nextDecision=time+.18;this.refreshCapsules(race)}
-  this.drops=this.drops.filter(c=>c.until>time);this.portals=this.portals.filter(p=>!p.spent&&p.until>time);
+  this.syncDiscards(race);this.portals=this.portals.filter(p=>!p.spent&&p.until>time);
   for(const b of race.balls){
    const st=b.battle;if(!st)continue;
    for(const [key,e] of Object.entries(st.effects))if(e.until<=time){
@@ -289,12 +363,14 @@ export class MarbleBattle{
   }
   // Preparação defensiva antes de ataques, sem dependência da ordem de largada.
   if(decide){
-   const entries=group.filter(b=>b.battle.inventory.length&&b.battle.nextUse<=time).map(b=>{
+   const entries=group.filter(b=>b.battle.inventory.length&&(b.battle.nextUse<=time||this.settings.discard&&b.battle.inventory.length===2)).map(b=>{
     const c=this.context(race,b,group),best=b.battle.inventory.map(id=>({id,score:this.score(b,id,c,time)})).sort((a,c)=>c.score-a.score)[0];return {b,c,...best};
    }).sort((a,b)=>Number(POWERS[b.id].group===2)-Number(POWERS[a.id].group===2)||b.score-a.score||a.b.id-b.b.id);
    for(const {b,c,id,score} of entries){
     const threshold=.64+this.settings.strategy*.14+(b.battle.personality==='Estrategista'?.05:0)-(b.battle.inventory.length===2?.12:0);
-    if(score>=threshold)this.use(race,b,id,c);else b.battle.last='Guardando poder para a melhor oportunidade';
+    if(b.battle.nextUse<=time&&score>=threshold&&this.use(race,b,id,c))continue;
+    if(this.tryDiscard(race,b,c))continue;
+    if(b.battle.noticeUntil<=time)b.battle.last='Guardando poder para a melhor oportunidade';
    }
    for(const b of group)if(['turbo','superturbo','super','magnet','ghost','light','phantomSpeed','progressiveTurbo'].some(k=>active(b,time,k))){
     const prev=this.previousProgress.get(b.id);if(prev===undefined)continue;
