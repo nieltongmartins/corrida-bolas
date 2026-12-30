@@ -11,7 +11,7 @@ const snapshot=(race)=>({time:race.time,soundEvents:(race.soundEvents||[]).filte
  fallPos:b.fallPos?.slice(),retireReason:b.retireReason,status:b.status,laps:b.laps,lapStart:b.lapStart,finish:b.finish,best:b.best,last:b.last,lapSplits:b.lapSplits?.slice(),lapDelta:b.lapDelta?.slice(),lastLapSplits:b.lastLapSplits?.slice(),lastLapDelta:b.lastLapDelta?.slice(),stranded:b.stranded,eliminatedLap:b.eliminatedLap,finishReason:b.finishReason,finishMotion:b.finishMotion?{...b.finishMotion,q:b.finishMotion.q.slice()}:null
 }))});
 const copyMotion=m=>m?{...m,q:m.q.slice()}:null;
-function interpolate(a,b,t){
+export function interpolate(a,b,t){
  if(!b||a===b)return {...a,time:t,order:a.order.slice(),balls:a.balls.map(x=>({...x,q:x.q.slice(),extra:x.extra?.slice(),fallPos:x.fallPos?.slice(),finishMotion:copyMotion(x.finishMotion)}))};
  const k=Math.max(0,Math.min(1,(t-a.time)/(b.time-a.time||1)));
  return {time:t,soundEvents:a.soundEvents||[],battle:interpolateBattle(a.battle,b.battle,k),order:(k<.5?a.order:b.order).slice(),balls:a.balls.map(x=>{
@@ -115,7 +115,7 @@ export class HighlightArchive{
 export class ReplayDirector{
  constructor(){this.playCount=0;this.reset()}
  reset(race=null){
-  this.race=race;this.serial=race?.serial;this.frames=[];this.next=0;this.seen=0;this.pending=null;this.playing=null;
+  this.film?.reset();this.race=race;this.serial=race?.serial;this.frames=[];this.next=0;this.seen=0;this.pending=null;this.playing=null;
   this.latest=null;this.photo=null;this.flagClips=new Map();this.flagPending=new Map();this.flagSeen=0;this.incidentClips=[];this.incidentPending=new Map();this.lastTrigger=-Infinity;this.highlights=new HighlightArchive();
  }
  sync(race){if(this.race!==race||this.serial!==race.serial)this.reset(race)}
@@ -159,6 +159,7 @@ export class ReplayDirector{
   const order=race.standings(),newEvents=race.events.filter(e=>e.seq>this.seen);
   if(newEvents.length)this.seen=Math.max(this.seen,...newEvents.map(e=>e.seq));
   const ready=this.highlights.observe(frame,newEvents,this.frames,race.laps,race.state==='finished',race.track);
+  this.film?.record(frame,race,ready);
   race.overtakes=this.highlights.confirmed;
   const arrivals=ready.filter(c=>c.type==='finish'),pass=ready.filter(c=>c.type==='overtake').sort((a,b)=>a.position-b.position)[0];
   // The archive and the live replay are the same clip, not duplicate recordings.

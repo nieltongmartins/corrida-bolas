@@ -1,3 +1,11 @@
+## V1.12.0 — Replay completo da sessão
+
+Em Resultado → Rever corrida completa ou Replay → Corrida completa, escolha a esfera e câmera, altere a velocidade, pause, arraste a linha do tempo ou salte para um lance. A TV escolhe o foco automaticamente. Selecionar uma esfera durante a TV volta à perseguição. Na aérea, arraste a imagem e use o zoom. A reprodução ocorre no painel local do operador.
+
+A captura reutiliza as amostras de 24 Hz dos replays e interpola os movimentos. Blocos de 2 s são compactados na memória em navegadores compatíveis. Não há download, upload ou histórico de replays completos. Recarregar, iniciar ou reiniciar uma sessão, trocar a pista ou aplicar configurações libera a gravação. Os melhores momentos e suas transições continuam separados.
+
+Configurações agora tem navegação por seção e ações de salvamento fixas.
+
 ## V1.11.2 — Transição suave entre replays
 
 - Entre lances, a imagem escurece e retorna suavemente em 440 ms, sem repetir a vinheta. A troca ocorre no ponto de maior cobertura, tanto nos melhores momentos (automático, anterior/próximo ou seleção direta) quanto nos replays avulsos e no Estúdio TV. A cortina de entrada/saída permanece.

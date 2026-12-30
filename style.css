@@ -628,3 +628,52 @@ button[aria-expanded=true]>.panel-chevron{transform:translateY(2px) rotate(225de
 .passage-row b{font-size:10px;color:#e4f8ef;font-weight:650}
 @media(max-width:760px){.regular-passages{top:35px;left:6px;width:clamp(132px,36%,179px);max-height:59%}.regular-passage-head{padding:4px 5px;font-size:9px}.passage-row{grid-template-columns:20px minmax(0,1fr) auto;min-height:21px;font-size:10px;padding:2px 4px;gap:3px}.passage-row b,.passage-rank{font-size:9px}.passage-name{gap:3px}.passage-name .ball-dot{width:9px;height:9px}}
 @media(max-height:500px) and (orientation:landscape){.regular-passages{top:35px;max-height:59%;width:clamp(140px,23%,200px)}}
+
+/* Central de configuração */
+#settings{width:min(1020px,96vw);padding:0;background:#0e1825;scroll-padding-top:65px;scroll-padding-bottom:90px}
+#settingsForm>.dialog-title{padding:20px 24px 16px;background:#142235}
+#settingsForm>.dialog-title h2,#film h2{font-size:clamp(18px,2.2vw,24px);margin:4px 0 0}
+#settingsForm small,#film small{color:var(--accent);letter-spacing:.14em;font-size:10px;font-weight:800}
+#settingsNav{display:flex;position:sticky;top:0;z-index:6;overflow-x:auto;background:#142235;border-bottom:1px solid #35455c;padding:8px 16px;gap:5px}
+#settingsNav button{flex:1;white-space:nowrap;border:0;border-radius:7px;background:#20314a;color:#d9e5f4;font-size:13px;font-weight:650;padding:10px 13px;cursor:pointer}
+#settingsNav button:is(:hover,:focus-visible,[aria-current=true]){color:#082721;background:var(--accent)}
+#settingsForm>section,#settingsForm>details{background:#152132;border:1px solid #2c4059;border-radius:12px;margin:14px 20px;padding:17px}
+#settingsForm h3,#settingsForm summary{font-size:15px;color:#f1f6ff;margin:0}
+#settingsForm h3,#settingsForm details[open] summary{padding-bottom:13px;border-bottom:1px solid #324259;margin-bottom:15px}
+#settingsForm .setting-line{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(248px,100%),1fr));gap:10px 20px}
+#settingsForm .setting-line label{min-height:36px;font-size:12px;color:#cedae9;min-width:0}
+#settingsForm .setting-line label:not(.toggle){justify-content:space-between}
+#settingsForm .setting-line select{max-width:62%}
+#settingsForm input[type=checkbox]{accent-color:var(--accent);width:17px;height:17px;flex:none}
+#settingsForm>.dialog-actions{position:sticky;bottom:0;z-index:5;margin:0;background:#142235;border-top:1px solid #35455c;padding:13px 20px}
+#settingsNote{padding:0 20px 14px}
+#settingsForm .driver-config-scroll{max-height:48vh}
+#film{width:min(1400px,98vw);max-width:98vw;max-height:97dvh;padding:14px;background:#0c1623}
+#film header,.filmTimeline,.filmTools,.filmTools>div{display:flex;gap:10px;align-items:center}
+#film header{justify-content:space-between;margin-bottom:12px}
+#filmScreen{position:relative;background:#060a12;height:clamp(190px,calc(94dvh - 210px),65vw);border-radius:10px;overflow:hidden;touch-action:none}
+#filmInfo{position:absolute;top:10px;left:10px;z-index:2;color:white;background:#07121ee6;border-left:3px solid var(--accent);padding:8px 12px;font-size:13px;font-weight:700;pointer-events:none}
+.filmTimeline{font-size:13px;font-variant-numeric:tabular-nums;margin:12px 0}
+#filmSeek{flex:1;min-width:50px}
+#film input{accent-color:var(--accent)}
+.filmTools{flex-wrap:wrap;align-items:end}
+.filmTools label{display:grid;gap:5px;color:#b7c9df;font-size:12px;flex:1;min-width:100px}
+.filmTools select{width:100%;min-width:0;text-overflow:ellipsis}
+.filmTools label:last-child{flex:2;min-width:155px}
+#filmPlay{min-width:90px}
+#film [hidden]{display:none}
+@media(max-width:680px){
+ #settingsForm>section,#settingsForm>details{margin:9px;padding:12px}
+ #settingsNav,#settingsForm>.dialog-actions{padding:8px;gap:5px}
+ #settingsNav button{font-size:12px;padding:9px}
+ #settingsForm>.dialog-actions .button{min-height:35px;padding:7px;flex:auto}
+ #film{padding:9px}
+ #filmScreen{height:clamp(180px,45dvh,72vw)}
+ .filmTools>div{width:100%;justify-content:center}
+ .filmTools label{min-width:42%}
+ #filmInfo{font-size:11px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #film header{margin-bottom:5px}#film header small{display:none}
+ #filmScreen{height:52dvh}.filmTimeline{margin:5px 0}.filmTools{gap:5px}
+}
