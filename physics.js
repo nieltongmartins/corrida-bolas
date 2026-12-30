@@ -293,7 +293,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
     phase:random()*Math.PI*2,rate:1.3+random()*.85,power:.75+((Math.floor(s*37+layoutSeed)%101)/100)*.65});
  }
  // Cada bifurcação recebe um relógio próprio, independente do sorteio das esferas.
- for(const [i,o] of obstacles.entries())if(o.type==='fork')o.forkSeed=(layoutSeed^Math.imul(i+1,0x9e3779b1)^Math.round(o.s*1000))>>>0;
+ for(const [i,o] of obstacles.entries())if(o.type==='fork')o.forkSeed=((o.manual?0:layoutSeed)^Math.imul(i+1,0x9e3779b1)^Math.round(o.s*1000))>>>0;
  const nearby=Array(n).fill(null),contacts=Array(n).fill(null);
  for(const o of obstacles)for(let i=Math.floor((o.s-o.span-.1)/ds);i<=Math.ceil((o.s+o.span+.1)/ds);i++)nearby[i]=o;
  for(const o of obstacles){
