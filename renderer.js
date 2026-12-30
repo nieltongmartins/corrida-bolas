@@ -1,6 +1,6 @@
 import {BELT_STYLES,BELT_DEFAULT,beltStyle,beltTravel,beltZones,planTrackSupports} from './belts.js';
 import {soundPointVisible} from './audio.js';
-import {trackForBall,junctionOpen,ROUTE_WIDTH} from './routes.js';
+import {trackForBall,junctionOpen,ROUTE_WIDTH,routeDeckClip,separatedRoute,routeSupportClear} from './routes.js';
 import {POWERS} from './battle.js';
 import {forkFastSide,obstaclePosts,obstacleBeams,obstacleWalls,POST_HEIGHT,ballCenter,finishPose,gridSlot,WIDTH,RADIUS,WALL_HEIGHT} from './physics.js';
 import {BroadcastDirector} from './broadcast.js';
@@ -126,10 +126,11 @@ function terrain(track,program=false){
   let alt=(Math.floor(i*step/1.15)%2===0)?red:white;
   for(let side of [-1,1]){
    let edge=W/2*side,edge2=W2/2*side;
-   strip(i,edge-side*.34,edge,.025,alt);
+   const joined=t.routes?.some(r=>separatedRoute(r.feature)&&r.feature.side===side&&i*step>=r.start-1&&(i+1)*step<=r.end+1)&&junctionOpen(t,(i+.5)*step,side);
+   if(!joined)strip(i,edge-side*.34,edge,.025,alt);
    // White edge line, raised deck fascia and underside.
-   strip(i,edge-side*.50,edge-side*.43,.028,white);
-   m.quad(point(i,edge,0),point(i,edge,-.43),point(i+1,edge2,-.43),point(i+1,edge2,0),[.12,.14,.16]);
+   if(!joined)strip(i,edge-side*.50,edge-side*.43,.028,white);
+   if(!joined)m.quad(point(i,edge,0),point(i,edge,-.43),point(i+1,edge2,-.43),point(i+1,edge2,0),[.12,.14,.16]);
    const bound=t.boundary(i*step),next=t.boundary((i+1)*step),e1=side*bound.width,e2=side*next.width;
    if(bound.open>0||next.open>0){
     const g1=edge+side*.85*bound.open,g2=edge2+side*.85*next.open;
@@ -138,7 +139,7 @@ function terrain(track,program=false){
     m.quad(point(i,e1,-.025),point(i,e1,-.43),point(i+1,e2,-.43),point(i+1,e2,-.025),[.24,.22,.18]);
    }
    // Paredes têm a mesma borda que wallContact(); trechos largos permanecem abertos.
-   if((!bound.escape||bound.open<.94)&&!junctionOpen(t,i*step,side)){
+   if((!bound.escape||bound.open<.94)&&!junctionOpen(t,i*step,side)&&!junctionOpen(t,(i+1)*step,side)){
     let h=WALL_HEIGHT;
     m.quad(point(i,e1,.03),point(i+1,e2,.03),point(i+1,e2,h),point(i,e1,h),wall);
     m.quad(point(i,e1+side*.15,.03),point(i,e1+side*.15,h),point(i+1,e2+side*.15,h),point(i+1,e2+side*.15,.03),[.15,.18,.2]);
@@ -361,12 +362,17 @@ function terrain(track,program=false){
   for(let k=0;k<points.length-1;k++){
    const a=points[k],b=points[k+1],s=a.s,u=b.s;
    const pt=(v,x,y=0)=>rt.point(v,x,y+.038);
-   const strip=(lo,hi,y,color)=>m.quad(pt(s,lo,y),pt(s,hi,y),pt(u,hi,y),pt(u,lo,y),color);
+   const [sl,sh]=routeDeckClip(track,route,s),[ul,uh]=routeDeckClip(track,route,u);
+   const strip=(lo,hi,y,color)=>{
+    const a=clamp(lo,sl,sh),b=clamp(hi,sl,sh),c=clamp(lo,ul,uh),d=clamp(hi,ul,uh);
+    if(b-a<.001&&d-c<.001)return;
+    m.quad(pt(s,a,y),pt(s,b,y),pt(u,d,y),pt(u,c,y),color);
+   };
    strip(-half,half,0,chute?[.20,.12,.09]:powered?[.075,.32,.29]:[.16,.24,.28]);
    // The chute is a real lowered channel with open roof ribs and a mouth:
    // spheres keep their position and roll continuously to the rejoin.
-   const separate=!junctionOpen(track,(s+u)/2,route.feature.side);
-   if(chute&&separate&&k%9===0&&s<route.start+route.span*.76){
+   const separate=!junctionOpen(track,s,route.feature.side)&&!junctionOpen(track,u,route.feature.side);
+   if(chute&&!separatedRoute(route.feature)&&separate&&k%9===0&&s<route.start+route.span*.76){
     const end=Math.min(u,route.end);
     for(const side of [-1,1]){
      const x=side*half;
@@ -381,15 +387,15 @@ function terrain(track,program=false){
    for(const side of [-1,1]){
     const edge=side*half;
     strip(edge-side*.24,edge,.015,accent);
-    const separated=!junctionOpen(track,(s+u)/2,route.feature.side);
+    const separated=separate;
     if(separated||side===route.feature.side){
-     m.quad(pt(s,edge,0),pt(u,edge,0),pt(u,edge,.76),pt(s,edge,.76),[.19,.25,.29]);
-     m.quad(pt(s,edge,.76),pt(u,edge,.76),pt(u,edge+side*.13,.76),pt(s,edge+side*.13,.76),accent);
+     m.quad(pt(s,edge,0),pt(u,edge,0),pt(u,edge,WALL_HEIGHT),pt(s,edge,WALL_HEIGHT),[.19,.25,.29]);
+     m.quad(pt(s,edge,WALL_HEIGHT),pt(u,edge,WALL_HEIGHT),pt(u,edge+side*.13,WALL_HEIGHT),pt(s,edge+side*.13,WALL_HEIGHT),accent);
      m.quad(pt(s,edge,0),pt(s,edge,-.35),pt(u,edge,-.35),pt(u,edge,0),[.12,.16,.19]);
     }
    }
    if(k%10<5)strip(-.05,.05,.018,[.72,.80,.83]);
-   if(k%18===0&&a.y>1.4&&!junctionOpen(track,s,route.feature.side))m.box([a.x,a.y*.5-.15,a.z],[.72,Math.max(.5,a.y-.35),.72],[.29,.35,.39]);
+   if(k%18===0&&a.y>1.4&&!junctionOpen(track,s,route.feature.side)&&(!separatedRoute(route.feature)||routeSupportClear(track,route,a)))m.box([a.x,a.y*.5-.15,a.z],[.72,Math.max(.5,a.y-.35),.72],[.29,.35,.39]);
   }
  }
  return m;
@@ -528,9 +534,25 @@ export function fixedShot(track,b,previous,dt,manual=-1,serial=0){
  const cams=track.cameraStations,L=track.length,u=((b.s%L)+L)%L;
  const delta=s=>((u-s+L/2)%L+L)%L-L/2;
  const distance=s=>Math.abs(delta(s)),speed=Math.max(1,b.v||1);
- let idx=manual,elapsed=previous?.serial===serial&&previous?.id===b.id?previous.elapsed+dt:0;
+ const routeId=b.routeId??null,same=previous?.serial===serial&&previous?.id===b.id&&(previous.routeId??null)===routeId;
+ let idx=manual,elapsed=same?previous.elapsed+dt:0;
+ let virtual=null;
+ // On long procedural roads, anchor a stationary camera near the subject
+ // if an installed station would be too far away.
+ if(manual<0&&track.config.adventureSeed){
+  const old=same?previous.virtual:null;
+  if(old&&delta(old.s)<Math.min(17,4+speed*.75)&&delta(old.s)>-38)virtual=old;
+  else {
+   const r=track.routeGeometry,valid=cams.filter(c=>!r||c.s>=r.start&&c.s<=r.end);
+   const nearby=valid.some(c=>distance(c.s)<30&&delta(c.s)<9);
+   if(!nearby){let s=u+Math.min(24,Math.max(12,speed*1.2));
+    if(r)s=clamp(s,r.start+.05,r.end-.05);else s=((s%L)+L)%L;
+    virtual={s,kind:'sector',side:track.at(s).curve>.01?-1:1,name:'Câmera de passagem'};
+   }
+  }
+ }
  if(manual<0){
-  const old=previous?.serial===serial&&previous.id===b.id?cams[previous.idx]:null;
+  const old=same?cams[previous.idx]:null;
   // Conserva a mesma câmera até a esfera passar e sair da tomada, com margem proporcional à velocidade.
   if(old&&delta(old.s)<Math.min(17,4+speed*.75)&&delta(old.s)>-36)idx=previous.idx;
   else {
@@ -538,11 +560,11 @@ export function fixedShot(track,b,previous,dt,manual=-1,serial=0){
    idx=near.length?near.sort((a,b)=>a.dist-b.dist)[0].i:cams.reduce((best,c,i)=>distance(c.s)<distance(cams[best].s)?i:best,0);
   }
  }
- idx=clamp(idx,0,cams.length-1);const c=cams[idx],s=c.s,low=['low','obstacle'].includes(c.kind);
+ idx=clamp(idx,0,cams.length-1);const c=virtual||cams[idx],s=c.s,low=['low','obstacle'].includes(c.kind);
  const width=track.widthAt(s),inside=track.tunnelAt(s),eye=inside?track.point(s-4,-2.6,3.25):low?track.point(s+1,c.side*(width/2-.40),.55):track.point(s-5,c.side*(width/2+(c.kind==='high'?13:8)),c.kind==='high'?13:7);
  const target=inside?track.point(s+6,0,.65):low?track.point(s-6,0,.85):track.point(s+1,0,1);
  // Panning from the stationary eye follows the passage, then holds the trailing view.
- return {idx,serial,id:b.id,elapsed:idx===previous?.idx?elapsed:0,eye,target:manual<0?ballCenter(track,b):target,fov:low?70:55,name:c.name,low};
+ return {idx,serial,id:b.id,routeId,virtual,elapsed:idx===previous?.idx?elapsed:0,eye,target:manual<0?ballCenter(track,b):target,fov:low?70:55,name:c.name,low};
 }
 function meshBounds(m){
  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
@@ -610,12 +632,17 @@ export class Renderer{
    ({eye,target}=aerialView(t,b,this.aerialZoom,aspect,this.aerialBounds));name=(this.aerialZoom??1)<=.1?'Aérea · circuito inteiro':'Aérea móvel'
   }
   else if(mode==='onboard'){({eye,target}=onboardView(t,b,this.onboardRear));name='Onboard · '+(this.onboardRear?'Trás · ':'Frente · ')+b.name}
-  else if(mode==='cinema'&&Math.floor(race.time/7)%3===1){const shot=fixedShot(t,b,this.fixedState,dt,-1,race.serial);this.fixedState=shot;this.eye=shot.eye;this.target=shot.target;this.camName='Cinema · '+shot.name;return shot.fov}
-  else if(mode==='cinema'){let a=race.time*.25;eye=[center[0]+Math.cos(a)*12,center[1]+5.8,center[2]+Math.sin(a)*12];target=[center[0]+d[0]*2,center[1],center[2]+d[2]*2];name='Cinematográfica · '+b.name}
+  else if(mode==='cinema'){
+   // Hold the selected marble in a calm orbit at real viewing speed.
+   const key=race.serial+':'+b.id;if(this.cinemaKey!==key){this.cinemaKey=key;this.cinemaAngle=Math.atan2(p.tz,p.tx)+1.2}
+   if(race.state==='running')this.cinemaAngle+=Math.max(0,Math.min(.2,dt))*.12;
+   const a=this.cinemaAngle,dist=13+(b.id%3)*1.5;
+   eye=[center[0]+Math.cos(a)*dist,center[1]+7.4+(b.id%3),center[2]+Math.sin(a)*dist];target=[center[0]+d[0]*1.5,center[1],center[2]+d[2]*1.5];name='Cinematográfica · '+b.name;
+  }
   else if(mode==='chase'){eye=[center[0]-d[0]*9+side[0]*3,center[1]+6,center[2]-d[2]*9+side[2]*3];target=t.point(b.s+7,b.x,1);name='Perseguição · '+b.name}
   else {
    const shot=fixedShot(t,b,this.fixedState,dt,manual,race.serial);
-   this.fixedState=shot;this.eye=shot.eye;this.target=shot.target;this.camName=shot.name;return shot.fov;
+   this.fixedState=shot;this.eye=shot.eye;this.target=shot.target;this.camName=shot.name+' · '+b.name;return shot.fov;
   }
   const inside=!(mode==='overview'&&(this.aerialZoom??1)<.35)&&t.tunnelAt(b.s,10);
   if(inside&&mode!=='preview'&&b.status!=='falling'&&!b.fallPos){

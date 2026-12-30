@@ -69,6 +69,39 @@ export function detectBattles(order,previous=[]){
 
 // Tempos de exibição em segundos reais, independentes da velocidade da simulação.
 export const TV_TIMING=Object.freeze({battle:12,leader:8,qual:10,angle:9,confirm:1.2,aftermath:4,incident:3.5,winner:4,arrival:2.5});
+// Longer single-subject takes, measured in actual viewing seconds.
+export const SUBJECT_TIMING=Object.freeze({min:13,max:19,manualMin:24,manualMax:30});
+export const automaticSubjectMode=mode=>mode==='cinema'||mode==='fixed';
+export class SubjectDirector{
+ constructor(random=Math.random){this.random=random;this.reset()}
+ reset(){this.race=null;this.serial=null;this.mode=null;this.id=null;this.remaining=0;this.held=false;this.seen=new Set()}
+ duration(manual=false){const {min,max,manualMin,manualMax}=SUBJECT_TIMING;return (manual?manualMin:min)+this.random()*((manual?manualMax:max)-(manual?manualMin:min))}
+ sync(race,mode){
+  if(this.race!==race||this.serial!==race.serial||this.mode!==mode){
+   this.reset();this.race=race;this.serial=race.serial;this.mode=mode;
+  }
+ }
+ select(race,mode,id){
+  if(!automaticSubjectMode(mode))return;
+  this.sync(race,mode);this.id=id;this.remaining=this.duration(true);this.held=true;this.seen.add(id)
+ }
+ update(race,mode,selected,dt,station=-1){
+  this.sync(race,mode);
+  if(!automaticSubjectMode(mode)||mode==='fixed'&&station>=0)return {id:selected,held:false};
+  const order=race.standings(),active=order.filter(b=>b.status==='active'||b.status==='falling');
+  if(race.state!=='running'||race.mode==='test')return {id:this.id??selected,held:this.held};
+  if(!active.length)return {id:order[0]?.id??selected,held:false};
+  const exists=active.some(b=>b.id===this.id);
+  if(exists)this.remaining-=limit(dt,0,.5);
+  if(exists&&this.remaining>0)return {id:this.id,held:this.held};
+  if(active.every(b=>this.seen.has(b.id)))this.seen.clear();
+  const options=active.filter(b=>b.id!==this.id),unseen=options.filter(b=>!this.seen.has(b.id)),pool=unseen.length?unseen:options;
+  const battleIds=detectBattles(order).flatMap(b=>b.ids),choice=battleIds.map(id=>pool.find(b=>b.id===id)).find(Boolean)||pool[0]||active[0];
+  const initial=this.id===null&&active.find(b=>b.id===selected),next=initial||choice;
+  this.id=next.id;this.seen.add(this.id);this.remaining=this.duration();this.held=false;
+  return {id:this.id,held:false};
+ }
+}
 export function arrivalSubjects(race,balls=race.balls||[]){
  const length=race.track?.length;
  if(!length||race.mode!=='race'||race.combat)return {approaching:[],recent:[]};
