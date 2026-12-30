@@ -123,14 +123,17 @@ function hud(f,now){
 }
 function syncProgramWipe(now){
  const el=$('programWipe'),clean=studioSettings(frame.settings).clean;
- if(!displayedFrame){wipe.displayed=!!frame.replay;displayedFrame=frame}
- const state=wipe.update(!!frame.replay,now,clean||reduceMotion.matches);
- if(state.started){
-  el.hidden=true;el.classList.remove('wipe-enter','wipe-exit');
+ if(!displayedFrame){wipe.displayed=!!frame.replay;wipe.displayedClip=frame.replay?(frame.plan?.key??null):null;displayedFrame=frame}
+ const state=wipe.update(!!frame.replay,now,clean||reduceMotion.matches,frame.plan?.key??null);
+ if(state.clipFade){
+  el.classList.remove('wipe-enter','wipe-exit');el.classList.add('wipe-clip');
+  el.dataset.direction='clip';el.style.opacity=state.opacity;el.hidden=false;
+ }else if(state.started){
+  el.hidden=true;el.classList.remove('wipe-enter','wipe-exit','wipe-clip');el.style.removeProperty('opacity');
   el.dataset.direction=state.target?'replay':'live';
   $('wipeLabel').textContent=state.target?'REPLAY':frame.state==='finished'?'RESULTADO':frame.state==='paused'?'PAUSA':'AO VIVO';
   el.hidden=false;void el.offsetWidth;el.classList.add(state.target?'wipe-enter':'wipe-exit');
- }else if(!state.active){el.hidden=true;el.classList.remove('wipe-enter','wipe-exit')}
+ }else if(!state.active){el.hidden=true;el.classList.remove('wipe-enter','wipe-exit','wipe-clip');el.style.removeProperty('opacity')}
  if(!state.hold)displayedFrame=frame;
  return state;
 }
@@ -157,7 +160,7 @@ function render(now){
   else{
    const transition=syncProgramWipe(now),f=displayedFrame;
    if(transition.hold){tvAudio.silence();requestAnimationFrame(render);return}
-   const sample=motion.sample(now),view=sample&&sample.serial===f.serial&&sample.replay===f.replay?sample:f,c=view.camera;
+   const sample=motion.sample(now),view=sample&&sample.serial===f.serial&&sample.replay===f.replay&&(!f.replay||sample.plan?.key===f.plan?.key)?sample:f,c=view.camera;
    updateFacade(facade,view);renderer.beltStyle=beltStyle(view.beltStyle);renderer.aerialZoom=c.zoom;renderer.onboardRear=c.rear;renderer.aerialPan=c.pan.slice();
    try{renderer.render(facade,f.replay?'replay':c.mode,c.selected,c.manual,dt,f.settings.labels);meter.draw();tvAudio.update({...facade,soundEvents:view.soundEvents||[],countdown:view.countdown},track,renderer,{...audioSettings(f.audio),battle:f.audio?.battle},{key:f.serial+':'+(f.replay?f.plan?.key:'live'),replay:f.replay,paused:!!f.audioPaused,muted:!tvSound});if(transition.changed||now-lastHud>125){hud(f,now);lastHud=now}}catch(e){signal('Não foi possível exibir o quadro: '+e.message)}
   }

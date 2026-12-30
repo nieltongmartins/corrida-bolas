@@ -14,7 +14,7 @@ export class ProgramFrameBuffer{
  reset(){this.samples=[];this.interval=this.remote?200:1000/60;this.target=-Infinity}
  push(frame,stamp){
   let last=this.samples.at(-1);
-  if(last&&(last.frame.serial!==frame.serial||last.frame.replay!==frame.replay||last.frame.state!==frame.state||frame.time<last.frame.time||stamp-last.stamp>1000)){this.reset();last=null}
+  if(last&&(last.frame.serial!==frame.serial||last.frame.replay!==frame.replay||(frame.replay&&last.frame.plan?.key!==frame.plan?.key)||last.frame.state!==frame.state||frame.time<last.frame.time||stamp-last.stamp>1000)){this.reset();last=null}
   if(last){stamp=Math.max(last.stamp+.01,stamp);const dt=stamp-last.stamp;if(dt>=4)this.interval=this.interval*.85+clamp(dt,4,350)*.15}
   this.samples.push({frame,stamp});if(this.samples.length>32)this.samples.shift();
  }

@@ -93,6 +93,8 @@ body{display:grid;place-items:center}
 #programWipe.wipe-exit{animation:program-out 820ms cubic-bezier(.42,0,.22,1) both}
 @keyframes program-in{0%{transform:translateX(-105%)}32%,67%{transform:translateX(0)}100%{transform:translateX(105%)}}
 @keyframes program-out{0%{transform:translateX(105%)}32%,67%{transform:translateX(0)}100%{transform:translateX(-105%)}}
+#programWipe.wipe-clip{transform:none;background:#080f18;will-change:opacity}
+#programWipe.wipe-clip::before,#programWipe.wipe-clip .wipe-brand{display:none}
 @media(prefers-reduced-motion:reduce){#programWipe{display:none!important}}
 
 #hud[data-model=D][data-map=true]{grid-template-columns:minmax(0,1fr) auto auto}#hud[data-model=D][data-map=true] .gaps{grid-column:2}#hud[data-model=D][data-map=true] .telemetry{grid-column:1/3}#hud[data-model=D][data-map=true] #minimap{grid-row:1/3}

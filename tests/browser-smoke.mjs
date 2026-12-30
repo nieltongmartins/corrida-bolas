@@ -258,10 +258,13 @@ try{
  assert.equal(await highlightPage.locator('#results').isVisible(),false);
  assert(await highlightPage.locator('#highlightList .highlight-card[data-type=overtake]').count()>3);
  assert(await highlightPage.locator('#highlightList .highlight-card[data-type=finish]').count()>=1);
- await highlightPage.locator('#highlightAuto').uncheck();await highlightPage.locator('#highlightSeek').fill('350');
+ await highlightPage.locator('#tvWipe').waitFor({state:'hidden'});await highlightPage.locator('#highlightAuto').uncheck();await highlightPage.locator('#highlightSeek').fill('350');
  assert.match(await highlightPage.locator('#highlightPlay').textContent(),/Reproduzir/);
  const frozenReplay=await highlightPage.locator('#highlightSeek').inputValue();await highlightPage.waitForTimeout(300);assert.equal(await highlightPage.locator('#highlightSeek').inputValue(),frozenReplay);
  await highlightPage.locator('#highlightNext').click();assert.match(await highlightPage.locator('#highlightIndex').textContent(),/^2 \/ /);
+ await highlightPage.locator('#tvWipe.wipe-clip').waitFor({state:'visible'});
+ assert.equal(await highlightPage.locator('#tvWipe .tv-wipe-mark').isVisible(),false);
+ await highlightPage.locator('#tvWipe').waitFor({state:'hidden'});
  await highlightPage.locator('#highlightPrev').click();assert.match(await highlightPage.locator('#highlightIndex').textContent(),/^1 \/ /);
  await highlightPage.locator('#highlightAuto').check();await highlightPage.locator('#highlightSeek').fill('950');await highlightPage.locator('#highlightPlay').click();
  await highlightPage.waitForFunction(()=>document.querySelector('#highlightIndex').textContent.startsWith('2 / '),null,{timeout:12000});

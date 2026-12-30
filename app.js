@@ -1334,13 +1334,16 @@ $('saveTrack').onclick=()=>{
 // Suspensão de aba não causa saltos de cronômetro. Frames lentos recuperam passos no acumulador.
 document.addEventListener('visibilitychange',()=>{last=performance.now();accum=0});
 function syncWipe(now){
- const state=wipe.update(!!replay.playing,now,reduceMotion.matches),el=$('tvWipe');
- if(state.started){
-  el.hidden=true;el.classList.remove('wipe-enter','wipe-exit');
+ const state=wipe.update(!!replay.playing,now,reduceMotion.matches,replay.playing?.playId),el=$('tvWipe');
+ if(state.clipFade){
+  el.classList.remove('wipe-enter','wipe-exit');el.classList.add('wipe-clip');
+  el.dataset.direction='clip';el.style.opacity=state.opacity;el.hidden=false;
+ }else if(state.started){
+  el.hidden=true;el.classList.remove('wipe-enter','wipe-exit','wipe-clip');el.style.removeProperty('opacity');
   el.dataset.direction=state.target?'replay':'live';
   $('tvWipeLabel').textContent=state.target?'REPLAY':race.state==='finished'?'RESULTADO':race.state==='paused'?'PAUSA':'AO VIVO';
   el.hidden=false;void el.offsetWidth;el.classList.add(state.target?'wipe-enter':'wipe-exit');
- }else if(!state.active){el.hidden=true;el.classList.remove('wipe-enter','wipe-exit')}
+ }else if(!state.active){el.hidden=true;el.classList.remove('wipe-enter','wipe-exit','wipe-clip');el.style.removeProperty('opacity')}
  return state;
 }
 function canStartRemoteRace(){return canStartSession()&&![...document.querySelectorAll('dialog[open]')].some(d=>!['studioDialog','results'].includes(d.id))}
@@ -1365,6 +1368,7 @@ function frame(now,external=false){
  const real=Math.max(0,Math.min((now-last)/1000,.5));last=now;
  replay.sync(race);
  let transition=syncWipe(now),picture=null;
+ const refreshTransition=()=>{const changed=transition.changed;transition=syncWipe(now);transition.changed||=changed};
  if((!document.hidden||studio.active()||studio.remoteActive())&&!transition.hold){
   if(!replay.playing&&!reviewOpen){
    const speed=Number($('speed').value);
@@ -1373,14 +1377,14 @@ function frame(now,external=false){
     replay.start(true);accum=0;
    }
   }
-  transition=syncWipe(now);
+  refreshTransition();
   if(replay.playing&&!transition.hold){picture=replay.tick(transition.changed?0:real,race);accum=0;
    if(reviewOpen&&replay.playing?.review){
-    if(replay.playing.ended&&replay.playing.autoEnd){if(!reviewEndedAt)reviewEndedAt=now;if($('highlightAuto').checked&&reviewIndex<reviewList.length-1&&now-reviewEndedAt>700){playHighlight(reviewIndex+1);picture=replay.tick(0,race)}}else reviewEndedAt=0;
+    if(replay.playing.ended&&replay.playing.autoEnd){if(!reviewEndedAt)reviewEndedAt=now;if($('highlightAuto').checked&&reviewIndex<reviewList.length-1&&now-reviewEndedAt>250){playHighlight(reviewIndex+1);refreshTransition();if(!transition.hold)picture=replay.tick(0,race)}}else reviewEndedAt=0;
     updateHighlightPlayback();
    }
   }
-  transition=syncWipe(now);
+  refreshTransition();
   if(!replay.playing&&!transition.active&&resultReplay&&race.state==='finished'){resultReplay=false;if(!$('results').open)$('results').showModal()}
  }
  if(!picture&&!transition.hold&&automaticSubjectMode(mode)&&!(mode==='fixed'&&manual>=0)){

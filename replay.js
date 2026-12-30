@@ -113,7 +113,7 @@ export class HighlightArchive{
  }
 }
 export class ReplayDirector{
- constructor(){this.reset()}
+ constructor(){this.playCount=0;this.reset()}
  reset(race=null){
   this.race=race;this.serial=race?.serial;this.frames=[];this.next=0;this.seen=0;this.pending=null;this.playing=null;
   this.latest=null;this.photo=null;this.flagClips=new Map();this.flagPending=new Map();this.flagSeen=0;this.incidentClips=[];this.incidentPending=new Map();this.lastTrigger=-Infinity;this.highlights=new HighlightArchive();
@@ -200,7 +200,7 @@ export class ReplayDirector{
   }
   if(!clip||clip.frames.length<2)return false;
   if(auto&&clip.shown)return false;
-  clip.shown=true;this.playing={clip,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
+  clip.shown=true;this.playing={clip,playId:++this.playCount,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
  }
  flagClip(flag){
   const incident=this.incidentClips.find(c=>c.incidentId===flag.driverId&&Math.abs(c.time-flag.time)<.5);
@@ -210,21 +210,21 @@ export class ReplayDirector{
  startArchived(clip){
   if(!this.highlights.clips.includes(clip)&&clip!==this.latest&&!this.incidentClips.includes(clip))return false;
   if(clip.frames.length<2)return false;
-  clip.shown=true;this.playing={clip,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
+  clip.shown=true;this.playing={clip,playId:++this.playCount,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
  }
  startFlag(flag){
   const clip=this.flagClip(flag);
   if(!clip||clip.frames.length<2)return false;
-  this.playing={clip,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
+  this.playing={clip,playId:++this.playCount,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
  }
  startIncident(id){
   const clip=this.incidentClips.find(c=>c.incidentId===id);
   if(!clip||clip.frames.length<2)return false;
-  clip.shown=true;this.playing={clip,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
+  clip.shown=true;this.playing={clip,playId:++this.playCount,cursor:clip.frames[0].time,elapsed:0,index:0};return true;
  }
  startHighlight(clip,speed=1){
   if(!this.highlights.clips.includes(clip)||clip.frames.length<2)return false;
-  this.playing={clip,cursor:clip.frames[0].time,elapsed:0,index:0,review:true,speed,paused:false,ended:false,autoEnd:false};return true;
+  this.playing={clip,playId:++this.playCount,cursor:clip.frames[0].time,elapsed:0,index:0,review:true,speed,paused:false,ended:false,autoEnd:false};return true;
  }
  seekHighlight(fraction){
   const p=this.playing;if(!p?.review)return;
@@ -252,6 +252,6 @@ export class ReplayDirector{
   const f=interpolate(frames[p.index],frames[p.index+1],p.cursor),ids=p.clip.ids;
   return {serial:live.serial,mode:live.mode,state:'running',time:f.time,laps:live.laps,battle:f.battle,balls:f.balls,soundEvents:f.soundEvents||[],audioPaused:!!p.paused,
    standings:()=>f.order.map(id=>f.balls.find(b=>b.id===id)).filter(Boolean),
-   replayPlan:{kind:'replay',ids,positions:ids.map(id=>f.order.indexOf(id)+1),finishLine:p.clip.finishLine,shot:p.clip.type==='finish'?2:0,key:'replay:'+(p.clip.key||p.clip.time)}};
+   replayPlan:{kind:'replay',ids,positions:ids.map(id=>f.order.indexOf(id)+1),finishLine:p.clip.finishLine,shot:p.clip.type==='finish'?2:0,key:'replay:'+p.playId}};
  }
 }

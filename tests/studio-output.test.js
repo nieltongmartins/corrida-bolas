@@ -106,6 +106,14 @@ test('buffer de vídeo interpola movimento e rotação, não mistura replay, rei
  assert.deepEqual(m.read(1000),{fps:60,signal:60});
 });
 
+test('a TV não mistura esferas de dois clipes mesmo com relógio crescente',async()=>{
+ const {ProgramFrameBuffer}=await import('../studio-motion.js');
+ const buffer=new ProgramFrameBuffer();
+ const frame=(key,time,s)=>({serial:1,replay:true,plan:{key},state:'running',time,balls:[{id:1,s,x:0,h:0,v:10,status:'active'}]});
+ buffer.push(frame('a',1,10),0);buffer.push(frame('a',2,20),20);
+ buffer.push(frame('b',8,800),40);
+ assert.equal(buffer.sample(40).plan.key,'b');assert.equal(buffer.sample(40).balls[0].s,800);
+});
 test('relatório oficial e solicitação de replay de bandeira vinculada à sessão',async()=>{
  const {resultSnapshot}=await import('../studio-state.js');
  const r=new Race(makeTrack(TRACKS[0],1,0,true),defaultDrivers(),{driverCount:3,flags:true});

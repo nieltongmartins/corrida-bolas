@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {ReplayWipe,WIPE_SWITCH,WIPE_DURATION,lapClockState} from '../broadcast.js';
+import {ReplayWipe,WIPE_SWITCH,WIPE_DURATION,CLIP_FADE_SWITCH,CLIP_FADE_DURATION,lapClockState} from '../broadcast.js';
 import {Renderer,aerialPanDelta,aerialView,onboardView,aerialBounds,cameraRange,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX} from '../renderer.js';
 import {ALL_TRACKS,makeTrack,Race,defaultDrivers} from '../physics.js';
 import {ReplayDirector} from '../replay.js';
@@ -22,6 +22,24 @@ test('cancelamento de replay antes da troca e preferência de movimento reduzido
  wipe.update(true,100);assert.equal(wipe.update(false,110).active,false);
  assert.equal(wipe.displayed,false);assert.equal(wipe.update(true,120,true).hold,false);
  assert.equal(wipe.displayed,true);assert.equal(wipe.update(false,130,true).active,false);
+});
+test('fade entre clipes mantém o quadro anterior, troca no escuro e abre sem vinheta',()=>{
+ const wipe=new ReplayWipe();
+ wipe.update(true,0,true,'a');
+ const start=wipe.update(true,100,false,'b');assert(start.started&&start.clipFade&&start.hold);assert.equal(start.opacity,0);
+ const close=wipe.update(true,100+CLIP_FADE_SWITCH/2,false,'b');assert.equal(close.opacity,.5);assert.equal(wipe.displayedClip,'a');
+ const swap=wipe.update(true,100+CLIP_FADE_SWITCH,false,'b');assert(swap.changed&&!swap.hold);assert.equal(swap.opacity,1);assert.equal(wipe.displayedClip,'b');
+ const open=wipe.update(true,100+CLIP_FADE_SWITCH*1.5,false,'b');assert.equal(open.opacity,.5);assert(!open.changed);
+ assert.equal(wipe.update(true,100+CLIP_FADE_DURATION,false,'b').active,false);
+ assert.equal(wipe.update(true,100+CLIP_FADE_DURATION+1,false,'b').active,false);
+});
+test('seleções rápidas substituem o destino do fade e movimento reduzido evita a espera',()=>{
+ const wipe=new ReplayWipe();wipe.update(true,0,true,1);
+ wipe.update(true,100,false,2);
+ const redirected=wipe.update(true,200,false,3);assert(redirected.clipFade&&redirected.hold&&!redirected.started);
+ assert(wipe.update(true,100+CLIP_FADE_SWITCH,false,3).changed);assert.equal(wipe.displayedClip,3);
+ assert.equal(wipe.update(true,400,true,4).active,false);assert.equal(wipe.displayedClip,4);
+ assert.equal(wipe.update(false,500).clipFade,false);
 });
 test('zoom aéreo aproxima e afasta fisicamente a câmera, limitado ao intervalo seguro',()=>{
  const t=makeTrack(ALL_TRACKS[0],2026,0,true),b={s:t.length*.35,x:1,h:0};
@@ -85,6 +103,8 @@ test('replay escolhido da lista ao vivo não ativa o modo de revisão nem muda a
  assert(d.startArchived(c));assert.equal(!!d.playing.review,false);
  const view=d.tick(.1,r);assert(view.time<clock);assert.equal(JSON.stringify(r.balls),state);assert.equal(r.time,clock);
  assert.equal(d.startArchived({...c}),false);
+ const oldKey=view.replayPlan.key;
+ assert(d.startArchived(c));assert.notEqual(d.tick(0,r).replayPlan.key,oldKey);assert.equal(d.playing.cursor,c.frames[0].time);
  for(let i=0;i<90&&d.playing;i++)d.tick(.1,r);
  assert.equal(d.playing,null);
 });
