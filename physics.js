@@ -743,6 +743,44 @@ export class Race{
   impulseBody(b,f,add3(scale3(n,j),scale3(tangent,jt)),contact);
   if(-vn>.45)this.impact(b,-vn,'wall');
  }
+ // Teleportation is an explicit combat rule, not a physics shortcut.
+ // Destination remains in the current completed-lap interval; no warp can
+ // grant a finish, erase a completed lap or tunnel into a wall/solid piece.
+ powerDestination(b,desired,preferredX=b.x,ignore=[b.id]){
+  if(b.status!=='active'||b.s<0||!Number.isFinite(desired))return null;
+  const t=this.track,L=t.length,lo=b.laps*L+.75,hi=(b.laps+1)*L-.75;
+  if(hi<=lo)return null;
+  const center=clamp(desired,lo,hi),offsets=[0];for(let d=.5;d<=22;d+=.5)offsets.push(d,-d);
+  for(const d of offsets){
+   const s=center+d;if(s<lo||s>hi)continue;
+   // Always land on the main road. In a branch, choose a real safe main
+   // road location outside the junction itself.
+   const u=mod(s,L);
+   if(t.routes?.some(r=>Math.abs(u-r.start)<3||Math.abs(u-r.end)<3))continue;
+   const limit=t.widthAt(s)/2-RADIUS-.18;
+   if(limit<=.1)continue;
+   const lanes=[clamp(preferredX,-limit,limit),0,-limit*.65,limit*.65];
+   for(const x of lanes){
+    const candidate={...b,s,x,h:0,air:false,routeId:null};
+    if(t.contactAt(s).some(o=>obstacleContacts(t,candidate,o,this.time).some(c=>c.depth>.001)))continue;
+    const pos=ballCenter(t,candidate);
+    if(this.balls.some(a=>a.status==='active'&&!ignore.includes(a.id)&&Math.abs(mod(a.s-s+L/2,L)-L/2)<6&&Math.hypot(...sub3(ballCenter(t,a),pos))<RADIUS*2+.13))continue;
+    return {s,x,routeId:null};
+   }
+  }
+  return null;
+ }
+ moveByPower(b,destination){
+  const L=this.track.length,N=this.track.sensorCount,spacing=L/N;
+  const previous=b.s;
+  Object.assign(b,{s:destination.s,x:destination.x,routeId:destination.routeId??null,h:0,air:false,vy:0,vx:0,assist:0,stuck:0,progressMark:destination.s,escapeTime:0,runoffOverspeed:false,stranded:false,immobileSince:null,powerWarp:(b.powerWarp||0)+1,powerLapInvalid:true});
+  b.v=clamp(b.v,3,14);
+  // Skipped sectors have no fabricated crossing timestamps; on a return
+  // discard any now-invalid partial sensors of this lap. Keep completed laps.
+  const next=Math.max(b.laps*N+1,Math.floor((b.s+1e-8)/spacing)+1);
+  if(b.s<previous)b.sensorTimes.length=Math.min(b.sensorTimes.length,next);
+  b.nextSensor=next;b.lapSplits=[null,null,null];b.lapDelta=[null,null,null];b.sectorStart=null;
+ }
  // Sensores virtuais absolutos (inclusive linha de chegada); cada passagem é registrada apenas uma vez.
  recordCrossings(b,old,dt){
   const L=this.track.length,N=this.track.sensorCount,spacing=L/N;
@@ -755,7 +793,7 @@ export class Race{
    const within=idx%N,split=within===Math.round(N/3)?0:within===Math.round(2*N/3)?1:within===0?2:-1;
    if(split>=0){
     const t0=b.sectorStart??b.lapStart;
-    if(Number.isFinite(t0)){
+    if(Number.isFinite(t0)&&!b.powerLapInvalid){
      const value=crossing-t0;b.lastSector[split]=value;b.bestSector[split]=Math.min(value,b.bestSector[split]);b.sectorTimes.push({lap:Math.ceil(idx/N),sector:split+1,time:value});
      b.splitLap=Math.ceil(idx/N);b.lapSplits[split]=value;
      const ref=b.lapReference.slice(0,split+1),measured=b.lapSplits.slice(0,split+1);
@@ -766,9 +804,9 @@ export class Race{
    if(idx%N!==0)continue;
    const lap=idx/N,elapsed=crossing-(b.lapStart??crossing);
    b.laps=lap;b.last=elapsed;
-   if(elapsed<b.best){b.best=elapsed;b.personalBestSectors=b.lapSplits.slice()}
+   if(!b.powerLapInvalid&&elapsed<b.best){b.best=elapsed;b.personalBestSectors=b.lapSplits.slice()}
    b.lastLapSplits=b.lapSplits.slice();b.lastLapDelta=b.lapDelta.slice();b.lapTimes.push(elapsed);b.lapStart=crossing;
-   b.lapReference=b.personalBestSectors.slice();b.lapSplits=[null,null,null];b.lapDelta=[null,null,null];
+   b.lapReference=b.personalBestSectors.slice();b.lapSplits=[null,null,null];b.lapDelta=[null,null,null];b.powerLapInvalid=false;
    this.emit('lap',b.name+' completou a volta '+lap,b,{lap,lapTime:elapsed,best:b.best});
    if(!this.combat&&lap>=(this.mode==='test'?1:this.mode==='qual'?this.qualLaps:this.laps)){
     this.finishBall(b,crossing);break
@@ -1001,7 +1039,7 @@ export class Race{
    const routeEvent=routeTransition(base,b,priorS);
    if(routeEvent?.kind==='enter')this.emit('route',b.name+' entrou no ramal '+routeEvent.route.id,b,{routeId:routeEvent.route.id,delta:routeEvent.route.delta});
    this.wallContact(b,priorS,routeEvent?null:{s:priorS,x:priorX,h:priorH});if(b.status!=='active')continue;
-   if(!b.routeId&&!routeEvent)this.battle?.collect(this,b,priorS,priorX);
+   if(!routeEvent)this.battle?.collect(this,b,priorS,priorX);
    if(runoff&&b.escapeTime===0&&this.time-b.lastEscape>6){this.caution(b,5,'Esfera na área de escape','runoff');this.emit('yellow',b.name+' na área de escape',b);b.lastEscape=this.time}
    b.escapeTime=runoff?b.escapeTime+dt:0;
    if(b.s>b.progressMark+.85){b.progressMark=b.s;b.stuck=0;}else b.stuck+=dt;
@@ -1036,6 +1074,7 @@ export class Race{
    if(!b.air)b.omega=b.omega.map((w,i)=>w+(desired[i]-w)*blend);
    b.q=integrateOrientation(b.q,b.omega,dt);this.recordCrossings(b,previous.get(b.id),dt);
   }
+  this.battle?.resolvePortals(this);
   this.processRaceRules();
   if(this.finishOrder.length>1)this.finishOrder.sort((a,b)=>this.balls.find(x=>x.id===a).finish-this.balls.find(x=>x.id===b).finish);
   if(this.balls.every(b=>['finished','retired','eliminated'].includes(b.status))){

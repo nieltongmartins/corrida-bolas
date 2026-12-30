@@ -1,4 +1,4 @@
-import {trackForBall} from './routes.js';
+import {trackForBall,routeTransition} from './routes.js';
 // Marble Battle: regras originais, sem dependência de rede; todos os tempos são simulados.
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const mod=(n,d)=>((n%d)+d)%d;
@@ -21,6 +21,16 @@ export const POWERS=Object.freeze({
  phantomSpeed:{name:'Velocidade fantasma',icon:'⧉',group:3,color:'#68ffdc',duration:4.5,strength:1,weight:9},
  twister:{name:'Redemoinho',icon:'≋',group:1,color:'#d2a6ff',duration:2.1,strength:1,weight:6},
  brakeOrb:{name:'Orbe de frenagem',icon:'●',group:1,color:'#ff805a',duration:3.2,strength:1,weight:7},
+ missile:{name:'Míssil perseguidor',icon:'➤',group:1,color:'#fb537e',duration:2.5,strength:1,weight:6},
+ leaderHunter:{name:'Caçador do líder',icon:'⚑',group:3,color:'#ffcb55',duration:3.4,strength:1,weight:3},
+ triple:{name:'Ataque triplo',icon:'≡',group:1,color:'#f99a4f',duration:1.8,strength:1,weight:5},
+ steal:{name:'Roubo de poder',icon:'◇',group:1,color:'#f078e9',duration:.6,strength:1,weight:6},
+ superMagnet:{name:'Superímã',icon:'∩',group:2,color:'#5dd9d0',duration:7,strength:1,weight:6},
+ smoke:{name:'Nuvem de fumaça',icon:'☁',group:1,color:'#b1c2cc',duration:3,strength:1,weight:7},
+ rearShock:{name:'Onda de choque traseira',icon:'«',group:1,color:'#ffbb83',duration:2.4,strength:1,weight:6},
+ progressiveTurbo:{name:'Turbo progressivo',icon:'⇑',group:0,color:'#5af28e',duration:5,strength:1,weight:8},
+ rivalSwap:{name:'Inversor de posições',icon:'⇄',group:3,color:'#ff759d',duration:1.3,strength:1,weight:1},
+ portal:{name:'Portal de transporte',icon:'⊙',group:3,color:'#b18aff',duration:12,strength:1,weight:3},
  super:{name:'Superesfera',icon:'★',group:3,color:'#f4f3ff',duration:3,strength:1,weight:2}
 });
 const personalities=['Agressiva','Defensiva','Velocista','Estrategista','Oportunista','Equilibrada'];
@@ -30,7 +40,7 @@ export function battleSettings(raw={}){
  const powers=Object.fromEntries(Object.entries(POWERS).map(([id,p])=>{
   const v=raw.powers?.[id];return [id,{enabled:v?.enabled!==false,duration:number(v?.duration,p.duration,.3,id==='freeze'?1.5:12),strength:number(v?.strength,1,.5,1.5),weight:number(v?.weight,p.weight,0,30)}];
  }));
- return {enabled:raw.enabled===true,rows:Math.round(number(raw.rows,5,0,24)),distribution:raw.distribution==='uniform'?'uniform':'random',layoutSeed:Math.round(number(raw.layoutSeed,0,0,2147483646)),automatic:raw.automatic!==false,respawn:number(raw.respawn,5,1,30),cooldown:number(raw.cooldown,3,1,10),balanced:raw.balanced!==false,strategy:number(raw.strategy,.75,0,1),visual:raw.visual!==false,sound:raw.sound===true,powers};
+ return {enabled:raw.enabled===true,rows:Math.round(number(raw.rows,5,0,24)),distribution:raw.distribution==='uniform'?'uniform':'random',layoutSeed:Math.round(number(raw.layoutSeed,0,0,2147483646)),automatic:raw.automatic!==false,respawn:number(raw.respawn,5,1,30),cooldown:number(raw.cooldown,3,1,10),balanced:raw.balanced!==false,strategy:number(raw.strategy,.75,0,1),visual:raw.visual!==false,reveal:raw.reveal!==false,portalSeconds:number(raw.portalSeconds,5,1,10),sound:raw.sound===true,powers};
 }
 export function capsuleIssue(t,s,others=[]){
  for(const d of [-1.5,0,1.5]){
@@ -65,15 +75,19 @@ function seeded(seed){
 const active=(b,time,key)=>!!(b.battle?.effects[key]?.until>time);
 export const hasPowerEffect=active;
 export const phasesObstacles=(b,time)=>active(b,time,'phantomSpeed');
-const projectiles={freeze:{range:32,speed:32,radius:.9},shock:{range:42,speed:34,radius:1.05},twister:{range:48,speed:29,radius:2.3,multi:3},brakeOrb:{range:36,speed:33,radius:1.1}};
-const attackIds=['freeze','shock','wave','mine','vortex','time','twister','brakeOrb'];
+const projectiles={freeze:{range:32,speed:32,radius:.9},shock:{range:42,speed:34,radius:1.05},twister:{range:48,speed:29,radius:2.3,multi:3},brakeOrb:{range:36,speed:33,radius:1.1},
+ missile:{range:85,speed:42,radius:1.35,homing:15},leaderHunter:{range:120,speed:48,radius:1.65,homing:18,locked:true},
+ triple:{range:48,speed:38,radius:1.15,homing:11},steal:{range:35,speed:37,radius:1.2,homing:12,locked:true},
+ rearShock:{range:26,speed:32,radius:2.5,multi:3,direction:-1},rivalSwap:{range:95,speed:47,radius:1.5,homing:18,locked:true}};
+const attackIds=['freeze','shock','wave','mine','vortex','time','twister','brakeOrb','missile','leaderHunter','triple','smoke','rearShock'];
 const effectStrength=(b,time,key)=>active(b,time,key)?b.battle.effects[key].strength:0;
 function stats(){return {collected:0,used:0,hits:0,received:0,defended:0,passes:0,lost:0}}
 export class MarbleBattle{
  constructor(race,settings){
-  this.settings=settings;this.capsules=capsuleRows(race.track,settings.automatic?settings.rows:0,settings.distribution,(race.track.layoutSeed??race.seed)^settings.layoutSeed);this.traps=[];this.projectiles=[];this.bursts=[];this.projectileId=0;this.nextDecision=0;this.random=seeded(race.seed);
+  this.settings=settings;this.capsules=capsuleRows(race.track,settings.automatic?settings.rows:0,settings.distribution,(race.track.layoutSeed??race.seed)^settings.layoutSeed);this.traps=[];this.projectiles=[];this.bursts=[];this.drops=[];this.portals=[];this.pendingPortals=[];this.pickupId=0;this.projectileId=0;this.nextDecision=0;this.random=seeded(race.seed);
   this.previousProgress=new Map();
   for(const b of race.balls)b.battle={inventory:[],effects:{},immuneUntil:0,nextUse:0,baseMass:b.mass,personality:personalities[Math.floor(this.random()*personalities.length)],stats:stats(),last:'Aguardando cápsula'};
+  if(settings.reveal)this.refreshCapsules(race);
  }
  drawPower(rank,count,gap=0){
   // Rank measures relative position among the surviving racers; gap adds
@@ -81,7 +95,7 @@ export class MarbleBattle{
   const position=count>1?clamp((rank-1)/(count-1),0,1):0;
   const comeback=this.settings.balanced?clamp(position*.72+clamp(gap/65,0,1)*.45,0,1):0;
   const groups=this.settings.balanced?[20+25*comeback,25+5*comeback,49-39*comeback,6+21*comeback]:[25,25,25,25];
-  const recovery=new Set(['turbo','superturbo','magnet','phantomSpeed','super']);
+  const recovery=new Set(['turbo','superturbo','magnet','phantomSpeed','super','progressiveTurbo','leaderHunter','rivalSwap','portal']);
   const weighted=Object.entries(POWERS).map(([id,p])=>[id,p.group,this.settings.powers[id].enabled?this.settings.powers[id].weight*(this.settings.balanced&&recovery.has(id)?1+comeback*(id==='phantomSpeed'?4:1.8):1):0]);
   const totals=groups.map((_,i)=>weighted.reduce((sum,[,g,w])=>sum+(g===i?w:0),0));
   const pool=weighted.map(([id,g,w])=>[id,totals[g]?groups[g]*w/totals[g]:0]);
@@ -89,20 +103,59 @@ export class MarbleBattle{
   for(const [id,w] of pool)if(w>0&&(n-=w)<0)return id;
   return null;
  }
+ // Revealed items have an immutable identity until collected. At spawn
+ // use the next approaching racer for each lane (or lane/grid rank initially).
+ refreshCapsules(race){
+  if(!this.settings.reveal)return;
+  const group=race.standings().filter(b=>['active','grid'].includes(b.status)),L=race.track.length;
+  for(const c of this.capsules){
+   if(c.readyAt>race.time||c.powerId!=null||c.empty)continue;
+   const eligible=group.filter(b=>!b.routeId&&b.battle.inventory.length<2);
+   const estimated=eligible.filter(b=>b.status==='active').map(b=>({b,cost:mod(c.s-b.s,L)/Math.max(4,b.v)+Math.abs(c.x-b.x)*.9})).sort((a,b)=>a.cost-b.cost)[0]?.b;
+   const rank=estimated?group.indexOf(estimated)+1:Math.max(1,Math.round(1+(group.length-1)*(c.id%3)*.5));
+   c.powerId=this.drawPower(rank,group.length,estimated?Math.max(0,(group[0]?.s??estimated.s)-estimated.s):0);c.empty=!c.powerId;
+  }
+ }
+ burst(race,id,b){this.bursts.push({id,s:b.s,x:b.x,h:b.h||0,routeId:b.routeId??null,at:race.time,until:race.time+.65});if(this.bursts.length>64)this.bursts.shift()}
  collect(race,b,priorS,priorX=b.x){
-  if(b.battle.inventory.length>=2||b.s<=priorS||b.status!=='active'||b.h>1.1)return;
-  const L=race.track.length;
-  if(b.s<0)return;
-  const start=mod(priorS,L),advance=b.s-priorS;
-  const eligible=this.capsules.filter(c=>c.readyAt<=race.time&&mod(c.s-start,L)<=advance+1e-6);
-  const c=eligible.sort((a,c)=>Math.abs(a.x-b.x)-Math.abs(c.x-b.x)).find(c=>{
-   const fraction=clamp(mod(c.s-start,L)/advance,0,1),x=priorX+(b.x-priorX)*fraction;
-   return Math.abs(c.x-x)<=1.25;
-  });
+  if(b.s<=priorS||b.status!=='active'||b.h>1.1||b.s<0)return;
+  const L=race.track.length,advance=b.s-priorS,routeId=b.routeId??null,time=race.time,start=mod(priorS,L);
+  const delta=c=>mod(c.s-start,L);
+  const crosses=c=>delta(c)>=-1e-6&&delta(c)<=advance+1e-6;
+  const laneAt=c=>priorX+(b.x-priorX)*clamp(delta(c)/advance,0,1);
+  // Portals are independent of inventory and have a single crossing trigger.
+  const portal=this.portals.find(p=>!p.spent&&p.until>time&&p.readyAt<=time&&p.routeId===routeId&&crosses(p)&&Math.abs(p.x-laneAt(p))<=p.radius);
+  if(portal){portal.spent=true;this.pendingPortals.push({portal,b});}
+  if(b.battle.inventory.length>=2)return;
+  const reach=active(b,time,'superMagnet')?Math.max(1.25,2.8*effectStrength(b,time,'superMagnet')):1.25;
+  if(this.settings.reveal&&!routeId&&this.capsules.some(c=>c.readyAt<=time&&c.powerId==null&&!c.empty&&crosses(c)))this.refreshCapsules(race);
+  const items=[...(!routeId?this.capsules.filter(c=>crosses(c)):[]),...this.drops.filter(c=>c.routeId===routeId&&c.until>time&&crosses(c)&&!(c.blockedId===b.id&&c.blockedUntil>time))];
+  const c=items.filter(c=>c.readyAt<=time&&crosses(c)&&(!this.settings.reveal||c.powerId)).sort((a,d)=>Math.abs(a.x-laneAt(a))-Math.abs(d.x-laneAt(d))).find(c=>Math.abs(c.x-laneAt(c))<=reach);
   if(!c)return;
-  const running=race.standings().filter(a=>a.status==='active');const id=this.drawPower(running.indexOf(b)+1,running.length,Math.max(0,(running[0]?.s??b.s)-b.s));if(!id)return;
-  b.battle.inventory.push(id);b.battle.stats.collected++;c.readyAt=race.time+this.settings.respawn;b.battle.last='Coletou '+POWERS[id].name;
+  const running=race.standings().filter(a=>a.status==='active');
+  const id=c.absolute||this.settings.reveal?c.powerId:this.drawPower(running.indexOf(b)+1,running.length,Math.max(0,(running[0]?.s??b.s)-b.s));if(!id)return;
+  b.battle.inventory.push(id);b.battle.stats.collected++;b.battle.last='Coletou '+POWERS[id].name;
+  if(c.absolute)this.drops=this.drops.filter(d=>d!==c);
+  else{c.readyAt=time+this.settings.respawn;c.powerId=null;}
   race.emit('power',b.name+' coletou '+POWERS[id].name,b,{powerId:id,action:'collect'});
+ }
+ resolvePortals(race){
+  for(const {portal,b} of this.pendingPortals.splice(0)){
+   if(b.status!=='active')continue;
+   const destination=race.powerDestination(b,b.s+portal.direction*portal.seconds*clamp(Math.abs(b.v),4,23),b.x,[b.id]);
+   if(!destination||portal.direction*(destination.s-b.s)<1)continue;
+   this.burst(race,'portal',b);race.moveByPower(b,destination);this.burst(race,'portal',b);
+   this.apply(b,'portal',race.time,.7,1);
+   race.emit('power',b.name+' atravessou portal '+(portal.direction>0?'de avanço':'de retorno')+' ('+portal.seconds+' s)',b,{powerId:'portal',action:'hit',direction:portal.direction,seconds:portal.seconds});
+  }
+  this.portals=this.portals.filter(p=>!p.spent&&p.until>race.time);
+ }
+ dropPower(race,target){
+  const powerId=target.battle.inventory.shift();if(!powerId)return false;
+  const road=trackForBall(race.track,target),x=clamp(target.x,-road.widthAt(target.s)/2+.7,road.widthAt(target.s)/2-.7);
+  this.drops.push({id:10000+ ++this.pickupId,powerId,absolute:true,routeId:target.routeId??null,s:target.s,x,readyAt:race.time+.12,until:race.time+18,blockedId:target.id,blockedUntil:race.time+2.5});
+  if(this.drops.length>48)this.drops.shift();
+  race.emit('power',target.name+' perdeu '+POWERS[powerId].name+' na pista',target,{powerId,action:'drop'});return true;
  }
  apply(b,key,time,duration,strength){b.battle.effects[key]={until:time+duration,strength};}
  hit(race,source,target,key,duration,strength,reflectable=true){
@@ -116,10 +169,19 @@ export class MarbleBattle{
    return false;
   }
   if(st.immuneUntil>time)return false;
+  if(key==='steal'&&!this.dropPower(race,target))return false;
+  if(key==='rivalSwap'){
+   if(!source||source.status!=='active'||source.s>=target.s||source.laps!==target.laps)return false;
+   const ignore=[source.id,target.id],a=race.powerDestination(source,target.s,target.x,ignore),b=race.powerDestination(target,source.s,source.x,ignore);
+   if(!a||!b||a.s<=b.s+1.3)return false;
+   this.burst(race,key,source);this.burst(race,key,target);race.moveByPower(source,a);race.moveByPower(target,b);this.burst(race,key,source);this.burst(race,key,target);
+   this.apply(source,key,time,1.2,1);
+  }
   st.immuneUntil=time+duration+2.5;st.stats.received++;if(source?.battle)source.battle.stats.hits++;
   this.apply(target,key,time,duration,strength);
   if(key==='freeze')target.battle.resumeSpeed=Math.max(3,target.v*.78);
   if(key==='twister')target.vx=clamp(target.vx+(target.id%2?1:-1)*1.25*strength,-3,3);
+  if(key==='rearShock'){target.v*=.76;target.vx=clamp(target.vx+(target.id%2?1:-1)*1.4*strength,-3,3)}
   if(key==='wave'){target.v*=.78;target.vx=clamp(target.vx+(target.x>source.x?1:-1)*1.8*strength,-4,4)}
   target.battle.last='Atingida por '+(source?.name||'armadilha');race.emit('power',target.name+' sofreu '+(POWERS[key]?.name||'um ataque'),target,{powerId:key,action:'hit'});
   return true;
@@ -131,10 +193,11 @@ export class MarbleBattle{
   const close=rivals.filter(a=>Math.abs(a.s-b.s)<5&&Math.abs(a.x-b.x)<4);
   const threat=rivals.some(a=>Math.abs(a.s-b.s)<12&&a.battle.inventory.some(id=>POWERS[id].group===1||id==='time'));
   const targets=group.filter(a=>a!==b&&(a.routeId??null)===(b.routeId??null)&&a.s>b.s&&a.s-b.s<48&&Math.floor(a.s/race.track.length)<=Math.floor(b.s/race.track.length)+1&&Math.abs((a.h||0)-(b.h||0))<2).sort((a,c)=>a.s-c.s);
-  const incoming=this.projectiles.some(p=>p.owner!==b.id&&p.routeId===(b.routeId??null)&&b.s>=p.s&&b.s-p.s<18);
+  const incoming=this.projectiles.some(p=>p.owner!==b.id&&p.routeId===(b.routeId??null)&&(b.s-p.s)*(p.direction||1)>=0&&Math.abs(b.s-p.s)<18);
   const obstacle=[0,3,6,10,15].some(d=>t.contactAt(b.s+d).length||t.obstacleAt(b.s+d)?.type==='brake');
+  const pickupAhead=this.capsules.some(c=>c.readyAt<=race.time&&mod(c.s-b.s,race.track.length)<Math.max(12,b.v*5))||this.drops.some(c=>c.routeId===(b.routeId??null)&&c.s-b.s>=0&&c.s-b.s<Math.max(12,b.v*5));
   const gap=Math.max(0,...group.map(a=>a.s-b.s)),catchup=gap>12||group.filter(a=>a.s>b.s).length>=Math.max(1,group.length*.6);
-  return {ahead,behind,rivals,close,safe,threat:threat||incoming,targets,obstacle,catchup,grounded:!b.air&&!p.lift&&!p.escape&&b.v>=0,finish:b.laps>=race.laps-1&&mod(b.s,t.length)>t.length-60};
+  return {group,trackLength:race.track.length,ahead,behind,rivals,close,safe,threat:threat||incoming,targets,obstacle,catchup,pickupAhead,grounded:!b.air&&!p.lift&&!p.escape&&b.v>=0,finish:b.laps>=race.laps-1&&mod(b.s,t.length)>t.length-60};
  }
  score(b,id,c,time){
   if(active(b,time,'freeze')||active(b,time,id))return -1;
@@ -146,6 +209,12 @@ export class MarbleBattle{
     const aim=(c.targets||c.ahead).find(a=>a.s-b.s<projectiles[id].range*.75&&a.battle.immuneUntil<=time);
     n=aim?(id==='twister'?.97:.93):0;break;
    }
+   case 'missile':case 'leaderHunter':case 'triple':case 'steal':case 'rearShock':case 'rivalSwap':
+    n=this.aim(b,id,c,time)?(id==='rivalSwap'&&c.catchup?1:.94):0;break;
+   case 'superMagnet':n=c.grounded&&c.pickupAhead?.97:0;break;
+   case 'smoke':n=backward?.95:0;break;
+   case 'progressiveTurbo':n=c.grounded&&(c.catchup||c.safe)?(c.catchup?1:.87):0;break;
+   case 'portal':n=c.grounded&&c.group?.length>1&&(c.catchup||backward||c.safe)?.93:0;break;
    case 'phantomSpeed':n=c.grounded&&(c.obstacle||c.catchup||c.safe)?(c.obstacle||c.catchup?1:.86):0;break;
    case 'wave': n=c.close.length>=2?.95:c.close.length?.74:0;break;
    case 'mine':case 'vortex': n=backward&&b.s-backward.s<12?.92:0;break;
@@ -160,19 +229,44 @@ export class MarbleBattle{
   if(n>0)n+=p==='Agressiva'&&g===1||p==='Defensiva'&&g===2||p==='Velocista'&&g===0?.09:p==='Oportunista'&&c.close.length?.06:0;
   return n;
  }
+ aim(b,id,c,time){
+  const def=projectiles[id],group=c.group||[...c.ahead,...c.behind];
+  if(!def)return null;
+  const direction=def.direction||1,ranked=group.filter(a=>a!==b&&a.status==='active'&&(a.s-b.s)*direction>0&&a.battle.immuneUntil<=time);
+  const pool=ranked.filter(a=>id==='leaderHunter'?(a.s-b.s)<Math.max(120,c.trackLength||0)*2:
+   id==='rivalSwap'?a.laps===b.laps&&a.s-b.s>=1.5:
+   (a.routeId??null)===(b.routeId??null)&&Math.abs(a.s-b.s)<def.range*.78&&Math.abs((a.h||0)-(b.h||0))<2);
+  if(id==='steal')return pool.filter(a=>a.battle.inventory.length).sort((a,d)=>a.s-d.s)[0];
+  if(id==='leaderHunter'){const leader=group.filter(a=>a.status==='active').sort((a,d)=>d.s-a.s)[0];return pool.includes(leader)?leader:null}
+  if(id==='rivalSwap')return pool.sort((a,d)=>d.s-a.s)[0];
+  return pool.sort((a,d)=>(a.s-d.s)*direction)[0];
+ }
+ launch(race,b,id,target,duration,strength,delay=0){
+  const def=projectiles[id],time=race.time,range=(id==='leaderHunter'||id==='rivalSwap')?Math.max(def.range,Math.abs(target.s-b.s)*2+50):def.range;
+  const ttl=Math.min(100,Math.max(3.8,range/def.speed*2.3));
+  this.projectiles.push({uid:++this.projectileId,id,owner:b.id,target:target.id,launchS:b.s,routeId:b.routeId??null,s:b.s,x:b.x,h:Math.max(.12,b.h||0),speed:def.speed,range,travel:0,direction:def.direction||1,readyAt:time+delay,until:time+ttl+delay,duration,strength,hitIds:[]});
+ }
  use(race,b,id,c){
-  const st=b.battle,i=st.inventory.indexOf(id),p=this.settings.powers[id],time=race.time;if(i<0||!p||st.nextUse>time)return false;
+  const st=b.battle,i=st.inventory.indexOf(id),p=this.settings.powers[id],time=race.time;if(i<0||!p||st.nextUse>time||b.status!=='active')return false;
   const {duration,strength}=p;
   if(projectiles[id]){
-   const target=(c.targets||c.ahead).find(a=>a.status==='active'&&a.s>b.s&&a.s-b.s<projectiles[id].range*.78&&a.battle.immuneUntil<=time);
-   if(!target)return false;
-   if(this.projectiles.length>=64)return false;
-   this.projectiles.push({uid:++this.projectileId,id,owner:b.id,target:target.id,launchS:b.s,routeId:b.routeId??null,s:b.s,x:b.x,h:Math.max(.12,b.h||0),speed:projectiles[id].speed,range:projectiles[id].range,travel:0,until:time+3.8,duration,strength,hitIds:[]});
+   const target=this.aim(b,id,c,time);
+   if(!target||this.projectiles.length+(id==='triple'?3:1)>64)return false;
+   if(id==='triple'){
+    const targets=[target,...(c.group||[]).filter(a=>a!==b&&a!==target&&a.status==='active'&&a.s>b.s&&(a.routeId??null)===(b.routeId??null)&&a.s-b.s<projectiles.triple.range*.78).sort((a,d)=>a.s-d.s)];
+    for(let j=0;j<3;j++)this.launch(race,b,id,targets[j%targets.length],duration,strength,j*.24);
+   }else this.launch(race,b,id,target,duration,strength);
    race.emit('power',b.name+' lançou '+POWERS[id].name+' em direção a '+target.name,b,{powerId:id,action:'launch',targetId:target.id});
   }
   else if(id==='wave'||id==='time'){const targets=id==='wave'?c.close:c.rivals.filter(a=>Math.abs(a.s-b.s)<10);if(!targets.length)return false;for(const a of targets)this.hit(race,b,a,id,duration,strength)}
-  else if(id==='mine'||id==='vortex'){
+  else if(id==='mine'||id==='vortex'||id==='smoke'){
    this.traps.push({id,owner:b.id,routeId:b.routeId??null,s:b.s-1.6,x:b.x,readyAt:time+.25,until:time+9,duration,strength,hitIds:[]});if(this.traps.length>44)this.traps.shift();
+  }else if(id==='portal'){
+   const direction=this.random()<.5?1:-1,desired=b.s+(direction>0?5:-3);
+   const dest=race.powerDestination(b,desired,b.x,[b.id]);
+   if(!dest||Math.abs(dest.s-b.s)<1||Math.sign(dest.s-b.s)!==direction)return false;
+   this.portals.push({id:++this.pickupId,s:dest.s,x:dest.x,routeId:dest.routeId??null,absolute:true,radius:1.6,direction,seconds:this.settings.portalSeconds,readyAt:time+.15,until:time+duration,spent:false});
+   if(this.portals.length>24)this.portals.shift();
   }else {
    if(id==='phantomSpeed')for(const key of attackIds){delete st.effects[key]}
    this.apply(b,id,time,duration,strength);
@@ -182,7 +276,8 @@ export class MarbleBattle{
  }
  update(race,dt){
   const time=race.time,group=race.balls.filter(b=>b.status==='active'),decide=time>=this.nextDecision;
-  if(decide)this.nextDecision=time+.18;
+  if(decide){this.nextDecision=time+.18;this.refreshCapsules(race)}
+  this.drops=this.drops.filter(c=>c.until>time);this.portals=this.portals.filter(p=>!p.spent&&p.until>time);
   for(const b of race.balls){
    const st=b.battle;if(!st)continue;
    for(const [key,e] of Object.entries(st.effects))if(e.until<=time){
@@ -201,7 +296,7 @@ export class MarbleBattle{
     const threshold=.64+this.settings.strategy*.14+(b.battle.personality==='Estrategista'?.05:0)-(b.battle.inventory.length===2?.12:0);
     if(score>=threshold)this.use(race,b,id,c);else b.battle.last='Guardando poder para a melhor oportunidade';
    }
-   for(const b of group)if(['turbo','superturbo','super','magnet','ghost','light','phantomSpeed'].some(k=>active(b,time,k))){
+   for(const b of group)if(['turbo','superturbo','super','magnet','ghost','light','phantomSpeed','progressiveTurbo'].some(k=>active(b,time,k))){
     const prev=this.previousProgress.get(b.id);if(prev===undefined)continue;
     for(const a of group)if(a!==b&&this.previousProgress.get(a.id)>prev&&b.s>a.s&&b.s-a.s<10)b.battle.stats.passes++;
    }
@@ -227,26 +322,35 @@ export class MarbleBattle{
   const time=race.time,L=race.track.length;
   this.bursts=this.bursts.filter(p=>p.until>time);
   for(const p of this.projectiles){
-   if(p.until<=time)continue;
-   const def=projectiles[p.id],owner=race.balls.find(a=>a.id===p.owner),road=trackForBall(race.track,p),old=p.s,oldX=p.x,oldH=p.h;
+   if(p.until<=time||p.readyAt>time)continue;
+   const def=projectiles[p.id],owner=race.balls.find(a=>a.id===p.owner),direction=p.direction||1;
    if(!owner||owner.status!=='active'){p.until=time;continue}
-   const valid=a=>a.id!==p.owner&&(a.routeId??null)===p.routeId&&a.s>p.launchS&&a.s>=old-.8&&!p.hitIds.includes(a.id);
-   const aim=group.find(a=>a.id===p.target&&valid(a))||group.filter(valid).sort((a,b)=>a.s-b.s)[0];if(aim)p.target=aim.id;
-   if(aim){p.x+=clamp(aim.x-p.x,-8*dt,8*dt);p.h+=clamp((aim.h||0)-p.h,-5*dt,5*dt)}
-   const q=road.at(old),step=p.speed*dt/Math.max(.5,(1-q.curve*p.x)*(q.metric||1));
+   if(p.travel===0&&p.readyAt>0&&time-p.readyAt<=dt*1.01){p.s=owner.s;p.x=owner.x;p.h=owner.h||0;p.launchS=owner.s;p.routeId=owner.routeId??null}
+   let road=trackForBall(race.track,p);const old=p.s,oldX=p.x,oldH=p.h,oldRoute=p.routeId;
+   const valid=a=>a.id!==p.owner&&a.status==='active'&&(a.s-p.launchS)*direction>0&&(a.s-old)*direction>=-.8&&!p.hitIds.includes(a.id);
+   let aim=group.find(a=>a.id===p.target&&valid(a));
+   if(!aim&&!def.locked)aim=group.filter(a=>valid(a)&&(a.routeId??null)===p.routeId).sort((a,b)=>(a.s-b.s)*direction)[0];
+   if(!aim&&def.locked){p.until=time;continue}
+   if(aim){
+    p.target=aim.id;
+    let desired=aim.x;
+    if((aim.routeId??null)!==p.routeId&&p.routeId==null&&direction>0){const r=race.track.routeById?.get(aim.routeId);desired=r?r.feature.side*Math.max(0,(race.track.widthAt(p.s)-r.track.widthAt(p.s))/2):0}
+    p.x+=clamp(desired-p.x,-(def.homing||8)*dt,(def.homing||8)*dt);p.h+=clamp((aim.h||0)-p.h,-5*dt,5*dt);
+   }
+   const q=road.at(old),step=direction*p.speed*dt/Math.max(.5,(1-q.curve*p.x)*(q.metric||1));
    p.s+=step;p.travel+=p.speed*dt;
    p.x=clamp(p.x,-road.widthAt(p.s)/2+.25,road.widthAt(p.s)/2-.25);
-   // A projectile follows its own physical lane. It cannot jump between
-   // overlaid paths or hit the same sphere on another lap.
-   if(p.routeId!=null){const r=race.track.routeById.get(p.routeId),u=mod(p.s,L);if(!r||u<r.start||u>=r.end){p.until=time;continue}}
-   const candidates=group.filter(a=>a.id!==p.owner&&(a.routeId??null)===p.routeId&&!p.hitIds.includes(a.id)&&a.s>p.launchS&&a.s>=old-def.radius&&a.s<=p.s+def.radius).sort((a,b)=>a.s-b.s);
-   for(const a of candidates){
+   // Long-range locked projectiles may follow a real junction or leave a
+   // branch; other shots stay on their launch road. No cross-deck hits.
+   if(def.locked&&direction>0&&race.track.routes?.length){
+    if(p.routeId!=null||aim?.routeId!=null)routeTransition(race.track,p,old);
+   }else if(p.routeId!=null){const r=race.track.routeById?.get(p.routeId),u=mod(p.s,L);if(!r||u<r.start||u>=r.end){p.until=time;continue}}
+   const changed=oldRoute!==p.routeId;
+   const candidates=group.filter(a=>valid(a)&&(a.routeId??null)===p.routeId&&(!def.locked||a.id===p.target)&&(a.s-p.s)*direction<=def.radius&&(a.s-old)*direction>=-def.radius).sort((a,b)=>(a.s-b.s)*direction);
+   if(!changed)for(const a of candidates){
     const k=clamp((a.s-old)/(p.s-old||1),0,1),x=oldX+(p.x-oldX)*k,h=oldH+(p.h-oldH)*k;
     if(Math.hypot(a.s-(old+(p.s-old)*k),a.x-x,(a.h||0)-h)>def.radius)continue;
-    p.hitIds.push(a.id);
-    this.hit(race,owner,a,p.id,p.duration,p.strength);
-    this.bursts.push({id:p.id,s:a.s,x:a.x,h:a.h||0,routeId:a.routeId??null,at:time,until:time+.65});
-    if(this.bursts.length>48)this.bursts.shift();
+    p.hitIds.push(a.id);this.burst(race,p.id,a);this.hit(race,owner,a,p.id,p.duration,p.strength);
     if(!def.multi||p.hitIds.length>=def.multi){p.until=time;break}
    }
    if(p.travel>=p.range)p.until=time;
@@ -261,7 +365,9 @@ export class MarbleBattle{
    const target=s('magnet')&&race.balls.filter(a=>a.status==='active'&&(a.routeId??null)===(b.routeId??null)&&a.s>b.s&&a.s-b.s<18).sort((a,c)=>a.s-c.s)[0];
    const magnet=target?s('magnet')*clamp((target.s-b.s)*.45,1,5):0;
    const phantom=s('phantomSpeed');
-   const boost=phantom*9+s('turbo')*4.3+s('superturbo')*8+s('super')*5+s('light')*1.5+magnet;
+   const strength=s('progressiveTurbo'),gap=strength?Math.max(0,...race.balls.filter(a=>a.status==='active').map(a=>a.s-b.s)):0;
+   const progressive=strength*(3+8*clamp(gap/75,0,1));
+   const boost=progressive+phantom*9+s('turbo')*4.3+s('superturbo')*8+s('super')*5+s('light')*1.5+magnet;
    b.v+=dt*boost*(safe?1:.3);
    // Keep the floor and side walls physical; the phase only bypasses
    // solid obstacle collisions and other balls. Stabilise on bends.
@@ -270,11 +376,12 @@ export class MarbleBattle{
    if(target&&safe)b.vx+=clamp((target.x-b.x)*.55,-1,1)*dt;
 
   }
-  const slow=Math.max(s('shock')*.58,s('wave')*.40,s('mine')*.64,s('vortex')*.55,s('time')*.42,s('brakeOrb')*.57,s('twister')*.52);
+  const slow=Math.max(s('shock')*.58,s('wave')*.40,s('mine')*.64,s('vortex')*.55,s('time')*.42,s('brakeOrb')*.57,s('twister')*.52,s('missile')*.63,s('leaderHunter')*.70,s('triple')*.48,s('smoke')*.44,s('rearShock')*.49);
+  if(s('smoke'))b.vx+=Math.sin(time*5+b.id)*dt*1.7*s('smoke');
   if(s('twister'))b.vx+=Math.sin(time*12+b.id)*dt*3*s('twister');
   if(slow)b.v+=(Math.max(2.2,b.v*(1-slow))-b.v)*Math.min(1,dt*3.5);
   if(s('freeze')){b.v=Math.max(0,Math.min(b.v,.18));b.vx*=Math.exp(-dt*10)}
-  return s('freeze')?.22: s('phantomSpeed')?28:s('superturbo')||s('super')?26:23;
+  return s('freeze')?.22: s('phantomSpeed')?28:s('superturbo')||s('super')||s('progressiveTurbo')?26:23;
  }
 }
 
@@ -284,7 +391,7 @@ export function interpolateBattle(a,b,k){
  if(!a||!b)return k<.5?a:b;
  const view=k<.5?a:b,old=new Map((a.projectiles||[]).map(p=>[p.uid,p])),now=new Map((b.projectiles||[]).map(p=>[p.uid,p]));
  const projectiles=(view.projectiles||[]).map(p=>{
-  const x=old.get(p.uid),y=now.get(p.uid);if(!x||!y||x.routeId!==y.routeId)return p;
+  const x=old.get(p.uid),y=now.get(p.uid);if(!x||!y||x.routeId!==y.routeId||x.travel===0&&y.travel>0&&Math.hypot(y.s-x.s,y.x-x.x)>5)return p;
   return {...p,s:x.s+(y.s-x.s)*k,x:x.x+(y.x-x.x)*k,h:x.h+(y.h-x.h)*k,travel:x.travel+(y.travel-x.travel)*k};
  });
  return {...view,projectiles};
