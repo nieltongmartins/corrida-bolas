@@ -1,3 +1,7 @@
+## V1.12.1 — Controles do replay completo
+
+Botões de câmera, seleção das esferas pela classificação do instante e opção de seguir posição. Em Marble Battle, os dois espaços e efeitos com tempo restante acompanham o foco, inclusive em buscas e na TV automática.
+
 ## V1.12.0 — Replay completo da sessão
 
 Em Resultado → Rever corrida completa ou Replay → Corrida completa, escolha a esfera e câmera, altere a velocidade, pause, arraste a linha do tempo ou salte para um lance. A TV escolhe o foco automaticamente. Selecionar uma esfera durante a TV volta à perseguição. Na aérea, arraste a imagem e use o zoom. A reprodução ocorre no painel local do operador.

@@ -259,13 +259,19 @@ try{
  await highlightPage.locator('#filmSeek').evaluate(el=>{el.value=el.max*.6;el.dispatchEvent(new Event('input'))});
  await highlightPage.waitForFunction(()=>document.querySelector('#filmPlay').textContent==='Continuar');
  for(const cam of ['onboard','rear','overview','fixed','cinema','broadcast','chase']){
-  await highlightPage.locator('#filmCam').selectOption(cam);
+  await highlightPage.locator((cam==='rear'?'#filmDirection':'#filmCameras')+' [data-camera='+cam+']').click();
   await highlightPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   assert.match(await highlightPage.locator('#filmInfo').textContent(),/Volta/);
  }
- await highlightPage.locator('#filmBall').selectOption({index:1});
+ assert.equal(await highlightPage.locator('#filmPicks button').count(),12);
+ assert(await highlightPage.locator('#filmPower').isHidden());
+ await highlightPage.locator('#filmByRank').check();
+ await highlightPage.locator('#filmPicks button').nth(1).click();
+ await highlightPage.waitForFunction(()=>document.querySelector('#filmInfo').textContent.startsWith('P2 ·'));
+ assert.equal(await highlightPage.locator('#filmPicks [aria-pressed=true] small').textContent(),'P2');
  await highlightPage.locator('#filmEvent').selectOption('0');
  await highlightPage.waitForFunction(()=>document.querySelector('#filmTime').textContent==='0:00');
+ assert.match(await highlightPage.locator('#filmInfo').textContent(),/^P2 ·/);
  await highlightPage.locator('#filmClose').click();
  await highlightPage.locator('#stage #scene').waitFor();
  assert.equal(await highlightPage.locator('#resultRows').textContent(),official);

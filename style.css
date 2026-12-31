@@ -677,3 +677,35 @@ button[aria-expanded=true]>.panel-chevron{transform:translateY(2px) rotate(225de
  #film header{margin-bottom:5px}#film header small{display:none}
  #filmScreen{height:52dvh}.filmTimeline{margin:5px 0}.filmTools{gap:5px}
 }
+
+/* Replay completo: mesmos controles e pintura da corrida. */
+#filmScreen{height:clamp(180px,calc(94dvh - 395px),58vw)}
+#filmCameras{margin-top:12px}
+#filmCameras button{flex:1 1 auto;white-space:nowrap}
+.filmFollow,#filmPower,.filmFollow label{display:flex;align-items:center;gap:8px}
+.filmFollow,#filmPower{flex-wrap:wrap;color:#c7d7e9;font-size:12px;margin-top:9px}
+.filmFollow label{min-height:30px}
+#filmFixed{max-width:48vw}
+#filmPicks{scrollbar-width:thin;scrollbar-color:#49617a transparent}
+#filmPicks small{letter-spacing:0;color:inherit;font-size:11px}
+#filmPicks button{border:1px solid #35445a;border-radius:8px;min-width:44px}
+#filmPicks button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+#filmPower{background:#121f30;padding:6px 9px;border-radius:8px}
+#filmStatus{flex:1;min-width:140px;font-variant-numeric:tabular-nums}
+#filmSlots{max-width:100%}
+#filmSlots .power-slot{max-width:175px}
+@media(max-width:680px){
+ #filmScreen{height:clamp(175px,calc(96dvh - 420px),71vw)}
+ #filmCameras button{flex:1 1 29%;padding:6px 2px;min-height:36px}
+ #film .filmTools{display:grid;grid-template-columns:1fr 1.5fr;gap:6px}
+ #film .filmTools>div{grid-column:1/-1}
+ #film .filmTools label{min-width:0}
+ #film .filmTimeline{margin:7px 0}
+ #film .filmFollow{margin-top:5px}
+ #filmSlots{width:100%}
+ #filmSlots .power-slot{flex:1;max-width:none}
+ #filmPower{gap:4px;padding:4px 6px;font-size:11px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #filmScreen{height:50dvh}
+}
