@@ -116,3 +116,56 @@ test('a área de escape abre gradualmente depois do túnel de Mônaco, sem salto
   set(b,q,-t.widthAt(q)/2-.1,12,0,-3);r.wallContact(b);assert(b.x<0);
  }
 });
+
+test('dupla elástica mantém os dois pinos externos e libera a passagem central',()=>{
+ for(const width of [6.5,7.2,12]){
+  const {t,b}=create(width),o=t.obstacles.find(o=>o.type==='bumpers');
+  const posts=obstaclePosts(o,0);
+  assert.equal(posts.length,2);
+  assert.equal(posts[0].s,o.s-1.85);
+  assert.equal(posts[1].s,o.s+1.85);
+  assert(posts[0].x*posts[1].x<0);
+  for(let ds=-o.span;ds<=o.span;ds+=.10){
+   set(b,o.s+ds,0);
+   assert.equal(depth(t,b,o,0),0,'faixa central livre');
+  }
+ }
+});
+
+test('martelo deixa corredor livre junto a ambas as paredes durante toda a oscilação',()=>{
+ for(const width of [6.5,7.2,9,12]){
+  const {t,b}=create(width),original=t.obstacles.find(o=>o.type==='sweeper');
+  for(const fast of [-1,1]){
+   const o={...original,fast};
+   const period=2*Math.PI/(o.rate*.68);
+   for(let phase=0;phase<32;phase++){
+    const time=period*phase/32;
+    const posts=obstaclePosts(o,time);
+    assert.equal(posts.length,2);
+    assert.equal(obstacleBeams(o,posts).length,1);
+    for(let ds=-o.span;ds<=o.span;ds+=.16){
+     const s=o.s+ds;
+     for(const side of [-1,1]){
+      set(b,s,side*(t.widthAt(s)/2-RADIUS-.14),3);
+      assert.equal(depth(t,b,o,time),0,'corredor lateral bloqueado: '+width+' / '+phase+' / '+side);
+     }
+    }
+   }
+  }
+ }
+});
+
+test('esferas ultrapassam o martelo junto aos muros sem assistência mecânica',()=>{
+ const raw={...custom(6.5),features:[{type:'sweeper',start:.6,side:1,power:1}]};
+ const t=validateCircuit(raw,{obstacles:0}).track,o=t.obstacles[0];
+ for(const side of [-1,1])for(let i=0;i<12;i++){
+  const r=new Race(t,defaultDrivers(),{driverCount:1,laps:1,retire:false,assistance:false,flags:false});
+  r.state='running';r.time=i/12*2*Math.PI/(o.rate*.68);
+  const b=r.balls[0],s=o.s-3;
+  set(b,s,side*(t.widthAt(s)/2-RADIUS-.14),4);
+  b.progressMark=s;
+  for(let j=0;j<8/STEP&&b.s<o.s+3;j++)r.step();
+  assert(b.s>=o.s+3,'esfera presa junto ao martelo: '+side+' / '+i);
+  assert.equal(b.assists,0);
+ }
+});

@@ -411,9 +411,12 @@ export function obstaclePosts(o,time){
   const a=o.phase+time*o.rate*.62,span=.77*(1+Math.sin(a)),vx=.77*Math.cos(a)*o.rate*.62;
   return [0,1,2].map(i=>({s:o.s,x:o.fast*((o.halfWidth??WIDTH/2)-.37-span-i*.31),v:0,vx:-o.fast*vx,r:.35}));
  }
- if(o.type==='bumpers')return [-1,0,1].map(k=>({s:o.s+k*1.85,x:k===0?0:o.fast*k*1.42,v:0,vx:0,r:.48}));
+ // Somente os pinos externos: a faixa central não tem mais uma terceira colisão.
+ if(o.type==='bumpers')return [-1,1].map(k=>({s:o.s+k*1.85,x:o.fast*k*1.42,v:0,vx:0,r:.48}));
  if(o.type==='sweeper'){
-  const a=.85*Math.sin(o.phase+time*o.rate*.68),da=.85*Math.cos(o.phase+time*o.rate*.68)*o.rate*.68,arm=1.95,x=o.fast*((o.halfWidth??WIDTH/2)-.42);
+  // Eixo afastado do muro: ambos os lados têm passagem para uma esfera,
+  // mesmo com o martelo totalmente estendido.
+  const a=.85*Math.sin(o.phase+time*o.rate*.68),da=.85*Math.cos(o.phase+time*o.rate*.68)*o.rate*.68,arm=1.95,x=o.fast*Math.min(1.15,(o.halfWidth??WIDTH/2)*.28);
   return [{s:o.s,x,v:0,vx:0,r:.38},{s:o.s+arm*Math.sin(a),x:x-o.fast*arm*Math.cos(a),v:arm*Math.cos(a)*da,vx:o.fast*arm*Math.sin(a)*da,r:.42}];
  }
  return [];
@@ -516,7 +519,8 @@ function nearestPiece(t,b){
 }
 function clearLane(t,o,b,time){
  const edge=t.widthAt(b.s)/2-RADIUS-.25,sign=b.x>=o.x?1:-1;
- if(o.type==='gate'||o.type==='sweeper'||o.type==='deflector')return -o.fast*edge*.75;
+ if(o.type==='gate'||o.type==='deflector')return -o.fast*edge*.75;
+ if(o.type==='sweeper')return (Math.sign(b.x)||-o.fast)*edge;
  if(o.type==='chicane')return (mod(b.s,t.length)<o.s?-o.fast:o.fast)*edge*.75;
  if(o.type==='pin'){
   const side=Math.sign(b.x-o.x)||sign;
@@ -524,7 +528,7 @@ function clearLane(t,o,b,time){
   return Math.abs(same-o.x)>o.radius+RADIUS+.12?same:-same;
  }
  if(o.type==='moving')return -Math.sign(movingPin(o,time).x||sign)*edge*.78;
- if(o.type==='bumpers')return sign*edge;
+ if(o.type==='bumpers')return 0;
  return sign*edge*.8;
 }
 export function ballCenter(track,b){return b.fallPos||trackForBall(track,b).center(b.s,b.x,b.h||0)}

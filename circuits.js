@@ -59,7 +59,7 @@ export const ELEMENTS={
  jump:{name:'Rampa de salto',color:'#4b9fff'},
  fork:{name:'Bifurcação rápida / lenta',color:'#35dfb2'},
  chicane:{name:'Chicane alternada',color:'#f77f70'},
- bumpers:{name:'Trio de amortecedores elásticos',color:'#ad86f5'},
+ bumpers:{name:'Dupla de amortecedores elásticos',color:'#ad86f5'},
  sweeper:{name:'Braço oscilante',color:'#ee6d5b'},
  stand:{name:'Arquibancada',color:'#c1a7f4'},
  boxes:{name:'Boxes e paddock',color:'#dfad84'},
