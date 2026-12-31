@@ -80,5 +80,18 @@ try{
  await q('driverCount').selectOption('4');await q('laps').fill('1');await q('laps').press('Tab');await q('startRace').click();
  await page.waitForFunction(()=>document.querySelector('#statusDot').classList.contains('running'),null,{timeout:15000});
  assert(await q('powerRowsQuick').isDisabled());assert(await q('shufflePowers').isDisabled());assert(await q('obstacleTypesBtn').isDisabled());assert(await q('battleQuick').isDisabled());assert(!await q('renderError').isVisible());
+ await q('speed').selectOption('8');
+ await q('results').waitFor({state:'visible',timeout:150000});
+ await q('resultFull').click();await q('filmPower').waitFor({state:'visible'});
+ assert.equal(await page.locator('#filmSlots .power-slot').count(),2);
+ assert.equal(await page.locator('#filmPicks button').count(),4);
+ assert.equal(await page.locator('#filmCameras button').count(),6);
+ assert(await q('film').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ await q('filmSeek').evaluate(el=>{el.value=0;el.dispatchEvent(new Event('input'))});
+ await page.waitForFunction(()=>document.querySelector('#filmPlay').textContent==='Continuar');
+ await page.locator('#filmPicks button').nth(2).click();
+ await page.waitForFunction(()=>document.querySelector('#filmInfo').textContent.startsWith('P3 ·'));
+ await page.screenshot({path:'screenshots/replay-mobile.png'});
+ await q('filmClose').click();
  assert.deepEqual(errors,[]);console.log('Marble Battle: desktop/celular, WebGL, composição, 29 poderes, HUD, persistência e início da corrida OK');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
