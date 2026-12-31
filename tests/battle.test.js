@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeTrack,TRACKS,Race,defaultDrivers,STEP,resizeObstacleMix,obstaclePosts,obstacleContacts,RADIUS} from '../physics.js';
+import {CROSSROADS} from '../circuits.js';
 import {POWERS,battleSettings,capsuleRows,capsuleIssue,hasPowerEffect,interpolateBattle,rotatingPowerId} from '../battle.js';
 import {ReplayDirector} from '../replay.js';
 import {ProgramFrameBuffer} from '../studio-motion.js';
@@ -264,4 +265,73 @@ test('decisão automática descarta durante intervalo de uso; TV e replay preser
  r.time+=.5;sys.syncDiscards(r);assert.notEqual(f.battle.drops[0].powerId,d.powerId);assert.equal(rotatingPowerId(f.battle.drops[0],r.time,f.battle.discardPool),d.powerId);
  sys.settings.reveal=false;sys.capsules=[];b.s=d.s+.1;b.x=d.x;sys.collect(r,b,d.s-.1,d.x);assert.deepEqual(b.battle.inventory,[d.powerId]);
  assert(!sys.drops.includes(d));
+});
+
+test('alcance adaptativo: cada projétil frontal pode mirar a centenas de metros e alcançar adversário em movimento',()=>{
+ for(const id of ['freeze','shock','brakeOrb','twister','missile','leaderHunter','triple','steal']){
+  const r=make({},2),sys=r.battle,[target,source]=r.balls;
+  source.s=34;source.battle.inventory=[id];target.s=source.s+350;target.v=23;target.battle.inventory=['turbo'];
+  const ctx=sys.context(r,source,r.balls);
+  assert.equal(sys.aim(source,id,ctx,r.time),target,id);
+  assert(sys.score(source,id,ctx,r.time)>.6,id);
+  assert(sys.use(r,source,id,ctx),id);
+  const p=sys.projectiles[0];assert(p.range>350,id);assert(p.speed>60,id);assert.equal(source.battle.stats.hits,0,id);
+  for(let i=0;i<20/STEP&&!source.battle.stats.hits&&sys.projectiles.length;i++){
+   r.time+=STEP;
+   const q=r.track.at(target.s);target.s+=target.v*STEP/Math.max(.5,(q.metric||1));
+   sys.advanceProjectiles(r,STEP,r.balls);
+  }
+  assert(source.battle.stats.hits>0,id);assert(target.battle.stats.received>0,id);
+ }
+});
+test('alcance e velocidade aumentam com a desvantagem; mira respeita direção, invulnerabilidade e alvo',()=>{
+ const sample=gap=>{
+  const r=make({},2),sys=r.battle,[target,source]=r.balls;
+  source.s=30;source.battle.inventory=['freeze'];target.s=30+gap;
+  assert(sys.use(r,source,'freeze',sys.context(r,source,r.balls)));
+  return sys.projectiles[0];
+ };
+ const close=sample(8),medium=sample(100),far=sample(800);
+ assert(close.range<medium.range&&medium.range<far.range);
+ assert(close.speed<medium.speed&&medium.speed<far.speed);assert(far.range>800);
+ const r=make({},4),sys=r.battle,[a,b,c,d]=r.balls;
+ a.s=560;b.s=300;c.s=30;d.s=10;b.battle.immuneUntil=r.time+10;
+ const ctx=sys.context(r,c,r.balls);
+ assert.equal(sys.aim(c,'shock',ctx,r.time),a);
+ assert.equal(sys.aim(c,'leaderHunter',ctx,r.time),a);
+ assert.equal(sys.aim(c,'rearShock',ctx,r.time),d);
+ d.s=1;assert.equal(sys.aim(c,'rearShock',sys.context(r,c,r.balls),r.time),null);
+});
+test('um ataque distante continua interceptável e não aplica dano antes de chegar',()=>{
+ const r=make({},2),sys=r.battle,[target,source]=r.balls;
+ source.s=30;target.s=230;source.battle.inventory=['missile'];
+ assert(sys.use(r,source,'missile',sys.context(r,source,r.balls)));
+ sys.apply(target,'shield',r.time,10,1);
+ r.time+=STEP;sys.advanceProjectiles(r,STEP,r.balls);
+ assert.equal(target.battle.stats.defended,0);
+ for(let i=0;i<10/STEP&&sys.projectiles.length;i++){r.time+=STEP;sys.advanceProjectiles(r,STEP,r.balls)}
+ assert.equal(target.battle.stats.defended,1);assert.equal(source.battle.stats.hits,0);
+});
+
+test('projétil de longo alcance percorre a entrada física de um ramal e não atravessa a separação lateral',()=>{
+ const t=makeTrack(CROSSROADS,0,0,true),r=new Race(t,defaultDrivers(),{driverCount:2,battle:{enabled:true},laps:2});
+ r.state='running';r.time=1;
+ const [target,source]=r.balls,branch=t.routes[0],sys=r.battle;
+ Object.assign(target,{status:'active',s:(branch.start+branch.end)/2,x:0,routeId:branch.id,v:0});
+ Object.assign(source,{status:'active',s:branch.start+5,x:0,routeId:null,v:8});
+ assert.equal(sys.aim(source,'freeze',sys.context(r,source,r.balls),r.time),null);
+ source.s=branch.start-35;source.battle.inventory=['freeze'];
+ assert(sys.use(r,source,'freeze',sys.context(r,source,r.balls)));
+ let entered=false;
+ for(let i=0;i<15/STEP&&sys.projectiles.length;i++){
+  r.time+=STEP;sys.advanceProjectiles(r,STEP,r.balls);
+  if(sys.projectiles[0]?.routeId===branch.id)entered=true;
+ }
+ assert(entered);assert.equal(source.battle.stats.hits,1);
+});
+test('inversor busca adversário distante, mas conserva a regra da mesma volta',()=>{
+ const r=make({},2),sys=r.battle,[a,b]=r.balls;
+ a.s=250;b.s=34;b.battle.inventory=['rivalSwap'];
+ a.laps=1;assert.equal(sys.aim(b,'rivalSwap',sys.context(r,b,r.balls),r.time),null);
+ a.laps=0;assert(sys.use(r,b,'rivalSwap',sys.context(r,b,r.balls)));assert(sys.projectiles[0].range>216);
 });

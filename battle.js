@@ -79,6 +79,26 @@ const projectiles={freeze:{range:32,speed:32,radius:.9},shock:{range:42,speed:34
  missile:{range:85,speed:42,radius:1.35,homing:15},leaderHunter:{range:120,speed:48,radius:1.65,homing:18,locked:true},
  triple:{range:48,speed:38,radius:1.15,homing:11},steal:{range:35,speed:37,radius:1.2,homing:12,locked:true},
  rearShock:{range:26,speed:32,radius:2.5,multi:3,direction:-1},rivalSwap:{range:95,speed:47,radius:1.5,homing:18,locked:true}};
+// Budget for the complete flight, including extra distance travelled by
+// a moving target. Longer shots get speed and range, not extra damage.
+function flightBudget(def,gap,targetSpeed){
+ if(def.direction===-1)return {range:def.range,speed:def.speed};
+ const speed=Math.min(120,Math.max(def.speed,38,30+gap*.32));
+ const closing=Math.max(10,speed-Math.max(28,targetSpeed||0));
+ const range=Math.max(def.range*1.5,(gap+12)*speed/closing*1.65+20);
+ return {range,speed};
+}
+function forwardRoad(track,source,target){
+ const from=source.routeId??null,to=target.routeId??null;
+ if(from===to)return true;
+ if(!track)return false;
+ const branch=from!=null?track.routeById?.get(from):null,destination=to!=null?track.routeById?.get(to):null,L=track.length;
+ if(from!=null&&!branch||to!=null&&!destination)return false;
+ const exit=branch?Math.floor(source.s/L)*L+branch.end:source.s;
+ const entry=destination?Math.floor(target.s/L)*L+destination.start:target.s;
+ // A route can only be reached at its physical junction, not through the wall.
+ return exit<=entry;
+}
 const attackIds=['freeze','shock','wave','mine','vortex','time','twister','brakeOrb','missile','leaderHunter','triple','smoke','rearShock'];
 const effectStrength=(b,time,key)=>active(b,time,key)?b.battle.effects[key].strength:0;
 function stats(){return {collected:0,used:0,hits:0,received:0,defended:0,passes:0,lost:0,discarded:0,recovered:0}}
@@ -265,12 +285,11 @@ export class MarbleBattle{
   const t=trackForBall(race.track,b),p=t.at(b.s),safe=!p.lift&&!p.escape&&!b.air&&[0,4,9,15].every(d=>{const q=t.at(b.s+d);return Math.abs(q.curve)<.075&&!q.lift&&!q.escape&&!t.obstacleAt(b.s+d)})&&b.v>3;
   const close=rivals.filter(a=>Math.abs(a.s-b.s)<5&&Math.abs(a.x-b.x)<4);
   const threat=rivals.some(a=>Math.abs(a.s-b.s)<12&&a.battle.inventory.some(id=>POWERS[id].group===1||id==='time'));
-  const targets=group.filter(a=>a!==b&&(a.routeId??null)===(b.routeId??null)&&a.s>b.s&&a.s-b.s<48&&Math.floor(a.s/race.track.length)<=Math.floor(b.s/race.track.length)+1&&Math.abs((a.h||0)-(b.h||0))<2).sort((a,c)=>a.s-c.s);
-  const incoming=this.projectiles.some(p=>p.owner!==b.id&&p.routeId===(b.routeId??null)&&(b.s-p.s)*(p.direction||1)>=0&&Math.abs(b.s-p.s)<18);
+  const incoming=this.projectiles.some(p=>p.owner!==b.id&&p.routeId===(b.routeId??null)&&(b.s-p.s)*(p.direction||1)>=0&&Math.abs(b.s-p.s)<Math.max(18,p.speed*.75));
   const obstacle=[0,3,6,10,15].some(d=>t.contactAt(b.s+d).length||t.obstacleAt(b.s+d)?.type==='brake');
   const pickupAhead=this.capsules.some(c=>c.readyAt<=race.time&&mod(c.s-b.s,race.track.length)<Math.max(12,b.v*5))||this.drops.some(c=>c.routeId===(b.routeId??null)&&availableDrop(c,b,race.time)&&mod(c.s-b.s,race.track.length)<Math.max(12,b.v*5));
   const gap=Math.max(0,...group.map(a=>a.s-b.s)),catchup=gap>12||group.filter(a=>a.s>b.s).length>=Math.max(1,group.length*.6);
-  return {group,trackLength:race.track.length,ahead,behind,rivals,close,safe,threat:threat||incoming,targets,obstacle,catchup,pickupAhead,grounded:!b.air&&!p.lift&&!p.escape&&b.v>=0,finish:b.laps>=race.laps-1&&mod(b.s,t.length)>t.length-60};
+  return {group,track:race.track,trackLength:race.track.length,ahead,behind,rivals,close,safe,threat:threat||incoming,obstacle,catchup,pickupAhead,grounded:!b.air&&!p.lift&&!p.escape&&b.v>=0,finish:b.laps>=race.laps-1&&mod(b.s,t.length)>t.length-60};
  }
  score(b,id,c,time){
   if(active(b,time,'freeze')||active(b,time,id))return -1;
@@ -279,7 +298,7 @@ export class MarbleBattle{
    case 'turbo':case 'superturbo':case 'light': n=c.safe?(c.finish?.99:forward?.93:.78):0;break;
    case 'magnet': n=c.safe&&forward&&forward.s-b.s>2?.92:0;break;
    case 'freeze':case 'shock':case 'brakeOrb':case 'twister': {
-    const aim=(c.targets||c.ahead).find(a=>a.s-b.s<projectiles[id].range*.75&&a.battle.immuneUntil<=time);
+    const aim=this.aim(b,id,c,time);
     n=aim?(id==='twister'?.97:.93):0;break;
    }
    case 'missile':case 'leaderHunter':case 'triple':case 'steal':case 'rearShock':case 'rivalSwap':
@@ -302,22 +321,28 @@ export class MarbleBattle{
   if(n>0)n+=p==='Agressiva'&&g===1||p==='Defensiva'&&g===2||p==='Velocista'&&g===0?.09:p==='Oportunista'&&c.close.length?.06:0;
   return n;
  }
- aim(b,id,c,time){
-  const def=projectiles[id],group=c.group||[...c.ahead,...c.behind];
+ aimPool(b,id,c,time){
+  const def=projectiles[id],group=c.group||[...(c.ahead||[]),...(c.behind||[])];
   if(!def)return null;
   const direction=def.direction||1,ranked=group.filter(a=>a!==b&&a.status==='active'&&(a.s-b.s)*direction>0&&a.battle.immuneUntil<=time);
-  const pool=ranked.filter(a=>id==='leaderHunter'?(a.s-b.s)<Math.max(120,c.trackLength||0)*2:
-   id==='rivalSwap'?a.laps===b.laps&&a.s-b.s>=1.5:
-   (a.routeId??null)===(b.routeId??null)&&Math.abs(a.s-b.s)<def.range*.78&&Math.abs((a.h||0)-(b.h||0))<2);
-  if(id==='steal')return pool.filter(a=>a.battle.inventory.length).sort((a,d)=>a.s-d.s)[0];
-  if(id==='leaderHunter'){const leader=group.filter(a=>a.status==='active').sort((a,d)=>d.s-a.s)[0];return pool.includes(leader)?leader:null}
+  return ranked.filter(a=>{
+   if(direction<0)return (a.routeId??null)===(b.routeId??null)&&b.s-a.s<def.range*.78&&Math.abs((a.h||0)-(b.h||0))<2;
+   if(id==='rivalSwap'&&(a.laps!==b.laps||a.s-b.s<1.5))return false;
+   if(id==='steal'&&!a.battle.inventory.length)return false;
+   return forwardRoad(c.track,b,a);
+  });
+ }
+ aim(b,id,c,time){
+  const pool=this.aimPool(b,id,c,time);
+  if(!pool?.length)return null;
+  if(id==='leaderHunter'){const leader=(c.group||c.ahead).filter(a=>a.status==='active').sort((a,d)=>d.s-a.s)[0];return pool.includes(leader)?leader:null}
   if(id==='rivalSwap')return pool.sort((a,d)=>d.s-a.s)[0];
-  return pool.sort((a,d)=>(a.s-d.s)*direction)[0];
+  return pool.sort((a,d)=>(a.s-d.s)*(projectiles[id].direction||1))[0];
  }
  launch(race,b,id,target,duration,strength,delay=0){
-  const def=projectiles[id],time=race.time,range=(id==='leaderHunter'||id==='rivalSwap')?Math.max(def.range,Math.abs(target.s-b.s)*2+50):def.range;
-  const ttl=Math.min(100,Math.max(3.8,range/def.speed*2.3));
-  this.projectiles.push({uid:++this.projectileId,id,owner:b.id,target:target.id,launchS:b.s,routeId:b.routeId??null,s:b.s,x:b.x,h:Math.max(.12,b.h||0),speed:def.speed,range,travel:0,direction:def.direction||1,readyAt:time+delay,until:time+ttl+delay,duration,strength,hitIds:[]});
+  const def=projectiles[id],time=race.time,{range,speed}=flightBudget(def,Math.abs(target.s-b.s),target.v);
+  const ttl=Math.max(3.8,range/speed*1.1+1);
+  this.projectiles.push({uid:++this.projectileId,id,owner:b.id,target:target.id,launchS:b.s,routeId:b.routeId??null,s:b.s,x:b.x,h:Math.max(.12,b.h||0),speed,range,travel:0,direction:def.direction||1,readyAt:time+delay,until:time+ttl+delay,duration,strength,hitIds:[]});
  }
  use(race,b,id,c){
   const st=b.battle,i=st.inventory.indexOf(id),p=this.settings.powers[id],time=race.time;if(i<0||!p||st.nextUse>time||b.status!=='active')return false;
@@ -326,7 +351,7 @@ export class MarbleBattle{
    const target=this.aim(b,id,c,time);
    if(!target||this.projectiles.length+(id==='triple'?3:1)>64)return false;
    if(id==='triple'){
-    const targets=[target,...(c.group||[]).filter(a=>a!==b&&a!==target&&a.status==='active'&&a.s>b.s&&(a.routeId??null)===(b.routeId??null)&&a.s-b.s<projectiles.triple.range*.78).sort((a,d)=>a.s-d.s)];
+    const targets=[target,...this.aimPool(b,id,c,time).filter(a=>a!==target).sort((a,d)=>a.s-d.s)];
     for(let j=0;j<3;j++)this.launch(race,b,id,targets[j%targets.length],duration,strength,j*.24);
    }else this.launch(race,b,id,target,duration,strength);
    race.emit('power',b.name+' lançou '+POWERS[id].name+' em direção a '+target.name,b,{powerId:id,action:'launch',targetId:target.id});
@@ -401,25 +426,32 @@ export class MarbleBattle{
    if(p.until<=time||p.readyAt>time)continue;
    const def=projectiles[p.id],owner=race.balls.find(a=>a.id===p.owner),direction=p.direction||1;
    if(!owner||owner.status!=='active'){p.until=time;continue}
-   if(p.travel===0&&p.readyAt>0&&time-p.readyAt<=dt*1.01){p.s=owner.s;p.x=owner.x;p.h=owner.h||0;p.launchS=owner.s;p.routeId=owner.routeId??null}
+   if(p.travel===0&&p.readyAt>0&&time-p.readyAt<=dt*1.01){
+    p.s=owner.s;p.x=owner.x;p.h=owner.h||0;p.launchS=owner.s;p.routeId=owner.routeId??null;
+    const target=group.find(a=>a.id===p.target&&a.status==='active');
+    if(target){const budget=flightBudget(def,Math.abs(target.s-owner.s),target.v);p.range=budget.range;p.speed=budget.speed;p.until=time+Math.max(3.8,p.range/p.speed*1.1+1)}
+   }
    let road=trackForBall(race.track,p);const old=p.s,oldX=p.x,oldH=p.h,oldRoute=p.routeId;
    const valid=a=>a.id!==p.owner&&a.status==='active'&&(a.s-p.launchS)*direction>0&&(a.s-old)*direction>=-.8&&!p.hitIds.includes(a.id);
    let aim=group.find(a=>a.id===p.target&&valid(a));
-   if(!aim&&!def.locked)aim=group.filter(a=>valid(a)&&(a.routeId??null)===p.routeId).sort((a,b)=>(a.s-b.s)*direction)[0];
+   if(aim&&direction>0&&!forwardRoad(race.track,p,aim))aim=null;
+   if(!aim&&!def.locked)aim=group.filter(a=>valid(a)&&(direction>0?forwardRoad(race.track,p,a):(a.routeId??null)===p.routeId)).sort((a,b)=>(a.s-b.s)*direction)[0];
    if(!aim&&def.locked){p.until=time;continue}
    if(aim){
     p.target=aim.id;
     let desired=aim.x;
-    if((aim.routeId??null)!==p.routeId&&p.routeId==null&&direction>0){const r=race.track.routeById?.get(aim.routeId);desired=r?r.feature.side*Math.max(0,(race.track.widthAt(p.s)-r.track.widthAt(p.s))/2):0}
-    p.x+=clamp(desired-p.x,-(def.homing||8)*dt,(def.homing||8)*dt);p.h+=clamp((aim.h||0)-p.h,-5*dt,5*dt);
+    if((aim.routeId??null)!==p.routeId&&p.routeId==null&&direction>0&&Math.floor(aim.s/L)===Math.floor(p.s/L)){const r=race.track.routeById?.get(aim.routeId);desired=r?r.feature.side*Math.max(0,(race.track.widthAt(p.s)-r.track.widthAt(p.s))/2):0}
+    const steering=(def.homing||8)*Math.max(1,p.speed/def.speed);
+    p.x+=clamp(desired-p.x,-steering*dt,steering*dt);p.h+=clamp((aim.h||0)-p.h,-5*dt,5*dt);
    }
    const q=road.at(old),step=direction*p.speed*dt/Math.max(.5,(1-q.curve*p.x)*(q.metric||1));
    p.s+=step;p.travel+=p.speed*dt;
    p.x=clamp(p.x,-road.widthAt(p.s)/2+.25,road.widthAt(p.s)/2-.25);
-   // Long-range locked projectiles may follow a real junction or leave a
-   // branch; other shots stay on their launch road. No cross-deck hits.
-   if(def.locked&&direction>0&&race.track.routes?.length){
-    if(p.routeId!=null||aim?.routeId!=null)routeTransition(race.track,p,old);
+   // Follow the road, including its real entry/exit junctions. No
+   // collision across separated decks or different laps.
+   if(direction>0&&race.track.routes?.length){
+    const branch=aim?.routeId!=null?race.track.routeById?.get(aim.routeId):null;
+    if(p.routeId!=null||branch&&Math.floor(aim.s/L)===Math.floor(p.s/L)&&mod(old,L)<branch.start&&mod(p.s,L)>=branch.start)routeTransition(race.track,p,old);
    }else if(p.routeId!=null){const r=race.track.routeById?.get(p.routeId),u=mod(p.s,L);if(!r||u<r.start||u>=r.end){p.until=time;continue}}
    const changed=oldRoute!==p.routeId;
    const candidates=group.filter(a=>valid(a)&&(a.routeId??null)===p.routeId&&(!def.locked||a.id===p.target)&&(a.s-p.s)*direction<=def.radius&&(a.s-old)*direction>=-def.radius).sort((a,b)=>(a.s-b.s)*direction);
