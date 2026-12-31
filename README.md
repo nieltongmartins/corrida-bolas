@@ -1,3 +1,7 @@
+## V1.12.2 — Alcance adaptativo dos poderes
+
+Projéteis frontais selecionam adversários à frente pela distância real acumulada na pista, sem o antigo limite de mira de poucos metros. A velocidade e o alcance de cada lançamento aumentam conforme a diferença para o alvo e reservam distância para persegui-lo em movimento. A velocidade é limitada a 120 m/s. O ataque triplo calcula o alcance por alvo e os projéteis seguem entradas e saídas físicas dos ramais. A IA tem alerta defensivo proporcional à velocidade do ataque. O caçador continua priorizando o líder e o inversor respeita a mesma volta. Escudo, reflexão, imunidade e condições reais de contato continuam válidos; onda traseira e efeitos locais preservam o alcance próprio.
+
 ## V1.12.1 — Controles do replay completo
 
 Botões de câmera, seleção das esferas pela classificação do instante e opção de seguir posição. Em Marble Battle, os dois espaços e efeitos com tempo restante acompanham o foco, inclusive em buscas e na TV automática.
