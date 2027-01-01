@@ -1,4 +1,4 @@
-import {MEGA,CHAOS_ZONES,mechanismTime,eventAt,EVENTS,destinyIndex} from './physics.js';
+import {MEGA,CHAOS_ZONES,mechanismTime,eventsAt,eventPower,EVENTS,destinyIndex} from './physics.js';
 import {BELT_STYLES,BELT_DEFAULT,beltStyle,beltTravel,beltZones,planTrackSupports} from './belts.js';
 import {soundPointVisible} from './audio.js';
 import {trackForBall,junctionOpen,ROUTE_WIDTH,routeDeckClip,separatedRoute,routeSupportClear} from './routes.js';
@@ -12,6 +12,54 @@ function perspective(fovy,aspect,near,far){let f=1/Math.tan(fovy/2);return [f/as
 function look(eye,target){let z=norm(sub(eye,target)),x=norm(cross([0,1,0],z)),y=cross(z,x);return [x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1]}
 function mul(a,b){let m=[];for(let j=0;j<4;j++)for(let i=0;i<4;i++)m[j*4+i]=a[i]*b[j*4]+a[i+4]*b[j*4+1]+a[i+8]*b[j*4+2]+a[i+12]*b[j*4+3];return m}
 function transform(m,p){return [0,1,2,3].map(i=>m[i]*p[0]+m[i+4]*p[1]+m[i+8]*p[2]+m[i+12])}
+// O relógio da prova também governa partículas, pulsos e transições no replay.
+function atmosphere(ctx,w,h,r,events,fx,time,detail,marks){
+ const frac=v=>v-Math.floor(v),rain=fx.rain||0,snow=fx.snow||0,wind=(fx.wind||0)+(fx.whirl||0);
+ const dust=(fx.quake||0)+(fx.eruption||0);
+ ctx.save();
+ function wash(color,value){
+  if(!value)return;
+  ctx.globalAlpha=Math.min(.36,value);ctx.fillStyle=color;ctx.fillRect(0,0,w,h);
+ }
+ wash('#14273d',rain*.22);wash('#e2f4ff',snow*.18);wash('#4852cc',(fx.moon||0)*.24);
+ wash('#f94b17',(fx.eruption||0)*.14);wash('#ffb11a',(fx.solar||0)*(.12+.08*Math.cos(time*4)));
+ wash('#248bcb',(fx.tsunami||0)*.19);wash('#582153',(fx.heavy||0)*.21);
+ const lightning=events.some(e=>e.id==='rain'&&e.age>3&&e.age<3.22);
+ if(lightning)wash('#ffffff',rain*.23);
+ for(const [kind,power,color] of [['rain',rain,'#c5e8ff'],['snow',snow,'#fff'],['wind',wind,'#daefff'],['dust',dust,'#ffbb70'],['moon',fx.moon,'#9ce9ff']]){
+  if(!power)continue;
+  ctx.globalAlpha=Math.min(.85,power*(kind==='snow'?.8:.46));
+  ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=r;ctx.beginPath();
+  for(let i=0;i<detail*power;i++){
+   const k=frac(i*.618),v=time*(.7+.6*k),fall=kind==='rain'?1.3:kind==='snow'?.19:kind==='wind'?.012:-.21;
+   const y=h*frac(i*.38193+fall*v),x=w*frac(i*.73179+(kind==='wind'?v*.96:kind==='rain'?-v*.15:.033*Math.sin(v*2+i)));
+   if(kind==='rain'||kind==='wind'){
+    ctx.moveTo(x,y);ctx.lineTo(x+(kind==='rain'?-3:24)*r,y+(kind==='rain'?15:1)*r);
+   }else{const radius=r*(.65+1.6*k);ctx.moveTo(x+radius,y);ctx.arc(x,y,radius,0,TAU)}
+  }
+  if(kind==='rain'||kind==='wind')ctx.stroke();else ctx.fill();
+ }
+ for(const m of marks){
+  const {x,y,size,wet}=m;
+  if(wet){
+   ctx.fillStyle='#def7ff';ctx.globalAlpha=.65*wet;
+   for(let i=0;i<6;i++){
+    const u=frac(time*4+i*.163);
+    ctx.fillRect(x+size*(i%2?1:-1)*(.6+u),y+size*(.8-2*u*(1-u)),2*r,1.6*r);
+   }
+  }
+ }
+ ctx.restore();
+ // Avisos compactos, alinhados à direita, sem ocupar o centro da tomada.
+ ctx.save();ctx.textAlign='right';ctx.textBaseline='middle';ctx.font='500 '+Math.round(11*r)+'px system-ui';
+ events.forEach((e,i)=>{
+  const label=EVENTS[e.id][0]+(e.sector?' · S'+e.sector:'')+' · '+Math.ceil(e.left)+'s';
+  const width=(ctx.measureText(label)?.width||110*r)+14*r,y=10*r+i*21*r;
+  ctx.globalAlpha=.85;ctx.fillStyle='#081727ac';ctx.fillRect(w-width-10*r,y,width,18*r);
+  ctx.fillStyle='#e4f3fa';ctx.fillText(label,w-17*r,y+9*r);
+ });
+ ctx.restore();
+}
 class Mesh{
  constructor(chunkSize=0){this.a=[];this.chunkSize=chunkSize;this.chunks=new Map()}
  tri(a,b,c,color,normals){let n=norm(cross(sub(b,a),sub(c,a))),arr=this.a;
@@ -62,7 +110,7 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;uniform vec3 uEye;uniform vec3 uTint,uSecond,uThird,uFourth;uniform float uStops;uniform vec3 uFog;uniform vec2 uFogRange;uniform float uBall;uniform float uUnlit,uOpacity;uniform float uBeltStyle,uBeltPhase,uBeltDetail;
+varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;uniform vec3 uEye;uniform vec3 uTint,uSecond,uThird,uFourth;uniform float uStops;uniform vec3 uFog,uClimate;uniform vec2 uFogRange;uniform float uBall;uniform float uUnlit,uOpacity;uniform float uBeltStyle,uBeltPhase,uBeltDetail;
 // Per-vertex belt coordinates encode longitudinal metres, normalized side and
 // entry/exit blend. One batched ribbon replaces hundreds of moving draw calls.
 vec3 beltMaterial(vec3 uv){
@@ -110,7 +158,12 @@ if(uBall>.5){
  base=mix(base,uThird,smoothstep(1.,2.,g));
  base=mix(base,uFourth,smoothstep(2.,3.,g));
  float stripe=smoothstep(.25,.37,abs(vLocal.x+.24*sin(vLocal.z*5.)));base=mix(base,base*.34+vec3(.12),stripe*.38);float ring=1.-smoothstep(.045,.085,abs(vLocal.x));base=mix(base,vec3(.94),ring*.27);float swirl=1.-smoothstep(.035,.09,abs(vLocal.z+.28*sin(vLocal.y*5.)));base=mix(base,base*.5+vec3(.25),swirl*.65);}
-float spec=pow(max(dot(reflect(-l,n),view),0.),uBall>.5?36.:16.)*(uBall>.5?.85:uBeltStyle>1.5&&uBeltStyle<3.5?.18:.06);vec3 col=base*(.54+.55*diff)+spec;if(uBeltStyle>3.5&&abs(vCol.y)>.943&&abs(vCol.y)<.98)col=mix(col,base,.55);if(uBall>.5)col+=.12*pow(1.-max(dot(n,view),0.),2.);col=mix(col,base,uUnlit);float fog=smoothstep(uFogRange.x,uFogRange.y,length(vWorld-uEye));gl_FragColor=vec4(mix(col,uFog,fog),uOpacity);}`;
+float spec=pow(max(dot(reflect(-l,n),view),0.),uBall>.5?36.:16.)*(uBall>.5?.85:uBeltStyle>1.5&&uBeltStyle<3.5?.18:.06);vec3 col=base*(.54+.55*diff)+spec;if(uBeltStyle>3.5&&abs(vCol.y)>.943&&abs(vCol.y)<.98)col=mix(col,base,.55);if(uBall>.5)col+=.12*pow(1.-max(dot(n,view),0.),2.);if(uBall<.5 && uBeltStyle<.5 && n.y>.6){
+ float wet=uClimate.x, snow=uClimate.y;
+ col=mix(col,col*.59+vec3(.13,.22,.30)*pow(1.-abs(dot(n,view)),2.)+vec3(spec*3.),wet);
+ col=mix(col,vec3(.82,.9,.99)*(.65+.35*diff),snow*.78);
+}
+col=mix(col,base,uUnlit);float fog=smoothstep(uFogRange.x,uFogRange.y,length(vWorld-uEye));gl_FragColor=vec4(mix(col,uFog,fog),uOpacity);}`;
 function sphereMesh(){let m=new Mesh(),p=(a,b)=>[Math.sin(a)*Math.cos(b),Math.cos(a),Math.sin(a)*Math.sin(b)],white=[1,1,1];
  for(let i=0;i<20;i++)for(let j=0;j<28;j++){let a=i/20*PI,b=(i+1)/20*PI,c=j/28*TAU,d=(j+1)/28*TAU;let v=[p(a,c),p(b,c),p(b,d),p(a,d)];m.tri(v[0],v[2],v[1],white,[v[0],v[2],v[1]]);m.tri(v[0],v[3],v[2],white,[v[0],v[3],v[2]])}return m}
 function discMesh(){let m=new Mesh();for(let i=0;i<28;i++){let a=i/28*TAU,b=(i+1)/28*TAU;m.tri([0,0,0],[Math.cos(b),0,Math.sin(b)],[Math.cos(a),0,Math.sin(a)],[1,1,1])}return m}
@@ -622,7 +675,7 @@ export class Renderer{
  constructor(canvas,labels,{program=false}={}){this.canvas=canvas;this.labels=labels;this.programPerformance=program;this.beltStyle=BELT_DEFAULT;let gl=this.gl=canvas.getContext('webgl',{antialias:!program,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!gl)throw Error('WebGL indisponível neste navegador.');
  const compile=(type,src)=>{let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
  let p=this.program=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,VERT));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,FRAG));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
- this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uVP','uOffset','uScale','uAngle','uSpin','uStatic','uQuat','uEye','uTint','uSecond','uThird','uFourth','uStops','uFog','uFogRange','uBall','uUnlit','uOpacity','uBeltStyle','uBeltPhase','uBeltDetail'])this.u[x]=gl.getUniformLocation(p,x);
+ this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uClimate','uVP','uOffset','uScale','uAngle','uSpin','uStatic','uQuat','uEye','uTint','uSecond','uThird','uFourth','uStops','uFog','uFogRange','uBall','uUnlit','uOpacity','uBeltStyle','uBeltPhase','uBeltDetail'])this.u[x]=gl.getUniformLocation(p,x);
  this.attribs=Object.values(this.a);for(const loc of this.attribs)gl.enableVertexAttribArray(loc);
  gl.enable(gl.DEPTH_TEST);gl.uniform1f(this.u.uOpacity,1);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);this.sphere=this.buffer(sphereMesh());
  const post=new Mesh();
@@ -723,15 +776,33 @@ export class Renderer{
   if(performance.now()-this.scaleCheck>(this.programPerformance?850:2000)){if(this.programPerformance){if(this.frameEMA>.022)this.resolutionScale=Math.max(.5,this.resolutionScale*(this.frameEMA>.040?.75:.88));else if(this.frameEMA<.0175)this.resolutionScale=Math.min(1,this.resolutionScale+.05)}else{if(this.frameEMA>.043)this.resolutionScale=Math.max(.7,this.resolutionScale-.15);else if(this.frameEMA<.022)this.resolutionScale=Math.min(1,this.resolutionScale+.10)}this.scaleCheck=performance.now()}
   const ratio=Math.max(this.programPerformance||this.previewPriority?.5:.75,targetRatio*this.resolutionScale),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}if(this.labels.width!==w||this.labels.height!==h){this.labels.width=w;this.labels.height=h}let ctx=this.labels.getContext('2d');ctx.clearRect(0,0,w,h);
+  const t=this.track,events=mode==='preview'?[]:eventsAt(t,race.time).filter(e=>e.id!=='rainItems'||race.battle);
+  const focusBall=race.balls.find(b=>b.id===selected)||race.balls[0];
+  const quality=t.obstacleMix?.challenge?.quality,detail=quality==='low'?65:quality==='high'?380:mobile||this.resolutionScale<.85?95:230;
   gl.viewport(0,0,w,h);let sky=this.track.config.theme==='desert'?[.53,.65,.72]:[.38,.52,.60];gl.clearColor(...sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  let fov=this.camera(race,mode,selected,manual,dt,w/h),range=cameraRange(mode,this.eye,this.target),vp=mul(perspective(fov/180*PI,w/h,range.near,range.far),look(this.eye,this.target));
+  let fov=this.camera(race,mode,selected,manual,dt,w/h);
+  const focus=race.balls.find(b=>b.id===this.tvPlan?.ids?.[0])||focusBall;
+  const fx={},sources=[],marks=[];
+  for(const e of events){
+   const s=focus?.s||0,road=focus?trackForBall(t,focus):t;
+   const covered=road.tunnelAt(s)&&['rain','wind','snow'].includes(e.id);
+   const power=eventPower(e,s,t.length);
+   fx[e.id]=covered?0:power;
+   const source=e.id==='eruption'?Math.round(s/45)*45:s+4;
+   sources.push({...e,power:covered?power*.16:power,pos:road.point(source,0,1)});
+  }
+  const rain=Math.min(1,fx.rain||0),snow=Math.min(1,fx.snow||0);
+  gl.uniform3fv(this.u.uClimate,[rain,snow,0]);
+  const shake=(fx.quake||0)*.075;
+  const aim=this.target.map((v,i)=>v+shake*Math.sin(race.time*(29+i*7)));
+  let range=cameraRange(mode,this.eye,this.target),vp=mul(perspective(fov/180*PI,w/h,range.near,range.far),look(this.eye,aim));
   // Visibility for sound comes from the actual rendered shot, not the director's
   // selected ball alone. Small distant points are intentionally inaudible.
-  const audioFrame={serial:race.serial,time:race.time,shot:mode+':'+this.camKey+':'+this.camName,matrix:vp,height:canvas.clientHeight,diameterScale:canvas.clientHeight*RADIUS/Math.tan(fov/180*PI/2),visibleIds:new Set(),rolling:[]};
-  gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);gl.uniform2f(this.u.uFogRange,range.fogStart,range.fogEnd);const planes=this.programPerformance?frustumPlanes(vp):null;gl.uniform1f(this.u.uStatic,1);for(const m of this.static)if((m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<range.visibility)&&(!planes||inFrustum(m.bounds,planes)))this.draw(m);gl.uniform1f(this.u.uStatic,0);
+  const audioFrame={serial:race.serial,time:race.time,shot:mode+':'+this.camKey+':'+this.camName,matrix:vp,height:canvas.clientHeight,diameterScale:canvas.clientHeight*RADIUS/Math.tan(fov/180*PI/2),visibleIds:new Set(),rolling:[],weather:sources};
+  gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);gl.uniform2f(this.u.uFogRange,range.fogStart*(1-.65*snow),range.fogEnd*(1-.52*snow-.18*rain));const planes=this.programPerformance?frustumPlanes(vp):null;gl.uniform1f(this.u.uStatic,1);for(const m of this.static)if((m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<range.visibility)&&(!planes||inFrustum(m.bounds,planes)))this.draw(m);gl.uniform1f(this.u.uStatic,0);
   // Static mesh + moving shader phase: one draw per nearby chunk, no moving
   // furniture or allocation per plate. Race/replay clocks also freeze on pause.
-  const t=this.track,beltPlanes=planes||frustumPlanes(vp);
+  const beltPlanes=planes||frustumPlanes(vp);
   gl.uniform1f(this.u.uBeltStyle,BELT_STYLES[beltStyle(this.beltStyle)].id);
   gl.uniform1f(this.u.uBeltPhase,beltTravel(race.time));
   gl.uniform1f(this.u.uBeltDetail,mobile||this.resolutionScale<.8?.5:1);
@@ -878,6 +949,39 @@ export class Renderer{
     }
    }
   }
+  // Frentes de onda e fissuras ancoradas à pista, com teste de profundidade.
+  for(const e of events){
+   if(!['quake','tsunami','field','polarity','implosion','boost','whirl'].includes(e.id))continue;
+   const color={quake:[.16,.08,.04],tsunami:[.04,.64,1],field:[.52,.28,1],polarity:[1,.25,.35],implosion:[.92,.18,.82],boost:[.16,1,.58],whirl:[.4,.86,1]}[e.id];
+   const spacing=detail<100?6:3;
+   for(let s=spacing;s<t.length;s+=spacing){
+    const p=t.at(s);
+    if(p.lift||t.tunnelAt(s)||MEGA.includes(t.sectionAt(s)?.type)||Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>54)continue;
+    const k=eventPower(e,s,t.length);
+    if(k<.03)continue;
+    const a=race.time*3-s*.09,phase=(race.time*1.6+s*.22)%1;
+    if(e.id==='tsunami'&&Math.sin(-a)<.45)continue;
+    for(const side of [-1,1]){
+     const x=side*p.width*.4*(e.id==='polarity'?phase:1-phase);
+     const d=e.id==='boost'?phase*spacing:0;
+     const lane=e.id==='whirl'?side*2*Math.cos(a):x;
+     const crack=e.id==='quake',wave=e.id==='tsunami';
+     const lateral=crack?side*p.width*.23:wave?side*p.width*.25:lane;
+     const y=t.ramp(s+d,lateral)+.08;
+     this.draw(this.disc,t.point(s+d,lateral,y),[wave?p.width*.25:crack?p.width*.24:.32*k,1,wave?.6*k:crack?.09:.38*k],color,-Math.atan2(p.nz,p.nx)+(crack?side*.25:0),0,0,.8,upQuat(t.frame(s,lateral).up));
+    }
+   }
+  }
+  const eruption=events.find(e=>e.id==='eruption');
+  if(eruption)for(let s=45;s<t.length;s+=45){
+   const k=eventPower(eruption,s,t.length),p=t.at(s);
+   if(!k||p.lift||t.tunnelAt(s)||MEGA.includes(t.sectionAt(s)?.type)||Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>65)continue;
+   for(let j=0;j<7;j++){
+    const x=(j-3)*p.width/8,h=k*(1.2+.7*Math.sin(race.time*14+j+s));
+    this.draw(this.sphere,t.point(s,x,h/2),[.24,h/2,.24],[1,.22+.08*(j%4),.03],0,0,0,1);
+    this.draw(this.sphere,t.point(s,x,h+.55),[.12,.12,.12],[1,.78,.18],0,0,0,1);
+   }
+  }
   const markers=[];
   for(const original of race.balls){
    let b=finishPose(t,original,race.presentationTime??race.time);
@@ -905,6 +1009,10 @@ export class Renderer{
    // contact behind the roof, even when it projects within screen bounds.
    const onScreen=soundPointVisible(pos,audioFrame,5);
    const nearby=(b.status==='active'||b.coastOpacity>0&&b.v>.15)&&!b.air&&!b.fallPos&&Math.hypot(...sub(pos,this.eye))<48;
+   if(onScreen&&!b.air&&!bt.tunnelAt(b.s)&&(rain||snow)){
+    const v=transform(vp,pos),size=h*RADIUS/(2*v[3]*Math.tan(fov*PI/360));
+    if(v[3]>0&&size>3)marks.push({x:w*(1+v[0]/v[3])/2,y:h*(1-v[1]/v[3])/2,size,wet:Math.min(1,Math.abs(b.v)/9)*(rain+snow)});
+   }
    if(onScreen||nearby){
     const tunnel=bt.tunnelAt(b.s),center=bt.point(b.s,0,0),rel=sub(this.eye,center);
     const inside=!tunnel||(Math.abs(dot(rel,surface.side))<=p.width/2+.3&&dot(rel,surface.up)>=-.2&&dot(rel,surface.up)<5&&Math.abs(dot(rel,surface.forward))<35);
@@ -927,15 +1035,10 @@ export class Renderer{
   // Em tomadas distantes, números se ocultam quando não há espaço. A esfera selecionada tem prioridade.
   const visible=[];markers.sort((a,b)=>Number(b.selected)-Number(a.selected)||a.id-b.id);
   for(const m of markers){if(visible.some(q=>Math.hypot(q.x-m.x,q.y-m.y)<q.r+m.r+3*ratio))continue;visible.push(m);ctx.fillStyle=m.selected?'#f8fbff':'#0b1423da';ctx.beginPath();ctx.arc(m.x,m.y,m.r,0,TAU);ctx.fill();ctx.font='700 '+Math.round((m.selected?12:10)*ratio)+'px system-ui';ctx.fillStyle=m.selected?'#0b1423':'#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(m.id,m.x,m.y+.5)}
-  const event=eventAt(t,race.time);
-  if(event==='blackout'&&race.balls.some(b=>b.id===selected&&trackForBall(t,b).tunnelAt(b.s))){
-   ctx.fillStyle='#02071799';ctx.fillRect(0,0,w,h);
+  if(fx.blackout&&focus&&trackForBall(t,focus).tunnelAt(focus.s)){
+   ctx.fillStyle='rgba(2,7,23,'+.6*fx.blackout+')';ctx.fillRect(0,0,w,h);
   }
-  if(event&&mode!=='preview'&&(event!=='rainItems'||race.battle)){
-   ctx.save();ctx.font='600 '+Math.round(12*ratio)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-   ctx.fillStyle='#081a2adb';ctx.fillRect(w/2-88*ratio,h*.18-12*ratio,176*ratio,24*ratio);
-   ctx.fillStyle='#96f6dc';ctx.fillText(EVENTS[event][0],w/2,h*.18);ctx.restore();
-  }
+  if(events.length)atmosphere(ctx,w,h,ratio,events,fx,race.time,detail,marks);
   this.audioFrame=audioFrame;
   return this.camName;
  }
