@@ -20,11 +20,39 @@ const smooth=x=>x*x*(3-2*x);
 export const PIECE_SPANS={boost:1.45,brake:1.45,fork:5.1,deflector:3.9,jump:4.5,rotor:2.15,gate:1.45,pin:1.15,moving:1.15,chicane:4.2,bumpers:2.65,sweeper:2.45};
 export const POST_HEIGHT=1.18, BEAM_RADIUS=.14, BEAM_BOTTOM=.39, BEAM_TOP=.83, ISLAND_HEIGHT=.88;
 export const OBSTACLE_TYPES=['boost','brake','pin','moving','rotor','gate','deflector','jump','fork','chicane','bumpers','sweeper'];
+export const MODULES={
+ ice:['Gelo','Reduz o controle lateral.'],rubber:['Borracha','Freia as esferas rápidas.'],fan:['Ventilador','Rajadas alternam o lado do empurrão.'],magnet:['Ímã','Atrai as esferas para uma faixa móvel.'],turntable:['Disco giratório','Desvia conforme a posição de entrada.'],spring:['Mola','Impulsiona para cima e para a frente com física avançada.'],conveyor:['Esteiras','Um lado acelera, o outro reduz a velocidade.'],ricochet:['Ricochete','Aumenta o rebote nas paredes.'],pins:['Arena de pinos','Fileiras intercaladas desviam o pelotão.'],maze:['Labirinto','Pinos agrupados alternam a passagem.'],doors:['Portas móveis','Duas fileiras deslizam em sentidos alternados.'],paddle:['Hélice','Quatro pás giram perto do centro.'],wave:['Ondulações','Ondas percorrem a superfície.'],seesaw:['Gangorra','O peso de cada lado inclina o piso.'],suspension:['Ponte suspensa','Oscila lateralmente conforme a carga.'],vortex:['Vórtice','Calha curva com força lateral oscilante.'],elevator:['Elevador','A plataforma sobe e desce sem fila de embarque.'],trap:['Alçapão','Metade do piso se rebaixa em ciclos.'],coaster:['Montanha-russa','Subidas e descidas em sequência.'],drop:['Queda','Rampa íngreme com salto na física avançada.'],
+ pendulum:['Pêndulo','A massa cruza a pista e sobe nas extremidades.'],crusher:['Esmagadores','Dois cilindros descem em fases opostas.'],piston:['Pistões','Empurram a partir das laterais.'],hammers:['Martelos duplos','Dois braços oscilam fora de fase.'],rollers:['Cilindros','Dois pares giram em sentidos opostos.'],pinball:['Pinball','Rebatedores giram rapidamente e devolvem o impacto.'],avalanche:['Avalanche','Uma esfera grande vem na contramão e se recolhe.'],catapult:['Catapulta','Arremessa a esfera na direção da corrida. Requer física avançada.'],cannon:['Canhão de ar','Um jato impulsiona a esfera na saída.'],destiny:['Setor do destino','Cinco faixas trocam de efeito a cada 5 s. Verde acelera, azul mantém, amarelo desvia, vermelho freia e roxo lança.']
+};
+export const EVENTS={wind:['Tempestade','Rajadas laterais por 10 s.'],quake:['Terremoto','Impulsos laterais rápidos por 7 s.'],rain:['Chuva','Reduz a aderência por 12 s.'],snow:['Nevasca','Piso escorregadio por 15 s.'],moon:['Gravidade lunar','Prolonga os saltos por 12 s.'],heavy:['Supergravidade','Acelera a queda durante 8 s.'],field:['Campo magnético','Atrai para o centro por 10 s.'],boost:['Velocidade máxima','Acelera o pelotão por 8 s.'],reverse:['Inversão','Troca as faixas das esteiras especiais por 6 s.'],eruption:['Erupção','Jatos na pista lançam as esferas durante 7 s.'],whirl:['Redemoinho','Desvia as esferas em ondas durante 9 s.'],blackout:['Apagão','Escurece a imagem nos túneis por 8 s.'],rush:['Mecanismos em dobro','Duplica a velocidade dos mecanismos móveis por 10 s.'],rainItems:['Chuva de cápsulas','Repõe as cápsulas coletadas por 5 s no Marble Battle.']};
+export const LIMITS=[0,4,8,12,16,30,50,80];
+export function challengeSettings(raw){
+ const mode=['original','challenge','extreme'].includes(raw?.mode)?raw.mode:'original';
+ const pick=(catalog,list)=>Object.keys(catalog).filter(k=>!Array.isArray(list)||list.includes(k));
+ return {mode,level:clamp(Math.round(+raw?.level)||2,1,7),modules:pick(MODULES,raw?.modules),events:pick(EVENTS,raw?.events??[])};
+}
+export function eventAt(track,time){
+ const c=track.obstacleMix?.challenge;
+ if(!c||c.mode==='original'||!c.events.length||time<10)return '';
+ const i=Math.floor((time-10)/24),id=c.events[(i+(track.layoutSeed>>>0))%c.events.length];
+ if(id==='reverse'&&!track.sections.some(z=>z.type==='conveyor')||!track.advanced&&['moon','heavy','eruption'].includes(id)||id==='blackout'&&!track.tunnels.length&&!track.routes.some(r=>track.config.chaos&&r.feature.style==='chute'))return '';
+ return (time-10)%24<[10,7,12,15,12,8,10,8,6,7,9,8,10,5][Object.keys(EVENTS).indexOf(id)]?id:'';
+}
+// Integra os intervalos em dobro, inclusive ao voltar no replay.
+export function mechanismTime(track,time){
+ const c=track.obstacleMix?.challenge;
+ if(!c||c.mode==='original'||!c.events.includes('rush'))return time;
+ const n=c.events.length,first=(c.events.indexOf('rush')+n-(track.layoutSeed>>>0)%n)%n;
+ const elapsed=Math.max(0,time-10-first*24);
+ return time+10*Math.floor(elapsed/(24*n))+Math.min(10,elapsed%(24*n));
+}
+export const destinyIndex=(z,time,lane)=>(lane+Math.floor((time+z.phase)/5))%5;
 export function obstacleMix(raw){
- if(!raw||typeof raw!=='object'||raw.mode!=='custom')return {mode:'mixed',distribution:'random',counts:{}};
+ const options=raw?.challenge?{challenge:challengeSettings(raw.challenge)}:{};
+ if(!raw||typeof raw!=='object'||raw.mode!=='custom')return {...options,mode:'mixed',distribution:'random',counts:{}};
  let remains=25;const counts={};
  for(const type of OBSTACLE_TYPES){const n=clamp(Math.round(Number(raw.counts?.[type])||0),0,remains);counts[type]=n;remains-=n;}
- return {mode:'custom',distribution:raw.distribution==='uniform'?'uniform':'random',counts};
+ return {...options,mode:'custom',distribution:raw.distribution==='uniform'?'uniform':'random',counts};
 }
 export function resizeObstacleMix(raw,total){
  const mix=obstacleMix(raw);if(mix.mode!=='custom')return mix;
@@ -311,24 +339,29 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
   const u=mod(s,length),z=sectionIndex.get(Math.floor(u/ds));
   return z&&Math.abs(u-z.s)<=z.span?z:undefined;
  };
- if(config.adventureSeed&&config.chaos){
-  const draw=rng(config.adventureSeed^0x5271),intensity=clamp(config.chaos,1,4);
+ const choice=mix.challenge;
+ if(choice?choice.mode!=='original':config.adventureSeed&&config.chaos){
+  const draw=rng((config.adventureSeed||layoutSeed)^0x5271),intensity=choice?.level??clamp(config.chaos,1,4);
   const types=['ice','rubber','fan','magnet','turntable','spring','conveyor','ricochet','pins','maze','doors','paddle','wave','seesaw','suspension','vortex','elevator','trap','coaster','drop'];
   const colors=[[.42,.78,.92],[.47,.15,.09],[.10,.45,.54],[.45,.12,.59],[.14,.43,.35],[.88,.42,.08],[.10,.37,.29],[.59,.18,.36],[.29,.18,.42],[.45,.33,.12],[.13,.32,.59],[.58,.26,.09],[.08,.39,.49],[.48,.32,.22],[.36,.25,.16],[.31,.17,.52],[.14,.56,.74],[.86,.33,.10],[.32,.55,.87],[.75,.21,.34]];
+  types.push(...Object.keys(MODULES).slice(types.length));
   const candidates=[];
-  for(let i=30;i<length*(config.liftStart-.02);i+=4){
+  for(let i=30;i<length*((config.liftStart??.8)-.02);i+=4){
    if(features.some(f=>i>f.start*length-16&&i<(f.end||f.start)*length+16+(f.returnSpan||0)*length))continue;
    if(obstacles.some(o=>Math.abs(i-o.s)<o.span+15)||reserved.some(o=>Math.abs(i-o.s)<16))continue;
-   if([-12,-6,0,6,12].some(d=>Math.abs(at(i+d).curve)>.035||at(i+d).lift))continue;
+   if([-12,-6,0,6,12].some(d=>Math.abs(at(i+d).curve)>.035||at(i+d).lift||at(i+d).escape||at(i+d).boost>0||tunnelAt(i+d)))continue;
    candidates.push({s:i,key:draw()});
   }
-  const bag=types.map((type,i)=>({type,color:colors[i],key:draw()})).sort((a,b)=>a.key-b.key);
+  const bag=types.map((type,i)=>({type,color:colors[i]||[.92,.36,.14],key:draw()})).filter(({type})=>
+   (!choice||choice.modules.includes(type))&&
+   (choice?.mode!=='challenge'||!['wave','seesaw','suspension','vortex','elevator','trap','coaster','drop'].includes(type))&&
+   (advanced||!choice||!['spring','catapult'].includes(type))).sort((a,b)=>a.key-b.key);
   for(const {s} of candidates.sort((a,b)=>a.key-b.key)){
-   if(sections.length>=intensity*4)break;
+   if(!bag.length||sections.length>=LIMITS[intensity])break;
    if(sections.some(z=>Math.abs(z.s-s)<27))continue;
-   const z={...bag[sections.length],s,span:10,phase:draw()*Math.PI*2,rate:1+intensity*.25,fast:draw()<.5?-1:1,x:0,halfWidth:widthAt(s)/2};
+   const z={...bag[sections.length%bag.length],s,span:10,phase:draw()*Math.PI*2,rate:1+intensity*.25,fast:draw()<.5?-1:1,x:0,halfWidth:widthAt(s)/2};
    sections.push(z);
-   if(['pins','maze','doors','paddle'].includes(z.type))devices.push(z);
+   if(['pins','maze','doors','paddle','pendulum','crusher','piston','avalanche','hammers','rollers','pinball'].includes(z.type)){z.device=true;devices.push(z)}
    for(let j=Math.floor((s-10)/ds);j<=Math.floor((s+10)/ds);j++)sectionIndex.set(j,z);
   }
  }
@@ -459,6 +492,24 @@ export function movingPin(o,time){
 }
 // Os mesmos centros e velocidades alimentam a colisão e a malha das peças móveis.
 export function obstaclePosts(o,time){
+ if(o.device){
+  const a=o.phase+time*o.rate,w=o.halfWidth;
+  const post=(s,x,r,v=0,vx=0,y=0)=>({s:o.s+s,x,r,v,vx,y});
+  if(o.type==='pendulum')return [post(0,(w-.9)*Math.sin(a),.65,0,(w-.9)*o.rate*Math.cos(a),1.8*(1-Math.cos(a)))];
+  if(o.type==='crusher')return [-1,1].map(k=>post(k*2,k*.8,.88,0,0,1.35*(1+k*Math.sin(a))));
+  if(o.type==='piston')return [-1,1].map(k=>post(k*2,k*(w-1.35)+.79*Math.sin(a),.52,0,.79*o.rate*Math.cos(a)));
+  if(o.type==='avalanche'){
+   const u=mod(time+o.phase,4)/4;
+   return [post(8-16*u,o.fast*.6,.95,-4,0,Math.max(0,Math.abs(u-.5)-.34)*19)];
+  }
+  if(['hammers','rollers','pinball'].includes(o.type))return [-1,1].flatMap(k=>{
+   const swing=o.type==='hammers',rate=o.rate*(o.type==='pinball'?2:1),q=time*rate+o.phase+k;
+   const angle=swing?1.1*Math.sin(q):q,da=swing?1.1*rate*Math.cos(q):rate;
+   const x=k*(w-2),d=k*3,r=1.12;
+   return [post(d,x,.31),post(d+r*Math.sin(angle),x-k*r*Math.cos(angle),.39,r*da*Math.cos(angle),k*r*da*Math.sin(angle))];
+  });
+ }
+
  if(o.type==='pins'||o.type==='maze'){
   const posts=[];
   for(let i=-2;i<=2;i++){
@@ -504,6 +555,7 @@ export function obstaclePosts(o,time){
 }
 // Barras são sólidos completos, não apenas os pinos nas extremidades.
 export function obstacleBeams(o,posts){
+ if(['hammers','rollers','pinball'].includes(o.type))return [0,2].map(i=>({a:posts[i],b:posts[i+1],r:BEAM_RADIUS,bottom:BEAM_BOTTOM,top:BEAM_TOP}));
  if(o.type==='paddle')return [[0,2],[1,3]].map(([i,j])=>({a:posts[i],b:posts[j],r:BEAM_RADIUS,bottom:BEAM_BOTTOM,top:BEAM_TOP}));
  const pair=o.type==='rotor'?[posts[1],posts[2]]:o.type==='gate'?[posts[0],posts[2]]:o.type==='sweeper'?[posts[0],posts[1]]:null;
  return pair?.every(Boolean)?[{a:pair[0],b:pair[1],r:BEAM_RADIUS,bottom:BEAM_BOTTOM,top:BEAM_TOP}]:[];
@@ -556,7 +608,7 @@ function polygonContact(w,x,z){
  return {kind:'island',distance:inside?-d:d,normal,bottom:a[2]+(c[2]-a[2])*k,top:a[3]+(c[3]-a[3])*k,v:[0,0,0]};
 }
 function worldPost(t,p){
- const point=t.point(p.s,p.x,.018),f=t.at(p.s),k=1-f.curve*p.x;
+ const point=t.point(p.s,p.x,.018+(p.y||0)),f=t.at(p.s),k=1-f.curve*p.x;
  return {center:point,vel:[f.tx*k*p.v+f.nx*p.vx,f.slope*p.v-f.bank*p.vx,f.tz*k*p.v+f.nz*p.vx],r:p.r};
 }
 function cylinderContact(x,z,p,preferred){
@@ -572,10 +624,11 @@ function barContact(x,z,beam,a,b,preferred){
 const poseCache=new WeakMap();
 function pose(t,o,time){
  let map=poseCache.get(t);if(!map){map=new Map();poseCache.set(t,map)}
- const animated=['doors','paddle','moving','rotor','gate','sweeper'].includes(o.type),key=animated?time:0;
+ const animated=o.device||['doors','paddle','moving','rotor','gate','sweeper'].includes(o.type),key=animated?time:0;
  let cached=map.get(o);
  if(cached?.time===key)return cached;
- const posts=obstaclePosts(o,time),world=posts.map(p=>worldPost(t,p));
+ const posts=obstaclePosts(o,mechanismTime(t,time)),world=posts.map(p=>worldPost(t,p));
+ if(eventAt(t,time)==='rush')for(const p of world)p.vel=p.vel.map(v=>2*v);
  cached={time:key,world,bars:obstacleBeams(o,posts).map(beam=>({beam,a:world[posts.indexOf(beam.a)],b:world[posts.indexOf(beam.b)]})),walls:worldWalls(t,o)};
  map.set(o,cached);return cached;
 }
@@ -988,7 +1041,8 @@ export class Race{
   b.v*=Math.exp(-.018*dt);
   b.vx=clamp(b.vx-p.curve*(b.v/effective)**2*dt,-11,11);
   b.s+=b.v*dt/(effective*(p.metric||1));b.x+=b.vx*dt;
-  b.vy-=9.81*dt;
+  const weather=eventAt(this.track,this.time);
+  b.vy-=9.81*dt*(weather==='moon'?.38:weather==='heavy'?1.8:1);
   const ground=t.center(b.s,b.x)[1],height=oldHeight+b.vy*dt-ground;
   if(height>0){b.h=height;return}
   const surfaceRate=(ground-t.center(b.s-b.v*dt/(effective*(p.metric||1)),b.x-b.vx*dt)[1])/dt;
@@ -1008,7 +1062,8 @@ export class Race{
   if(this.state!=='running')return;
   if(dt>STEP+1e-8){const n=Math.ceil(dt/STEP);for(let i=0;i<n&&this.state==='running';i++)this.step(dt/n);return}
   this.time+=dt;
-  const base=this.track,previous=new Map();
+  const base=this.track,previous=new Map(),weather=eventAt(base,this.time);
+  if(weather==='rainItems'&&this.battle)for(const c of this.battle.capsules)if(c.readyAt>this.time)c.readyAt=this.time;
   base.syncPlatforms?.(this.time,this.balls);
   this.battle?.update(this,dt);
   for(let b of this.balls){
@@ -1027,7 +1082,7 @@ export class Race{
    if(t.advanced&&b.air&&!p.lift){this.stepAir(b,dt,p)}
    else {
    b.air=false;b.h=0;b.vy=0;
-   const material=t.surface(b.s,b.x),gripFactor=t.sectionAt?.(b.s)?.type==='ice'?.02:material==='grip'?1.3:material==='polished'?.56:1;
+   const material=t.surface(b.s,b.x),gripFactor=weather==='snow'?.02:weather==='rain'?.34:t.sectionAt?.(b.s)?.type==='ice'?.02:material==='grip'?1.3:material==='polished'?.56:1;
    const gradient=t.gradient(b.s,b.x,p),gravity=surfaceGravity(gradient);
    const grav=gravity.forward,drag=(.045+.0045*b.v*b.v)*(5/b.mass),roll=(.045+.09*b.grip)*(material==='grip'?1.25:material==='polished'?.64:1);
    // Let a slow sphere seek the low side or roll backwards before guides act.
@@ -1107,16 +1162,35 @@ export class Race{
    }
    if(!this.natural&&!runoff&&allowGuide)guideRoute(base,b,dt,this.seed);
    if(t.advanced&&this.mode==='race'&&this.flagsEnabled&&this.yellowUntil[this.sector(b.s)]>this.time&&b.v>12)b.v-=(b.v-12)*dt*1.5;
+   if(weather&&!runoff&&!p.lift){
+    const a=this.time;
+    if(weather==='wind')b.vx+=dt*7*Math.sin(2*a);
+    if(weather==='quake')b.vx+=dt*21*Math.sin(17*a);
+    if(weather==='field')b.vx-=dt*3*b.x;
+    if(weather==='whirl')b.vx+=dt*9*Math.sin(3*a+b.s*.18);
+    if(weather==='boost')b.v+=dt*Math.max(0,20-b.v);
+    if(weather==='eruption'&&t.advanced&&!t.tunnelAt(b.s)&&b.v>2&&mod(b.s,45)+dt*b.v>=45){b.air=true;b.h=.02;b.vy=4;b.jumps++}
+   }
    const z=!b.routeId&&t.sectionAt?.(b.s);
    if(z){
     const d=mod(b.s,t.length)-z.s,u=d/z.span,weight=Math.max(0,1-u*u),a=z.phase+this.time*z.rate;
     const push=dt*weight;
     switch(z.type){
+     case 'destiny': {
+      const lane=clamp(Math.floor((b.x/p.width+.5)*5),0,4),effect=destinyIndex(z,this.time,lane);
+      if(effect===0)b.v+=push*Math.max(0,21-b.v)*3;
+      if(effect===2)b.vx+=push*9*Math.sin(a);
+      if(effect===3&&b.v>4)b.v-=push*(b.v-4)*2;
+      if(effect===4&&d<0&&d+b.v*dt>=0){b.v+=4;if(t.advanced){b.air=true;b.h=.02;b.vy=4;b.jumps++}}
+      break;
+     }
+     case 'cannon': b.v+=push*Math.max(0,23-b.v)*5;break;
+     case 'catapult': if(t.advanced&&d<0&&d+b.v*dt>=0){b.air=true;b.h=.02;b.vy=6;b.v=Math.min(20,b.v+6);b.jumps++}break;
      case 'fan': b.vx+=push*8*Math.sin(a);break;
      case 'magnet': b.vx+=push*clamp((Math.sin(a)*2-b.x)*4,-9,9);break;
      case 'turntable': b.vx+=push*d*z.fast;b.v-=push*b.x*z.fast;break;
      case 'vortex': b.vx+=push*(7*Math.sin(a*2)-3*b.x);b.v+=push*(6-b.v);break;
-     case 'conveyor': b.v+=push*((b.x*z.fast>0?19:4)-b.v)*2;b.vx+=push*3*z.fast;break;
+     case 'conveyor': b.v+=push*((b.x*z.fast*(weather==='reverse'?-1:1)>0?19:4)-b.v)*2;b.vx+=push*3*z.fast;break;
      case 'rubber': if(b.v>4)b.v+=push*(4-b.v)*1.6;break;
      case 'drop':case 'coaster':case 'elevator':case 'trap':
       if(b.v<7)b.v+=dt*(7-b.v)*2.5;

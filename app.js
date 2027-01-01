@@ -1,3 +1,4 @@
+import {MODULES,EVENTS,challengeSettings} from './physics.js';
 import {BELT_STYLES,BELT_DEFAULT,beltPreference,beltStyle} from './belts.js';
 import {RaceAudio,audioSettings,AUDIO_DEFAULTS} from './audio.js';
 import {mountStudio} from './studio-host.js';
@@ -45,15 +46,9 @@ function settingsFrom(raw={}){
 }
 const ADVENTURE_KEY='arena-marble-adventure-seed-v1';
 let previousAdventure=readJSON(ADVENTURE_KEY,null);
-const chaosKey='marble-vale-chaos-v1';
-$('chaosLevel').value=String(readJSON(chaosKey,2));
-$('chaosLevel').onchange=()=>{
- writeJSON(chaosKey,+$('chaosLevel').value);
- toast('Nível salvo. Reinicie o Vale para gerar outro traçado.');
-};
 function freshAdventure(p){
  const seed=nextAdventureSeed(previousAdventure);
- const next=generateAdventure(seed,{chaos:+$('chaosLevel').value,obstacles:p.obstacles,advanced:p.advanced,level:p.competitionLevel,mix:p.obstacleMix});
+ const next=generateAdventure(seed,{chaos:Math.min(4,p.obstacleMix.challenge?.level||readJSON('marble-vale-chaos-v1',2)),obstacles:p.obstacles,advanced:p.advanced,level:p.competitionLevel,mix:p.obstacleMix});
  previousAdventure=seed;writeJSON(ADVENTURE_KEY,seed);return next;
 }
 function buildSelected(id,p,current=null,fresh=false,config=catalog().find(t=>t.id===id)){
@@ -153,7 +148,7 @@ function updateOptions(){
   Object.entries({boost:'rampas aceleradoras',brake:'rampas desaceleradoras',pin:'pinos fixos',moving:'móveis',deflector:'defletores',fork:'bifurcações',jump:'rampas de salto',rotor:'giradores',gate:'portões',chicane:'chicanes',bumpers:'duplas elásticas',sweeper:'braços oscilantes'}).filter(([k])=>counts[k]).map(([k,label])=>counts[k]+' '+label).join(' · '):'Pista livre';
  if(track.speedZones?.length)$('courseInfo').textContent=track.speedZones.length+' rampas longas de aceleração · '+Math.round(track.speedZones.reduce((n,[a,b])=>n+b-a,0))+' m · '+(track.obstacles.length?$('courseInfo').textContent:'sem obstáculos');
  $('routeKey').hidden=!track.obstacles.length&&!track.routes?.length;$('shortcutKey').hidden=!track.routes?.length;
- $('chaosLabel').hidden=track.config.id!==ADVENTURE_ID;
+ $('obstacleTypesBtn').textContent='Obstáculos e desafios'+(track.sections.length?' · '+track.sections.length+' setores':'');
  $('trackName').textContent=track.config.name;const gp=GP_METADATA[track.config.id];$('trackFlag').hidden=!gp;$('trackFlag').textContent=gp?.flag||'';$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.belts.length+' '+(track.belts.length===1?'esteira mecânica':'esteiras mecânicas'))+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos'+(track.placedRandomCount<track.randomCount?' ('+track.placedRandomCount+' de '+track.randomCount+' aleatórios solicitados; limite seguro)':'')+(track.obstacles.some(o=>o.manual)?' ('+track.obstacles.filter(o=>o.manual).length+' fixados no editor)':'');if(track.config.adventureSeed){$('trackMeta').textContent+=' · Traçado '+track.config.adventureSeed+' · '+track.routes.length+' caminhos alternativos';$('courseInfo').textContent+=' · '+track.routes.filter(r=>r.feature.style==='chute').length+' tobogã(s) · '+track.routes.filter(r=>r.feature.style==='boost').length+' ramal(is) acelerado(s)'}$('entryCount').textContent=prefs.driverCount+' inscrições';if(race.battle)$('trackMeta').textContent+=' · '+race.battle.capsules.length/3+' pontos de poder'+(race.battle.capsules.length/3<prefs.battle.rows&&prefs.battle.automatic?' (limite seguro)':'');
 }
 function applyMapVisibility(){$('miniMap').hidden=!prefs.showMap;$('transmissionFooter').classList.toggle('map-off',!prefs.showMap)}
@@ -849,16 +844,76 @@ $('settingsForm').onsubmit=e=>{e.preventDefault();const draft=formSettings();let
  prefs=draft;updateAudioButton();if(prefs.audio.enabled)raceAudio.unlock();if(track!==next){track=next;manual=-1;renderer?.setTrack(track)}let saved=save();createRace();$('settings').close();toast(saved?'Configurações salvas neste navegador.':'Configurações aplicadas; armazenamento indisponível.')};
 $('exportBtn').onclick=()=>{if(!$('settingsForm').reportValidity())return;let blob=new Blob([JSON.stringify({version:4,...formSettings()},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='arena-marble-config.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('importFile').onchange=async e=>{let file=e.target.files[0];if(!file)return;try{if(file.size>100000)throw Error('Arquivo muito grande.');let raw=JSON.parse(await file.text());if(!Array.isArray(raw.drivers)||raw.drivers.length<1||raw.drivers.length>MAX_DRIVERS)throw Error('Esperadas de 1 a 22 esferas.');if(raw.driverCount===undefined&&raw.drivers.length<MAX_DRIVERS)raw.driverCount=raw.drivers.length;let p=settingsFrom(raw);applyForm(p);$('settingsNote').textContent='Configuração importada. Clique em Salvar para aplicar pista, regulamento e esferas.'}catch(err){$('settingsNote').textContent='Não foi possível importar: '+err.message}finally{e.target.value=''}};
+const modeField=$('challengeMode'),levelField=$('chaosLevel');
+const terrainTypes=['seesaw','wave','elevator','suspension','trap','vortex','drop','coaster'];
+function infoTip(parent,name,description){
+ const btn=document.createElement('button'),tip=document.createElement('span');
+ btn.type='button';btn.className='infoTip';btn.textContent='i';btn.setAttribute('aria-label','Sobre '+name);
+ tip.className='tipText';tip.hidden=true;tip.textContent=description;
+ btn.onclick=e=>{e.preventDefault();tip.hidden=!tip.hidden;btn.setAttribute('aria-expanded',String(!tip.hidden))};
+ parent.append(btn,tip);
+}
+function addGroup(root,name,ids,defs){
+ const box=document.createElement('details'),title=document.createElement('summary'),list=document.createElement('div');
+ box.open=!root.children.length;title.textContent=name;box.append(title);root.append(box);
+ const all=document.createElement('button');all.type='button';all.className='button secondary';all.textContent='Marcar / limpar grupo';
+ all.onclick=()=>{const items=[...list.querySelectorAll('input:not(:disabled)')],value=items.some(i=>!i.checked);items.forEach(i=>i.checked=value);refreshChallenges()};
+ box.append(all,list);list.className='module-grid';
+ for(const id of ids){
+  const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input');
+  input.type='checkbox';input.value=id;label.append(input,defs[id][0]);row.append(label);infoTip(row,...defs[id]);list.append(row);
+ }
+}
+addGroup($('moduleList'),'Mecanismos',['pendulum','crusher','piston','hammers','rollers','pinball','avalanche','paddle','doors'],MODULES);
+addGroup($('moduleList'),'Velocidade e trajetórias',['spring','catapult','cannon','conveyor','turntable','destiny','pins','maze'],MODULES);
+addGroup($('moduleList'),'Piso e forças',['ice','rubber','fan','magnet','ricochet'],MODULES);
+addGroup($('moduleList'),'Estruturas · Extreme',terrainTypes,MODULES);
+addGroup($('eventList'),'Clima e forças',['wind','quake','rain','snow','moon','heavy','field','whirl','blackout'],EVENTS);
+addGroup($('eventList'),'Ações coletivas',['boost','reverse','eruption','rush','rainItems'],EVENTS);
+const selectedItems=id=>[...$(id).querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);
+function originalEvents(){return modeField.value==='original'?[...$('eventList').querySelectorAll('input:checked')].map(x=>x.value):selectedItems('eventList')}
+function changePane(id){
+ for(const btn of $('obstacleForm').querySelectorAll('[data-pane]')){
+  const active=btn.dataset.pane===id;btn.setAttribute('aria-pressed',String(active));$(btn.dataset.pane).hidden=!active;
+ }
+}
+for(const btn of $('obstacleForm').querySelectorAll('[data-pane]'))btn.onclick=()=>changePane(btn.dataset.pane);
+function refreshChallenges(){
+ const original=modeField.value==='original';
+ levelField.disabled=original;
+ $('challengeHint').textContent=original?'Somente obstáculos tradicionais. Os módulos e eventos ficam desligados.':(modeField.value==='extreme'?'Inclui estruturas que alteram o piso. ':'Mantém o relevo original. ')+'O número indica o máximo de setores, conforme espaço livre.'+(!prefs.advanced?' Ative a física avançada para saltos.':'');
+ for(const btn of $('obstacleForm').querySelectorAll('[data-pane]'))btn.disabled=original&&btn.dataset.pane!=='classicPane';
+ if(original)changePane('classicPane');
+ for(const item of $('moduleList').querySelectorAll('input'))item.disabled=original||(terrainTypes.includes(item.value)&&modeField.value!=='extreme')||(!prefs.advanced&&['catapult','spring'].includes(item.value));
+ for(const item of $('eventList').querySelectorAll('input'))item.disabled=original||(item.value==='rainItems'&&!prefs.battle.enabled)||(!prefs.advanced&&['moon','heavy','eruption'].includes(item.value))||(item.value==='reverse'&&!selectedItems('moduleList').includes('conveyor'));
+ for(const item of $('eventList').querySelectorAll('input')){
+  const label=item.parentElement;
+  label.lastChild.textContent=EVENTS[item.value][0]+(!original&&item.disabled?(item.value==='reverse'?' · requer esteiras':item.value==='rainItems'?' · requer Battle':' · requer física avançada'):'');
+ }
+ $('challengeSummary').textContent=($('obstacleTotal').value||0)+' obstáculos · '+selectedItems('moduleList').length+' tipos de módulo · '+selectedItems('eventList').length+' eventos';
+}
+$('obstacleForm').addEventListener('change',refreshChallenges);
+infoTip(modeField.parentElement,'Perfil','Original preserva as peças fixas. Desafios adiciona mecanismos e forças. Extreme também permite plataformas móveis.');
+infoTip(levelField.parentElement,'Intensidade','A intensidade limita a quantidade e muda a velocidade dos mecanismos. Não altera o nível de competição.');
+
 // Composição de obstáculos: o total é separado dos tipos, mantendo a escolha exata.
 for(const type of OBSTACLE_TYPES){
- const label=document.createElement('label'),input=document.createElement('input');input.type='number';input.min=0;input.max=25;input.step=1;input.id='obstacleCount-'+type;input.required=true;input.value=0;label.textContent=ELEMENTS[type].name;label.append(input);$('obstacleCounts').append(label);input.oninput=updateObstacleDraft;
+ const label=document.createElement('label'),input=document.createElement('input');input.type='number';input.min=0;input.max=25;input.step=1;input.id='obstacleCount-'+type;input.required=true;input.value=0;label.textContent=ELEMENTS[type].name;label.append(input);infoTip(label,ELEMENTS[type].name,({boost:'Aumenta a velocidade.',brake:'Reduz a velocidade.',pin:'Desvia em um ponto fixo.',moving:'Cruza a pista lateralmente.',rotor:'Barra que gira no centro.',gate:'Abre e fecha uma passagem.',deflector:'Cunha que desvia a trajetória.',jump:'Permite saltar com física avançada.',fork:'Dois lados alternam entre acelerar e frear.',chicane:'Desvios alternados em sequência.',bumpers:'Dois pinos com rebote forte.',sweeper:'Martelo com passagem pelas laterais.'})[type]);$('obstacleCounts').append(label);input.oninput=updateObstacleDraft;
 }
 function updateObstacleDraft(){
  const custom=$('obstacleMode').value==='custom',total=Number($('obstacleTotal').value),sum=OBSTACLE_TYPES.reduce((n,k)=>n+Number($('obstacleCount-'+k).value||0),0);
- $('obstacleCustom').hidden=!custom;$('obstacleCountStatus').textContent=sum+' / '+total+' selecionados';$('obstacleCountStatus').dataset.invalid=String(custom&&sum!==total);$('applyObstacleTypes').disabled=custom&&sum!==total;
+ $('obstacleCustom').hidden=!custom;$('obstacleTotal').readOnly=custom;
+ if(custom)$('obstacleTotal').value=sum;
+ $('obstacleCountStatus').textContent=sum+' / 25 selecionados';$('obstacleCountStatus').dataset.invalid=String(custom&&sum>25);$('applyObstacleTypes').disabled=custom&&sum>25;
+ $('obstacleNote').textContent=custom&&sum>25?'Retire '+(sum-25)+' peças para voltar ao limite.':'';
+ refreshChallenges();
 }
 function fillObstacleCounts(counts){for(const k of OBSTACLE_TYPES)$('obstacleCount-'+k).value=counts[k]||0;updateObstacleDraft()}
 $('obstacleTypesBtn').onclick=()=>{
+ const c=challengeSettings(prefs.obstacleMix.challenge??{mode:track.config.adventureSeed?'extreme':'original',level:track.config.chaos});
+ modeField.value=c.mode;levelField.value=c.level;
+ for(const [root,ids] of [['moduleList',c.modules],['eventList',c.events]])for(const i of $(root).querySelectorAll('input'))i.checked=ids.includes(i.value);
+ changePane('classicPane');
  $('obstacleTotal').value=prefs.obstacles;$('obstacleMode').value=prefs.obstacleMix.mode;$('obstacleDistribution').value=prefs.obstacleMix.distribution;
  fillObstacleCounts(prefs.obstacleMix.counts);$('obstacleNote').textContent='';$('obstacleDialog').showModal();
 };
@@ -870,9 +925,9 @@ $('closeObstacleTypes').onclick=$('cancelObstacleTypes').onclick=()=>$('obstacle
 $('obstacleForm').onsubmit=e=>{
  e.preventDefault();const count=clamp(Math.round(+$('obstacleTotal').value)||0,0,25),counts=Object.fromEntries(OBSTACLE_TYPES.map(k=>[k,Number($('obstacleCount-'+k).value)]));
  if($('obstacleMode').value==='custom'&&Object.values(counts).reduce((a,b)=>a+b,0)!==count)return;
- const previous=prefs;prefs=settingsFrom({...prefs,obstacles:count,obstacleMix:{mode:$('obstacleMode').value,distribution:$('obstacleDistribution').value,counts}});
+ const previous=prefs;prefs=settingsFrom({...prefs,obstacles:count,obstacleMix:{challenge:{mode:modeField.value,level:+levelField.value,modules:[...$('moduleList').querySelectorAll('input:checked')].map(x=>x.value),events:originalEvents()},mode:$('obstacleMode').value,distribution:$('obstacleDistribution').value,counts}});
  if(!setTrack(prefs.track)){prefs=previous;updateOptions();$('obstacleNote').textContent='Não foi possível distribuir nesta pista.';return}
- $('obstacleDialog').close();toast(track.placedRandomCount+' de '+count+' obstáculos aleatórios posicionados'+(track.placedRandomCount<count?' · limite de espaço seguro':''));
+ $('obstacleDialog').close();toast(track.sections.length+' setores especiais · '+track.placedRandomCount+' de '+count+' obstáculos posicionados'+(track.placedRandomCount<count?' · limite de espaço seguro':''));
 };
 function fillBattleForm(raw){
  const p=battleSettings(raw);$('battleEnabled').checked=p.enabled;$('battleAutomatic').checked=p.automatic;$('battleRows').value=p.rows;$('battleDistribution').value=p.distribution;$('battleRespawn').value=p.respawn;$('battleCooldown').value=p.cooldown;$('battleStrategy').value=Math.round(p.strategy*100);$('battleBalanced').checked=p.balanced;$('battleDiscard').checked=p.discard;$('battleVisual').checked=p.visual;$('battleReveal').checked=p.reveal;$('battlePortalSeconds').value=p.portalSeconds;$('battleSound').checked=p.sound;

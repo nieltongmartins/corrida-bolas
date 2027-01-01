@@ -1,3 +1,4 @@
+import {mechanismTime,eventAt,EVENTS,destinyIndex} from './physics.js';
 import {BELT_STYLES,BELT_DEFAULT,beltStyle,beltTravel,beltZones,planTrackSupports} from './belts.js';
 import {soundPointVisible} from './audio.js';
 import {trackForBall,junctionOpen,ROUTE_WIDTH,routeDeckClip,separatedRoute,routeSupportClear} from './routes.js';
@@ -738,6 +739,13 @@ export class Renderer{
   for(const z of t.sections||[]){
    const p=t.at(z.s),a=z.phase+race.time*z.rate;
    if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>range.visibility+20)continue;
+   if(z.type==='destiny'){
+    const colors=[[.09,.94,.43],[.1,.48,1],[1,.8,.08],[1,.15,.12],[.75,.14,.95]];
+    for(let i=0;i<5;i++)for(const d of [-5,0,5]){
+     const x=(i-2)*t.widthAt(z.s+d)/5;
+     this.draw(this.disc,t.point(z.s+d,x,.08),[p.width*.085,1,.7],colors[destinyIndex(z,race.time,i)],0,0,0,.9,upQuat(t.frame(z.s+d,x).up));
+    }
+   }
    if(z.type==='turntable'){
     this.draw(this.disc,t.point(z.s,0,.07),[3,1,3],z.color,0,0,0,.2,upQuat(t.frame(z.s).up));
     for(let k=0;k<4;k++){
@@ -784,7 +792,7 @@ export class Renderer{
    }
   }
   for(const o of [...t.obstacles,...(t.devices||[])]){
-   const posts=obstaclePosts(o,race.time);
+   const posts=obstaclePosts(o,mechanismTime(t,race.time));
    const tint=o.color|| (o.type==='moving'?[1,.31,.93]:o.type==='rotor'?[.98,.45,.08]:o.type==='gate'?[.16,.68,1]:o.type==='bumpers'?[.72,.32,.94]:o.type==='sweeper'?[.98,.22,.19]:[1,.72,.12]);
    for(const beam of obstacleBeams(o,posts)){
     const h=(beam.top+beam.bottom)/2,p=t.point(beam.a.s,beam.a.x,h),q=t.point(beam.b.s,beam.b.x,h),delta=sub(q,p),length=Math.hypot(...delta),dir=norm(delta);
@@ -792,7 +800,10 @@ export class Renderer{
     const raw=[0,-dir[2],dir[1],1+dir[0]],len=Math.hypot(...raw),quat=len>1e-6?raw.map(v=>v/len):[0,1,0,0];
     this.draw(this.beam,p.map((v,i)=>(v+q[i])/2),[length,beam.top-beam.bottom,beam.r*2],tint,0,0,0,.12,quat);
    }
-   for(const p of posts)this.draw(this.post,t.point(p.s,p.x,.018),[p.r,1,p.r],tint,0,0,0,.45);
+   for(const p of posts){
+    if(o.type==='avalanche')this.draw(this.sphere,t.point(p.s,p.x,p.r+p.y),[p.r,p.r,p.r],tint);
+    else this.draw(this.post,t.point(p.s,p.x,.018+(p.y||0)),[p.r,1,p.r],tint,0,0,0,.45);
+   }
   }
   if(race.battle){
    for(const c of [...race.battle.capsules,...(race.battle.drops||[])]){
@@ -903,6 +914,15 @@ export class Renderer{
   // Em tomadas distantes, números se ocultam quando não há espaço. A esfera selecionada tem prioridade.
   const visible=[];markers.sort((a,b)=>Number(b.selected)-Number(a.selected)||a.id-b.id);
   for(const m of markers){if(visible.some(q=>Math.hypot(q.x-m.x,q.y-m.y)<q.r+m.r+3*ratio))continue;visible.push(m);ctx.fillStyle=m.selected?'#f8fbff':'#0b1423da';ctx.beginPath();ctx.arc(m.x,m.y,m.r,0,TAU);ctx.fill();ctx.font='700 '+Math.round((m.selected?12:10)*ratio)+'px system-ui';ctx.fillStyle=m.selected?'#0b1423':'#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(m.id,m.x,m.y+.5)}
+  const event=eventAt(t,race.time);
+  if(event==='blackout'&&race.balls.some(b=>b.id===selected&&trackForBall(t,b).tunnelAt(b.s))){
+   ctx.fillStyle='#02071799';ctx.fillRect(0,0,w,h);
+  }
+  if(event&&mode!=='preview'&&(event!=='rainItems'||race.battle)){
+   ctx.save();ctx.font='600 '+Math.round(12*ratio)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+   ctx.fillStyle='#081a2adb';ctx.fillRect(w/2-88*ratio,h*.18-12*ratio,176*ratio,24*ratio);
+   ctx.fillStyle='#96f6dc';ctx.fillText(EVENTS[event][0],w/2,h*.18);ctx.restore();
+  }
   this.audioFrame=audioFrame;
   return this.camName;
  }

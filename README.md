@@ -1,3 +1,9 @@
+## V1.14.0 — Obstáculos e desafios em todos os circuitos
+
+Em Controle de prova → Obstáculos e desafios, escolha Original para manter só as peças tradicionais e fixas, Desafios para adicionar mecanismos ou Extreme para habilitar também plataformas e relevos locais. Os limites de 4, 8, 12, 16, 30, 50 e 80 setores dependem do espaço seguro, independentemente das 25 peças tradicionais. As quantidades manuais são somadas pelo painel. Toque no i para detalhes de cada item.
+
+A seleção inclui 30 tipos de módulo e 14 eventos temporários. A configuração acompanha o sorteio e o descritor de TV. O setor do destino troca os efeitos de cinco faixas a cada cinco segundos. A chuva de cápsulas repõe os pontos do Marble Battle. O apagão atenua a imagem no túnel. Esses efeitos são adaptações ao motor atual. O traçado-base continua preservado, sem loop vertical, roda-gigante nem seis ramais simultâneos.
+
 ## V1.13.0 — Vale das Encruzilhadas
 
 Em Controle de prova, selecione o Vale, escolha Moderada, Aventura, Caótica ou Insana e reinicie. O nível fica salvo no navegador para a próxima geração. Os limites são 4, 8, 12 e 16 setores especiais, conforme espaço livre, além das peças habituais. O nível de competição continua independente.
