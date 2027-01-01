@@ -132,6 +132,12 @@ function terrain(track,program=false){
  let strip=(i,x1,x2,y,c)=>{let lo=Math.min(x1,x2),hi=Math.max(x1,x2),q=t.widthAt((i+1)*step)/t.widthAt(i*step);m.quad(point(i,lo,y),point(i,hi,y),point(i+1,hi*q,y),point(i+1,lo*q,y),c)};
  for(let i=0;i<n;i++){
   let p=t.at(i*step),material=t.surface(i*step,0),deck=material==='grip'?[.29,.30,.32]:material==='polished'?[.17,.22,.27]:asphalt;
+  const section=t.sectionAt?.(i*step);
+  if(section){
+   const d=i*step-section.s;
+   deck=section.color.map(v=>v*(Math.abs(d)>9||Math.abs(d%3)<.32?1:.58));
+   if(section.type==='conveyor')strip(i,0,p.width/2,.018,[.71,.28,.08]);
+  }else if(t.config.chaos&&t.tunnelAt(i*step))deck=[.045,.054,.083];
   const W=p.width,W2=t.widthAt((i+1)*step);
   // Long powered sectors use the existing road mesh, with a smooth teal
   // material transition. No additional collision geometry or per-frame mesh.
@@ -240,13 +246,13 @@ function terrain(track,program=false){
  for(const zone of t.tunnels){
   const [a,b]=zone.map(u=>u*t.length);
   for(let s=a;s<b;s+=.75){
-   const e=Math.min(b,s+.75),rib=Math.floor((s-a)/.75)%9===0;
+   const dark=t.config.chaos>0,e=Math.min(b,s+.75),rib=Math.floor((s-a)/.75)%9===0;
    const q=t.widthAt(s)/WIDTH,r=t.widthAt(e)/WIDTH;const face=(x,h,y,k,c)=>m.quad(t.point(s,x*q,h),t.point(e,x*r,h),t.point(e,y*r,k),t.point(s,y*q,k),c);
-   face(-4,5,4,5,rib?[.36,.41,.49]:[.18,.22,.29]);
+   face(-4,5,4,5,dark?[.025,.03,.06]:rib?[.36,.41,.49]:[.18,.22,.29]);
    for(const j of [-1,1]){
-    face(j*4,0,j*4,5,rib?[.5,.57,.64]:[.24,.29,.37]);
+    face(j*4,0,j*4,5,dark?[.04,.05,.09]:rib?[.5,.57,.64]:[.24,.29,.37]);
     face(j*3.95,1,j*3.95,1.18,[1,.58,.09]);
-    face(j*2.7,4.94,j*2.98,4.94,[.8,.97,1]);
+    if(!dark||rib)face(j*2.7,4.94,j*2.98,4.94,[.8,.97,1]);
     if(rib)m.box(t.point(s,j*3.89*q,2.5),[.24,5,.24],[.66,.73,.8]);
    }
   }
@@ -386,6 +392,14 @@ function terrain(track,program=false){
    // The chute is a real lowered channel with open roof ribs and a mouth:
    // spheres keep their position and roll continuously to the rejoin.
    const separate=!junctionOpen(track,s,route.feature.side)&&!junctionOpen(track,u,route.feature.side);
+   if(chute&&track.config.chaos&&separate&&rt.tunnelAt(s)){
+    for(const side of [-1,1]){
+     const x=half*side;
+     m.quad(pt(s,x,.76),pt(u,x,.76),pt(u,x,4.8),pt(s,x,4.8),[.06,.09,.13]);
+     m.quad(pt(s,x*.99,1),pt(u,x*.99,1),pt(u,x*.99,1.12),pt(s,x*.99,1.12),[.94,.46,.08]);
+    }
+    m.quad(pt(s,-half,4.8),pt(u,-half,4.8),pt(u,half,4.8),pt(s,half,4.8),k%15?[.035,.045,.09]:[.38,.62,.79]);
+   }
    if(chute&&!separatedRoute(route.feature)&&separate&&k%9===0&&s<route.start+route.span*.76){
     const end=Math.min(u,route.end);
     for(const side of [-1,1]){
@@ -521,6 +535,11 @@ export function televisionView(t,race,plan,aspect=1,previousDirection=null,dt=0)
   return {eye,target:t.point(s,front.x||0,.8),direction:null,fov:53,zone:'finish',name:'Bandeirada · '+front.name};
  }
  if(balls.some(b=>trackForBall(t,b).tunnelAt(b.s,7))){
+  const inside=balls.find(b=>trackForBall(t,b).tunnelAt(b.s,7));
+  if(inside.routeId){
+   const rt=trackForBall(t,inside),focus=ballCenter(rt,inside);
+   return {...tunnelView(rt,[inside],[focus],focus,aspect),target:focus,zone:'tunnel',name:'Galeria · '+inside.name};
+  }
   const view=tunnelView(t,balls,points,target,aspect);
   return {...view,target,zone:'tunnel',name:'Túnel · '+name};
  }
@@ -609,7 +628,7 @@ export class Renderer{
   this.forkBuffers=mesh.forkMeshes.map(({o,variants})=>{const p=t.at(o.s);return {o,x:p.x,z:p.z,variants:variants.map(m=>({...this.buffer(m),bounds:meshBounds(m)}))}});
   this.beltBuffers=[...mesh.beltMesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z,bounds:meshBounds(m)}));
   this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.fixedState=null;this.director.reset();this.tvDirection=null}
- dispose(){for(const b of [...(this.static||[]),...(this.beltBuffers||[]),...(this.forkBuffers||[]).flatMap(f=>f.variants),this.sphere,this.post,this.beam,this.disc,this.ring,...this.powerGlyphs.values()])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
+ dispose(){for(const b of [...(this.static||[]),...(this.beltBuffers||[]),...(this.forkBuffers||[]).flatMap(f=>f.variants),this.platformBuffer,this.sphere,this.post,this.beam,this.disc,this.ring,...this.powerGlyphs.values()])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
  draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0,quat=[0,0,0,1]){let gl=this.gl,u=this.u;if(this.boundMesh!==mesh.b){this.boundMesh=mesh.b;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);this.attribs.forEach((loc,i)=>gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12));}
  gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
  drawPowerGlyph(symbol,pos,size,tint){
@@ -688,6 +707,7 @@ export class Renderer{
   return view.fov;
  }
  render(race,mode,selected,manual,dt,showLabels=true){
+  this.track.syncPlatforms?.(race.time,race.balls);
   let gl=this.gl,canvas=this.canvas;
   const mobile=window.matchMedia('(max-width: 760px), (pointer: coarse)').matches,targetRatio=Math.min(window.devicePixelRatio||1,this.programPerformance?1:this.previewPriority?.8:mobile?1.25:1.6);
   this.frameEMA=this.frameEMA===undefined?dt:this.frameEMA*.94+dt*.06;
@@ -715,9 +735,57 @@ export class Renderer{
    if(Math.hypot(f.x-this.eye[0],f.z-this.eye[2])<range.visibility+12&&inFrustum(m.bounds,beltPlanes))this.draw(m);
   }
   gl.uniform1f(this.u.uStatic,0);
-  for(const o of t.obstacles){
+  for(const z of t.sections||[]){
+   const p=t.at(z.s),a=z.phase+race.time*z.rate;
+   if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>range.visibility+20)continue;
+   if(z.type==='turntable'){
+    this.draw(this.disc,t.point(z.s,0,.07),[3,1,3],z.color,0,0,0,.2,upQuat(t.frame(z.s).up));
+    for(let k=0;k<4;k++){
+     const angle=z.fast*a+k*PI/2;
+     this.draw(this.disc,t.point(z.s+2.35*Math.cos(angle),2.35*Math.sin(angle),.12),[.24,1,.24],[1,.82,.38]);
+    }
+   }
+   if(z.type==='fan'||z.type==='magnet'){
+    for(const side of [-1,1]){
+     const pos=t.point(z.s,side*(p.width/2+.65),1.18);
+     this.draw(this.beam,pos,[.7,1.9,.7],side===1?[.97,.32,.26]:[.2,.52,.94]);
+     if(z.type==='fan')for(const k of [0,PI/2])this.draw(this.beam,[pos[0],pos[1]+1,pos[2]],[2.1,.23,.2],[.85,.9,.95],0,0,0,.12,[0,0,Math.sin(3*a+k/2),Math.cos(3*a+k/2)]);
+    }
+   }
+  }
+  if(t.platforms?.length){
+   const mesh=new Mesh();
+   for(const z of t.platforms){
+    const p=t.at(z.s);
+    if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>range.visibility+20)continue;
+    const cols=z.type==='trap'||z.type==='vortex'?10:2;
+    const row=s=>Array.from({length:cols+1},(_,i)=>{
+     const x=(i/cols-.5)*t.widthAt(s);
+     return t.point(s,x,t.ramp(s,x)+.045);
+    });
+    let last=row(z.s-10);
+    for(let j=1;j<=48;j++){
+     const next=row(z.s-10+j*20/48),c=z.color.map(v=>v*(j%6===0?1:.68));
+     for(let i=0;i<cols;i++)mesh.quad(last[i],last[i+1],next[i+1],next[i],c);
+     for(const i of [0,cols]){
+      const up=p=>[p[0],p[1]+.83,p[2]],down=p=>[p[0],p[1]-t.ramp(z.s-10+j*20/48,0)-.1,p[2]];
+      mesh.quad(last[i],next[i],up(next[i]),up(last[i]),j%4<2?[.9,.32,.12]:[.87,.9,.93]);
+      mesh.quad(last[i],next[i],down(next[i]),down(last[i]),[.15,.19,.23]);
+     }
+     last=next;
+    }
+   }
+   if(mesh.a.length){
+    this.platformBuffer??={b:gl.createBuffer()};
+    gl.bindBuffer(gl.ARRAY_BUFFER,this.platformBuffer.b);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mesh.a),gl.DYNAMIC_DRAW);
+    this.platformBuffer.n=mesh.a.length/9;this.boundMesh=null;
+    this.draw(this.platformBuffer);
+   }
+  }
+  for(const o of [...t.obstacles,...(t.devices||[])]){
    const posts=obstaclePosts(o,race.time);
-   const tint=o.type==='moving'?[1,.31,.93]:o.type==='rotor'?[.98,.45,.08]:o.type==='gate'?[.16,.68,1]:o.type==='bumpers'?[.72,.32,.94]:o.type==='sweeper'?[.98,.22,.19]:[1,.72,.12];
+   const tint=o.color|| (o.type==='moving'?[1,.31,.93]:o.type==='rotor'?[.98,.45,.08]:o.type==='gate'?[.16,.68,1]:o.type==='bumpers'?[.72,.32,.94]:o.type==='sweeper'?[.98,.22,.19]:[1,.72,.12]);
    for(const beam of obstacleBeams(o,posts)){
     const h=(beam.top+beam.bottom)/2,p=t.point(beam.a.s,beam.a.x,h),q=t.point(beam.b.s,beam.b.x,h),delta=sub(q,p),length=Math.hypot(...delta),dir=norm(delta);
     // Orientação tridimensional da barra, inclusive sobre pista inclinada.
