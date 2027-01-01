@@ -1,4 +1,4 @@
-import {MODULES,EVENTS,challengeSettings} from './physics.js';
+import {MEGA,CHAOS_ZONES,MODULES,EVENTS,challengeSettings} from './physics.js';
 import {BELT_STYLES,BELT_DEFAULT,beltPreference,beltStyle} from './belts.js';
 import {RaceAudio,audioSettings,AUDIO_DEFAULTS} from './audio.js';
 import {mountStudio} from './studio-host.js';
@@ -845,7 +845,7 @@ $('settingsForm').onsubmit=e=>{e.preventDefault();const draft=formSettings();let
 $('exportBtn').onclick=()=>{if(!$('settingsForm').reportValidity())return;let blob=new Blob([JSON.stringify({version:4,...formSettings()},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='arena-marble-config.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('importFile').onchange=async e=>{let file=e.target.files[0];if(!file)return;try{if(file.size>100000)throw Error('Arquivo muito grande.');let raw=JSON.parse(await file.text());if(!Array.isArray(raw.drivers)||raw.drivers.length<1||raw.drivers.length>MAX_DRIVERS)throw Error('Esperadas de 1 a 22 esferas.');if(raw.driverCount===undefined&&raw.drivers.length<MAX_DRIVERS)raw.driverCount=raw.drivers.length;let p=settingsFrom(raw);applyForm(p);$('settingsNote').textContent='Configuração importada. Clique em Salvar para aplicar pista, regulamento e esferas.'}catch(err){$('settingsNote').textContent='Não foi possível importar: '+err.message}finally{e.target.value=''}};
 const modeField=$('challengeMode'),levelField=$('chaosLevel');
-const terrainTypes=['seesaw','wave','elevator','suspension','trap','vortex','drop','coaster'];
+const terrainTypes=[...MEGA,'seesaw','wave','elevator','suspension','trap','vortex','drop','coaster'];
 function infoTip(parent,name,description){
  const btn=document.createElement('button'),tip=document.createElement('span');
  btn.type='button';btn.className='infoTip';btn.textContent='i';btn.setAttribute('aria-label','Sobre '+name);
@@ -864,10 +864,13 @@ function addGroup(root,name,ids,defs){
   input.type='checkbox';input.value=id;label.append(input,defs[id][0]);row.append(label);infoTip(row,...defs[id]);list.append(row);
  }
 }
+addGroup($('moduleList'),'Megaestruturas · Extreme',MEGA,MODULES);
 addGroup($('moduleList'),'Mecanismos',['pendulum','crusher','piston','hammers','rollers','pinball','avalanche','paddle','doors'],MODULES);
 addGroup($('moduleList'),'Velocidade e trajetórias',['spring','catapult','cannon','conveyor','turntable','destiny','pins','maze'],MODULES);
 addGroup($('moduleList'),'Piso e forças',['ice','rubber','fan','magnet','ricochet'],MODULES);
-addGroup($('moduleList'),'Estruturas · Extreme',terrainTypes,MODULES);
+addGroup($('moduleList'),'Zonas de caos',Object.keys(CHAOS_ZONES),MODULES);
+addGroup($('eventList'),'Catástrofes',['solar','implosion','polarity','tsunami'],EVENTS);
+addGroup($('moduleList'),'Estruturas · Extreme',terrainTypes.filter(id=>!MEGA.includes(id)),MODULES);
 addGroup($('eventList'),'Clima e forças',['wind','quake','rain','snow','moon','heavy','field','whirl','blackout'],EVENTS);
 addGroup($('eventList'),'Ações coletivas',['boost','reverse','eruption','rush','rainItems'],EVENTS);
 const selectedItems=id=>[...$(id).querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);
@@ -929,7 +932,31 @@ $('obstacleForm').onsubmit=e=>{
  if(!setTrack(prefs.track)){prefs=previous;updateOptions();$('obstacleNote').textContent='Não foi possível distribuir nesta pista.';return}
  $('obstacleDialog').close();toast(track.sections.length+' setores especiais · '+track.placedRandomCount+' de '+count+' obstáculos posicionados'+(track.placedRandomCount<count?' · limite de espaço seguro':''));
 };
+for(const preset of ['apocalypsePreset','megaPreset']){
+ $(preset).onclick=()=>{
+  const all=preset==='apocalypsePreset';
+  modeField.value='extreme';levelField.value=all?'7':'2';
+  for(const item of $('moduleList').querySelectorAll('input'))item.checked=all||MEGA.includes(item.value);
+  for(const item of $('eventList').querySelectorAll('input'))item.checked=all;
+  $('obstacleMode').value='mixed';$('obstacleTotal').value=all?'4':'0';
+  updateObstacleDraft();changePane('modulePane');
+  $('moduleList').firstElementChild.open=true;
+  $('challengeHint').textContent=all?'Todos os tipos e eventos compatíveis. Até 80 setores e 4 obstáculos tradicionais.':'Até 8 megaestruturas, sem eventos ou obstáculos aleatórios tradicionais.';
+ };
+}
+$('enablePowers').onclick=()=>{
+ $('battleEnabled').checked=true;
+ for(const [id,p] of Object.entries(POWERS)){
+  $('power-'+id+'-enabled').checked=true;
+  if(+$('power-'+id+'-weight').value===0)$('power-'+id+'-weight').value=p.weight;
+ }
+};
+$('findPower').oninput=()=>{
+ const clean=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ for(const row of $('powerConfig').children)row.style.display=clean(row.firstChild.textContent).includes(clean($('findPower').value))?'':'none';
+};
 function fillBattleForm(raw){
+ $('findPower').value='';
  const p=battleSettings(raw);$('battleEnabled').checked=p.enabled;$('battleAutomatic').checked=p.automatic;$('battleRows').value=p.rows;$('battleDistribution').value=p.distribution;$('battleRespawn').value=p.respawn;$('battleCooldown').value=p.cooldown;$('battleStrategy').value=Math.round(p.strategy*100);$('battleBalanced').checked=p.balanced;$('battleDiscard').checked=p.discard;$('battleVisual').checked=p.visual;$('battleReveal').checked=p.reveal;$('battlePortalSeconds').value=p.portalSeconds;$('battleSound').checked=p.sound;
  const root=$('powerConfig');root.replaceChildren();
  for(const [id,def] of Object.entries(POWERS)){
