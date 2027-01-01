@@ -29,7 +29,7 @@ try{
  await q('shufflePowers').click();
  assert(await page.evaluate(()=>JSON.parse(localStorage.getItem('arena-marble-racing-v1')).battle.layoutSeed>0));
  await q('settingsBtn').click();await page.locator('#battleSettingsPanel summary').click();
- assert.equal(await page.locator('.power-config-row').count(),29);assert(await q('battleReveal').isChecked());assert(await q('battleDiscard').isChecked());await q('battleDiscard').uncheck();await q('battleReveal').uncheck();await q('battlePortalSeconds').fill('7');await q('battleRows').fill('6');await q('battleRespawn').fill('4');await q('power-freeze-enabled').uncheck();
+ assert.equal(await page.locator('.power-config-row').count(),51);assert(await q('battleReveal').isChecked());assert(await q('battleDiscard').isChecked());await q('battleDiscard').uncheck();await q('battleReveal').uncheck();await q('battlePortalSeconds').fill('7');await q('battleRows').fill('6');await q('battleRespawn').fill('4');await q('power-freeze-enabled').uncheck();
  assert(await page.locator('#settingsForm').evaluate(el=>el.checkValidity()));await page.locator('#settingsForm button[type=submit]').click();await q('settings').waitFor({state:'hidden'});
  await page.reload();await page.waitForFunction(()=>document.querySelectorAll('#leaderboard tr').length===22);
  assert.equal(await q('battleQuick').inputValue(),'battle');assert.equal(await q('courseInfo').innerText(),'25 rampas aceleradoras');
@@ -93,5 +93,5 @@ try{
  await page.waitForFunction(()=>document.querySelector('#filmInfo').textContent.startsWith('P3 ·'));
  await page.screenshot({path:'screenshots/replay-mobile.png'});
  await q('filmClose').click();
- assert.deepEqual(errors,[]);console.log('Marble Battle: desktop/celular, WebGL, composição, 29 poderes, HUD, persistência e início da corrida OK');
+ assert.deepEqual(errors,[]);console.log('Marble Battle: desktop/celular, WebGL, composição, 51 poderes, HUD, persistência e início da corrida OK');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
