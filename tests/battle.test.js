@@ -13,8 +13,8 @@ function make(settings={},count=3){
  const r=new Race(t,defaultDrivers(),{laps:1,driverCount:count,competitionLevel:'arcade',battle:{enabled:true,...settings}});
  r.state='running';r.time=1;r.balls.forEach((b,i)=>Object.assign(b,{status:'active',s:34-i*2,x:0,v:8}));return r;
 }
-test('29 poderes; padrões compatíveis, sorteio determinístico e ajustes sanitizados',()=>{
- assert.equal(Object.keys(POWERS).length,29);assert.equal(battleSettings().enabled,false);
+test('51 poderes; padrões compatíveis, sorteio determinístico e ajustes sanitizados',()=>{
+ assert.equal(Object.keys(POWERS).length,51);assert.equal(battleSettings().enabled,false);
  const r=make(),other=make();assert.deepEqual(Array.from({length:50},()=>r.battle.drawPower(3,3)),Array.from({length:50},()=>other.battle.drawPower(3,3)));
  const config=battleSettings({rows:88,respawn:0,powers:{freeze:{duration:999}}});
  assert.equal(config.rows,24);assert.equal(config.respawn,1);assert.equal(config.powers.freeze.duration,1.5);
@@ -32,7 +32,7 @@ test('três cápsulas por ponto, coleta no cruzamento, reposição e limite de d
  r.pause();r.step(3);assert.equal(r.time,12);r.reset('race');assert.equal(r.battle.capsules[0].readyAt,0);assert.equal(r.balls[0].battle.inventory.length,0);
  r.reset('qual');assert.equal(r.battle,null);r.reset('test');assert.equal(r.battle,null);
 });
-test('todos os 29 poderes são utilizáveis e consomem exatamente um espaço',()=>{
+test('todos os 51 poderes são utilizáveis e consomem exatamente um espaço',()=>{
  for(const id of Object.keys(POWERS)){
   const r=make(),b=r.balls[1],sys=r.battle;b.battle.inventory=[id,'turbo'];r.balls[0].battle.inventory=['shield'];
   assert(sys.use(r,b,id,sys.context(r,b,r.balls)),id);
@@ -334,4 +334,19 @@ test('inversor busca adversário distante, mas conserva a regra da mesma volta',
  a.s=250;b.s=34;b.battle.inventory=['rivalSwap'];
  a.laps=1;assert.equal(sys.aim(b,'rivalSwap',sys.context(r,b,r.balls),r.time),null);
  a.laps=0;assert(sys.use(r,b,'rivalSwap',sys.context(r,b,r.balls)));assert(sys.projectiles[0].range>216);
+});
+
+test('Pelotão em trilhos Extreme mantém coordenadas válidas e sai pelo outro lado',()=>{
+ for(const type of ['infernoLoop','helix','skyArch','rift']){
+  const t=makeTrack(base,7,0,true,'arcade',{challenge:{mode:'extreme',modules:[type]}});
+  const s=t.sections[0].s;
+  const r=new Race(t,defaultDrivers(),{driverCount:6,competitionLevel:'arcade'});
+  r.state='running';
+  r.balls.forEach((b,i)=>Object.assign(b,{s:s-11-2*Math.floor(i/2),x:i%2?1:-1,v:12,status:'active',progressMark:s-15}));
+  for(let i=0;i<1800&&r.balls.some(b=>b.s<s+11);i++){
+   r.step();
+   for(const b of r.balls)assert(t.center(b.s,b.x).every(Number.isFinite),type);
+  }
+  for(const b of r.balls)assert(b.s>s+10,type+' '+(b.s-s));
+ }
 });
