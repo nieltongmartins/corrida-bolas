@@ -1,3 +1,11 @@
+## V1.15.0 — Apocalipse total
+
+Em **Controle de prova → Obstáculos e desafios**, escolha **Apocalipse total** e clique em **Aplicar**. O atalho seleciona Extreme, intensidade Impossível, quatro obstáculos tradicionais e todos os tipos compatíveis. O primeiro setor disponível recebe uma megaestrutura. Os 51 módulos são opções para o sorteio. O número instalado depende dos trechos livres. Os 18 eventos se alternam durante a prova.
+
+**Só megaestruturas** sorteia até oito setores entre Looping infernal, Espiral orbital, Abismo duplo e Arco celeste. Para testar uma estrutura específica, deixe apenas ela marcada em Módulos. Nos trechos magnéticos as esferas ficam presas ao piso. A distância no ranking segue o circuito original, enquanto a velocidade considera a extensão da curva em 3D. O Abismo duplo separa as faixas por altura e dá impulso extra ao caminho elevado.
+
+Em **Configurações → Marble Battle**, use **Ativar os 51 poderes** e salve. O botão também restaura o peso padrão dos poderes com peso zero. A busca aceita símbolos ou nomes sem acentos. Os novos ataques de proximidade atingem o primeiro rival à frente no mesmo ramal em até 18 m ou, na ausência dele, o de trás. Escudos e reflexão continuam funcionando.
+
 ## V1.14.0 — Obstáculos e desafios em todos os circuitos
 
 Em Controle de prova → Obstáculos e desafios, escolha Original para manter só as peças tradicionais e fixas, Desafios para adicionar mecanismos ou Extreme para habilitar também plataformas e relevos locais. Os limites de 4, 8, 12, 16, 30, 50 e 80 setores dependem do espaço seguro, independentemente das 25 peças tradicionais. As quantidades manuais são somadas pelo painel. Toque no i para detalhes de cada item.

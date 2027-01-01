@@ -1,4 +1,4 @@
-import {mechanismTime,eventAt,EVENTS,destinyIndex} from './physics.js';
+import {MEGA,CHAOS_ZONES,mechanismTime,eventAt,EVENTS,destinyIndex} from './physics.js';
 import {BELT_STYLES,BELT_DEFAULT,beltStyle,beltTravel,beltZones,planTrackSupports} from './belts.js';
 import {soundPointVisible} from './audio.js';
 import {trackForBall,junctionOpen,ROUTE_WIDTH,routeDeckClip,separatedRoute,routeSupportClear} from './routes.js';
@@ -143,7 +143,13 @@ function terrain(track,program=false){
   // Long powered sectors use the existing road mesh, with a smooth teal
   // material transition. No additional collision geometry or per-frame mesh.
   if(p.boost>0)deck=deck.map((v,j)=>mix(v,[.055,.34,.30][j],p.boost));
-  strip(i,-W/2,W/2,0,deck);
+  if(section?.type==='rift'||t.sectionAt?.((i+1)*step)?.type==='rift'){
+   for(const sign of [-1,1]){
+    const x=sign*.001;
+    strip(i,sign*W/2,x,0,sign===section?.fast?[.05,.72,.62]:deck);
+    m.quad(point(i,x),point(i+1,x),point(i+1,x,.7),point(i,x,.7),[.98,.48,.08]);
+   }
+  }else strip(i,-W/2,W/2,0,deck);
   let alt=(Math.floor(i*step/1.15)%2===0)?red:white;
   for(let side of [-1,1]){
    let edge=W/2*side,edge2=W2/2*side;
@@ -202,6 +208,7 @@ function terrain(track,program=false){
  const steel=[.24,.30,.35],flange=[.39,.44,.48],base=[.35,.37,.38];
  for(const support of planTrackSupports(t)){
   const {s,kind,columns}=support,p=t.at(s),ang=Math.atan2(-p.nz,p.nx);
+  if(MEGA.includes(t.sectionAt?.(s)?.type))continue;
   for(const q of columns){
    const h=q[1],w=kind==='portal'?.50:.84;
    m.box([q[0],.15,q[2]],[w+.55,.30,w+.62],base,ang);
@@ -739,6 +746,12 @@ export class Renderer{
   for(const z of t.sections||[]){
    const p=t.at(z.s),a=z.phase+race.time*z.rate;
    if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>range.visibility+20)continue;
+   if(CHAOS_ZONES[z.type]){
+    for(let lane=-2;lane<=2;lane++)for(const d of [-6,0,6]){
+     const x=lane*p.width/5,[speed,force]=CHAOS_ZONES[z.type][2](x,d/10,a,0);
+     this.draw(this.disc,t.point(z.s+d,x+.25*Math.sign(force),.07),[.32,1,.58],speed>15?[.12,1,.65]:speed<9?[1,.15,.08]:[1,.72,.15]);
+    }
+   }
    if(z.type==='destiny'){
     const colors=[[.09,.94,.43],[.1,.48,1],[1,.8,.08],[1,.15,.12],[.75,.14,.95]];
     for(let i=0;i<5;i++)for(const d of [-5,0,5]){

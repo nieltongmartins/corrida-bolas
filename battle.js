@@ -2,6 +2,34 @@ import {trackForBall,routeTransition} from './routes.js';
 // Marble Battle: regras originais, sem dependência de rede; todos os tempos são simulados.
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const mod=(n,d)=>((n%d)+d)%d;
+// Efeitos contínuos no relógio da simulação. Os ataques usam hit para
+// respeitar escudos, reflexão, imunidade e a contagem de acertos.
+const chaosPowers={
+ pulseDrive:['Pulsar','✺',0,(b,k,t)=>{b.v+=k*(5+5*Math.cos(9*t))}],
+ railDrive:['Trilho magnético','║',0,(b,k)=>{b.vx-=k*(4*b.x+3*b.vx);if(Math.abs(b.x)<1)b.v+=8*k}],
+ phoenix:['Fênix','♨',0,(b,k)=>{b.v+=k*Math.max(0,16-b.v)*3}],
+ edgeDrive:['Surf de muro','◩',0,(b,k)=>{b.v+=k*Math.min(10,3*Math.abs(b.x))}],
+ slalomDrive:['Serpente','∿',0,(b,k,t)=>{b.vx+=k*(10*Math.sin(5*t)-2*b.vx);b.v+=4*k}],
+ ramjet:['Estatorreator','➠',0,(b,k)=>{b.v+=k*Math.min(9,1+Math.abs(b.v)*.45)}],
+ tangent:['Tangente','∢',0,(b,k,t,p)=>{b.v+=k*Math.min(12,1+200*Math.abs(p.curve));b.vx-=k*4*b.vx}],
+ climb:['Alpinista','▲',0,(b,k,t,p)=>{b.v+=k*(2+Math.min(14,60*Math.max(0,p.heightRate||0)))}],
+ keel:['Quilha','⚓',2,(b,k)=>{b.vx*=Math.exp(-10*k);b.v+=k*Math.max(0,8-b.v)}],
+ rebound:['Repulsor de borda','↔',2,(b,k,t,p)=>{if(Math.abs(b.x)>p.width*.24)b.vx-=k*Math.sign(b.x)*18;else b.v+=2*k}],
+ purifier:['Purificador','✚',2,(b,k)=>{for(const id of attackIds)delete b.battle.effects[id];b.v+=k*2}],
+ inertia:['Conversor de derrapagem','⟳',2,(b,k)=>{b.v+=k*Math.abs(b.vx)*3;b.vx*=Math.exp(-3*k)}],
+ siphon:['Sanguessuga','♠',1,(b,k)=>{b.v-=k*Math.max(0,b.v-4)*.8}],
+ pendulumHex:['Maldição do pêndulo','☯',1,(b,k,t)=>{b.vx+=k*15*Math.sin(t*4)}],
+ repulse:['Exílio','⇔',1,(b,k)=>{b.vx+=k*(b.x>=0?5:-5);b.v-=k*Math.max(0,b.v-8)*.4}],
+ singularity:['Singularidade','⊛',1,(b,k)=>{b.vx-=k*(9*b.x+2*b.vx);if(Math.abs(b.x)<1)b.v-=k*Math.max(0,b.v-3)*2}],
+ strobe:['Freio pulsante','▥',1,(b,k,t)=>{if(Math.sin(8*t)>0)b.v-=k*Math.max(0,b.v-2)*2}],
+ curveHex:['Curva maldita','↝',1,(b,k,t,p)=>{b.vx+=k*Math.max(-10,Math.min(10,250*p.curve));b.v-=k*Math.max(0,b.v-6)*.3}],
+ tar:['Piche','▣',1,(b,k)=>{b.vx*=Math.exp(-6*k);b.v-=k*Math.max(0,b.v-5)}],
+ ionStorm:['Tempestade iônica','☄',1,(b,k,t)=>{b.vx+=k*12*Math.cos(t*7);b.v-=k*Math.abs(b.vx)*1.5}],
+ overload:['Sobrecarga','☢',1,(b,k,t)=>{b.battle.nextUse=Math.max(b.battle.nextUse,t+.2);b.v-=k*Math.max(0,b.v-10)}],
+ eclipseHex:['Eclipse','◐',1,(b,k,t)=>{for(const id of ['turbo','superturbo','progressiveTurbo','magnet'])delete b.battle.effects[id];b.v-=k*Math.max(0,b.v-5)*(1+Math.cos(t*3))}]
+};
+const chaosCatalog=Object.fromEntries(Object.entries(chaosPowers).map(([id,[name,icon,group]])=>
+ [id,{name,icon,group,color:['#45edff','#ff526d','#86ffc5'][group],duration:3,strength:1,weight:4}]));
 export const POWERS=Object.freeze({
  turbo:{name:'Turbo',icon:'⚡',group:0,color:'#57d5ff',duration:3,strength:1,weight:10},
  superturbo:{name:'Superturbo',icon:'»',group:0,color:'#a890ff',duration:1.8,strength:1,weight:4},
@@ -31,6 +59,7 @@ export const POWERS=Object.freeze({
  progressiveTurbo:{name:'Turbo progressivo',icon:'⇑',group:0,color:'#5af28e',duration:5,strength:1,weight:8},
  rivalSwap:{name:'Inversor de posições',icon:'⇄',group:3,color:'#ff759d',duration:1.3,strength:1,weight:1},
  portal:{name:'Portal de transporte',icon:'⊙',group:3,color:'#b18aff',duration:12,strength:1,weight:3},
+ ...chaosCatalog,
  super:{name:'Superesfera',icon:'★',group:3,color:'#f4f3ff',duration:3,strength:1,weight:2}
 });
 const personalities=['Agressiva','Defensiva','Velocista','Estrategista','Oportunista','Equilibrada'];
@@ -99,7 +128,7 @@ function forwardRoad(track,source,target){
  // A route can only be reached at its physical junction, not through the wall.
  return exit<=entry;
 }
-const attackIds=['freeze','shock','wave','mine','vortex','time','twister','brakeOrb','missile','leaderHunter','triple','smoke','rearShock'];
+const attackIds=[...Object.keys(chaosCatalog).filter(k=>chaosCatalog[k].group===1),'freeze','shock','wave','mine','vortex','time','twister','brakeOrb','missile','leaderHunter','triple','smoke','rearShock'];
 const effectStrength=(b,time,key)=>active(b,time,key)?b.battle.effects[key].strength:0;
 function stats(){return {collected:0,used:0,hits:0,received:0,defended:0,passes:0,lost:0,discarded:0,recovered:0}}
 // The roulette uses simulated time, including in TV and replay. Only enabled,
@@ -294,6 +323,7 @@ export class MarbleBattle{
  score(b,id,c,time){
   if(active(b,time,'freeze')||active(b,time,id))return -1;
   let n=0;const forward=c.ahead[0],backward=c.behind[0];
+  if(chaosCatalog[id])return POWERS[id].group===1?((forward||backward) ? .94 : 0):c.grounded?.91:0;
   switch(id){
    case 'turbo':case 'superturbo':case 'light': n=c.safe?(c.finish?.99:forward?.93:.78):0;break;
    case 'magnet': n=c.safe&&forward&&forward.s-b.s>2?.92:0;break;
@@ -347,7 +377,11 @@ export class MarbleBattle{
  use(race,b,id,c){
   const st=b.battle,i=st.inventory.indexOf(id),p=this.settings.powers[id],time=race.time;if(i<0||!p||st.nextUse>time||b.status!=='active')return false;
   const {duration,strength}=p;
-  if(projectiles[id]){
+  if(chaosCatalog[id]?.group===1){
+   const target=c.ahead[0]||c.behind[0];
+   if(!target||target.battle.immuneUntil>time)return false;
+   this.hit(race,b,target,id,duration,strength);
+  }else if(projectiles[id]){
    const target=this.aim(b,id,c,time);
    if(!target||this.projectiles.length+(id==='triple'?3:1)>64)return false;
    if(id==='triple'){
@@ -384,6 +418,15 @@ export class MarbleBattle{
    }
    b.mass=st.baseMass*(1-.29*effectStrength(b,time,'light')+.65*effectStrength(b,time,'heavy')+.25*effectStrength(b,time,'super'));
    if(b.status!=='active'){st.effects={};b.mass=st.baseMass;continue}
+   if(!active(b,time,'freeze')&&!b.air){
+    for(const [id,e] of Object.entries(st.effects)){
+     if(!chaosCatalog[id]||!st.effects[id])continue;
+     const p=trackForBall(race.track,b).at(b.s);
+     if(p.lift)continue;
+     chaosPowers[id][3](b,dt*e.strength,time,p);
+     b.v=clamp(b.v,-20,35);b.vx=clamp(b.vx,-8,8);
+    }
+   }
    if(attackIds.some(k=>active(b,time,k))&&st.immuneUntil>time)st.stats.lost+=dt;
   }
   // Preparação defensiva antes de ataques, sem dependência da ordem de largada.

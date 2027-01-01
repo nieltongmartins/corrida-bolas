@@ -24,7 +24,77 @@ export const MODULES={
  ice:['Gelo','Reduz o controle lateral.'],rubber:['Borracha','Freia as esferas rápidas.'],fan:['Ventilador','Rajadas alternam o lado do empurrão.'],magnet:['Ímã','Atrai as esferas para uma faixa móvel.'],turntable:['Disco giratório','Desvia conforme a posição de entrada.'],spring:['Mola','Impulsiona para cima e para a frente com física avançada.'],conveyor:['Esteiras','Um lado acelera, o outro reduz a velocidade.'],ricochet:['Ricochete','Aumenta o rebote nas paredes.'],pins:['Arena de pinos','Fileiras intercaladas desviam o pelotão.'],maze:['Labirinto','Pinos agrupados alternam a passagem.'],doors:['Portas móveis','Duas fileiras deslizam em sentidos alternados.'],paddle:['Hélice','Quatro pás giram perto do centro.'],wave:['Ondulações','Ondas percorrem a superfície.'],seesaw:['Gangorra','O peso de cada lado inclina o piso.'],suspension:['Ponte suspensa','Oscila lateralmente conforme a carga.'],vortex:['Vórtice','Calha curva com força lateral oscilante.'],elevator:['Elevador','A plataforma sobe e desce sem fila de embarque.'],trap:['Alçapão','Metade do piso se rebaixa em ciclos.'],coaster:['Montanha-russa','Subidas e descidas em sequência.'],drop:['Queda','Rampa íngreme com salto na física avançada.'],
  pendulum:['Pêndulo','A massa cruza a pista e sobe nas extremidades.'],crusher:['Esmagadores','Dois cilindros descem em fases opostas.'],piston:['Pistões','Empurram a partir das laterais.'],hammers:['Martelos duplos','Dois braços oscilam fora de fase.'],rollers:['Cilindros','Dois pares giram em sentidos opostos.'],pinball:['Pinball','Rebatedores giram rapidamente e devolvem o impacto.'],avalanche:['Avalanche','Uma esfera grande vem na contramão e se recolhe.'],catapult:['Catapulta','Arremessa a esfera na direção da corrida. Requer física avançada.'],cannon:['Canhão de ar','Um jato impulsiona a esfera na saída.'],destiny:['Setor do destino','Cinco faixas trocam de efeito a cada 5 s. Verde acelera, azul mantém, amarelo desvia, vermelho freia e roxo lança.']
 };
+export const MEGA=['infernoLoop','helix','rift','skyArch'];
+export const CHAOS_ZONES={
+ plasma:['Plasma','Acelera no centro e freia nas bordas.',(x,u,a)=>[Math.abs(x)<1?21:6,0]],
+ scissors:['Tesoura','Empurra para fora e depois fecha.',(x,u)=>[13,-Math.sign(x||1)*u*24]],
+ quakeGrid:['Falha sísmica','Sacode em faixas transversais.',(x,u)=>[11,18*Math.sin(15*u)]],
+ roulette:['Roleta russa','Alterna disparo e frenagem.',(x,u,a)=>[Math.cos(3*a)>0?23:4,0]],
+ slingshot:['Estilingue','Comprime na entrada e dispara na saída.',(x,u)=>[u<0?6:23,-4*x]],
+ laser:['Fenda laser','Siga o corredor que oscila.',(x,u,a)=>[Math.abs(x-2*Math.sin(a))<1?22:7,0]],
+ dunes:['Dunas de cinza','Três ondas de aceleração.',(x,u)=>[13+9*Math.cos(3*Math.PI*u),0]],
+ cyclone:['Ciclone','Desvia por lado e fase.',(x,u,a)=>[14,13*Math.cos(a+x)]],
+ wallRide:['Parede nuclear','As bordas aceleram.',x=>[6+Math.min(16,6*Math.abs(x)),0]],
+ prism:['Prisma','Separa em três corredores.',x=>[15,8*(Math.round(x/2)*2-x)]],
+ acid:['Ácido','A faixa corrosiva avança na contramão.',(x,u,a)=>[Math.sin(5*u+a)>0?5:16,-x]],
+ guillotine:['Guilhotina','Janela central de frenagem intermitente.',(x,u,a)=>[Math.abs(u)<.35&&Math.sin(a)>0?3:17,0]],
+ crossfire:['Fogo cruzado','Jatos opostos varrem as diagonais.',(x,u,a)=>[12,15*Math.sin(5*u+x+a)]],
+ redline:['Linha vermelha','Limita a entrada e libera a velocidade aos poucos.',(x,u)=>[14+9*u,0]],
+ orbit:['Órbita','Atrai para uma linha móvel.',(x,u,a)=>[16,6*(2*Math.sin(a)-x)]],
+ chaosGate:['Portão do caos','Troca o lado rápido na metade do setor.',(x,u)=>[x*u>0?22:6,6*Math.sign(u)]],
+ echo:['Eco de impacto','Devolve a deriva lateral como impulso.',(x,u,a,vx)=>[10+Math.min(12,Math.abs(vx)*4),-5*vx]]
+};
+Object.assign(MODULES,{
+ infernoLoop:['Looping infernal','Volta vertical com deslocamento lateral e trilho magnético.'],
+ helix:['Espiral orbital','Sobe em hélice e gira a pista de cabeça para baixo.'],
+ rift:['Abismo duplo','Dois caminhos se separam. O elevado recebe propulsão extra.'],
+ skyArch:['Arco celeste','Subida íngreme e mergulho de dez metros.']
+},Object.fromEntries(Object.entries(CHAOS_ZONES).map(([id,v])=>[id,v.slice(0,2)])));
+
+// Coordenadas de trilho. A distância de prova continua em s, enquanto a
+// velocidade percorre o comprimento real da curva espacial.
+function magneticRail(t){
+ if(!t.sections.some(z=>MEGA.includes(z.type)))return t;
+ const {point,center,frame}=t;
+ const rail=s=>{const z=t.sectionAt(s);return z&&MEGA.includes(z.type)?z:null};
+ function deck(s,x){
+  const z=rail(s);
+  if(!z)return point(s,x);
+  const p=t.at(s),u=(mod(s,t.length)-z.s+10)/20,a=2*Math.PI*u,
+   h=Math.sin(a/2)**2,w=Math.sin(a),side=x<0?-1:1;
+  let along=0,lateral=x,rise=0;
+  switch(z.type){
+   case 'infernoLoop':
+    along=6*w;rise=12*h;lateral+=z.fast*(p.width*.65+1)*w**3;break;
+   case 'helix':{
+    const angle=a-w;
+    lateral=x*Math.cos(angle)+5*Math.sin(angle);
+    rise=6*(1-Math.cos(angle))+x*Math.sin(angle)+3*h;break;
+   }
+   case 'rift': lateral+=side*3*h;rise=(side===z.fast?6:1)*h;break;
+   case 'skyArch':rise=10*h;break;
+  }
+  const q=point(s,lateral);
+  return [q[0]+p.tx*along,q[1]+rise,q[2]+p.tz*along];
+ }
+ t.frame=(s,x=0,p)=>{
+  if(!rail(s))return frame(s,x,p);
+  const step=sub3(deck(s+.01,x),deck(s-.01,x)),forward=unit(step);
+  const dx=x<0?-.01:.01,side0=scale3(sub3(deck(s,x+dx),deck(s,x)),1/dx);
+  const up=unit(cross3(side0,forward));
+  return {forward,up,side:unit(cross3(forward,up)),distance:Math.hypot(...step)/.02};
+ };
+ t.point=(s,x=0,y=0)=>!rail(s)?point(s,x,y):y?add3(deck(s,x),scale3(t.frame(s,x).up,y)):deck(s,x);
+ t.center=(s,x=0,h=0)=>rail(s)?t.point(s,x,RADIUS+h):center(s,x,h);
+ return t;
+}
 export const EVENTS={wind:['Tempestade','Rajadas laterais por 10 s.'],quake:['Terremoto','Impulsos laterais rápidos por 7 s.'],rain:['Chuva','Reduz a aderência por 12 s.'],snow:['Nevasca','Piso escorregadio por 15 s.'],moon:['Gravidade lunar','Prolonga os saltos por 12 s.'],heavy:['Supergravidade','Acelera a queda durante 8 s.'],field:['Campo magnético','Atrai para o centro por 10 s.'],boost:['Velocidade máxima','Acelera o pelotão por 8 s.'],reverse:['Inversão','Troca as faixas das esteiras especiais por 6 s.'],eruption:['Erupção','Jatos na pista lançam as esferas durante 7 s.'],whirl:['Redemoinho','Desvia as esferas em ondas durante 9 s.'],blackout:['Apagão','Escurece a imagem nos túneis por 8 s.'],rush:['Mecanismos em dobro','Duplica a velocidade dos mecanismos móveis por 10 s.'],rainItems:['Chuva de cápsulas','Repõe as cápsulas coletadas por 5 s no Marble Battle.']};
+Object.assign(EVENTS,{
+ solar:['Supernova','Rajadas de aceleração sincronizadas.'],
+ implosion:['Implosão','Puxa todos ao centro e reduz a velocidade.'],
+ polarity:['Inversão polar','Pares e ímpares são empurrados em sentidos opostos.'],
+ tsunami:['Tsunami','Uma onda de frenagem percorre a pista.']
+});
 export const LIMITS=[0,4,8,12,16,30,50,80];
 export function challengeSettings(raw){
  const mode=['original','challenge','extreme'].includes(raw?.mode)?raw.mode:'original';
@@ -36,7 +106,7 @@ export function eventAt(track,time){
  if(!c||c.mode==='original'||!c.events.length||time<10)return '';
  const i=Math.floor((time-10)/24),id=c.events[(i+(track.layoutSeed>>>0))%c.events.length];
  if(id==='reverse'&&!track.sections.some(z=>z.type==='conveyor')||!track.advanced&&['moon','heavy','eruption'].includes(id)||id==='blackout'&&!track.tunnels.length&&!track.routes.some(r=>track.config.chaos&&r.feature.style==='chute'))return '';
- return (time-10)%24<[10,7,12,15,12,8,10,8,6,7,9,8,10,5][Object.keys(EVENTS).indexOf(id)]?id:'';
+ return (time-10)%24<[10,7,12,15,12,8,10,8,6,7,9,8,10,5,9,7,8,10][Object.keys(EVENTS).indexOf(id)]?id:'';
 }
 // Integra os intervalos em dobro, inclusive ao voltar no replay.
 export function mechanismTime(track,time){
@@ -354,12 +424,22 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
   }
   const bag=types.map((type,i)=>({type,color:colors[i]||[.92,.36,.14],key:draw()})).filter(({type})=>
    (!choice||choice.modules.includes(type))&&
+   (!MEGA.includes(type)||choice?.mode==='extreme')&&
+   (choice||!CHAOS_ZONES[type])&&
    (choice?.mode!=='challenge'||!['wave','seesaw','suspension','vortex','elevator','trap','coaster','drop'].includes(type))&&
    (advanced||!choice||!['spring','catapult'].includes(type))).sort((a,b)=>a.key-b.key);
+  // Garante uma estrutura já no primeiro trecho livre do perfil máximo.
+  if(intensity===7&&choice?.mode==='extreme'){
+   const first=bag.findIndex(o=>MEGA.includes(o.type));
+   if(first>0)bag.unshift(...bag.splice(first,1));
+  }
   for(const {s} of candidates.sort((a,b)=>a.key-b.key)){
    if(!bag.length||sections.length>=LIMITS[intensity])break;
    if(sections.some(z=>Math.abs(z.s-s)<27))continue;
    const z={...bag[sections.length%bag.length],s,span:10,phase:draw()*Math.PI*2,rate:1+intensity*.25,fast:draw()<.5?-1:1,x:0,halfWidth:widthAt(s)/2};
+   if(CHAOS_ZONES[z.type]||MEGA.includes(z.type)){
+    z.color=MEGA.includes(z.type)?[.95,.12,.36]:[.48,.18,.96];
+   }
    sections.push(z);
    if(['pins','maze','doors','paddle','pendulum','crusher','piston','avalanche','hammers','rollers','pinball'].includes(z.type)){z.device=true;devices.push(z)}
    for(let j=Math.floor((s-10)/ds);j<=Math.floor((s+10)/ds);j++)sectionIndex.set(j,z);
@@ -437,7 +517,7 @@ export function makeTrack(config,layoutSeed=0,quantity=null,advanced=false,profi
  const cameraStations=[...config.cameras.map((u,i)=>({s:u*length,side:i%2?1:-1,kind:'sector',name:'Câmera '+String(i+1).padStart(2,'0')})),
   ...features.filter(f=>f.type==='camera').map((f,i)=>({s:f.start*length,side:f.side,kind:f.cameraStyle||'low',name:'Personalizada '+(i+1)})),
   ...obstacles.map((o,i)=>({s:o.s,side:o.fast===1?-1:1,kind:'obstacle',name:'Obstáculo '+(i+1)}))].sort((a,b)=>a.s-b.s);
- return attachRoutes({syncPlatforms,platforms,sections,devices,sectionAt,layoutSeed,advanced,competitionLevel:profileLevel,speedZones,obstacles,widthAt,knots,cameraStations,randomCount:total,placedRandomCount:planned.length,obstacleMix:mix,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,gradient,frame,center,sensorCount:Math.ceil(length/7.5)},features);
+ return magneticRail(attachRoutes({syncPlatforms,platforms,sections,devices,sectionAt,layoutSeed,advanced,competitionLevel:profileLevel,speedZones,obstacles,widthAt,knots,cameraStations,randomCount:total,placedRandomCount:planned.length,obstacleMix:mix,tunnels,tunnelAt,belts,obstacleAt,contactAt,ramp,surface,config,length,ds,samples,at,point,boundary,gradient,frame,center,sensorCount:Math.ceil(length/7.5)},features));
 }
 const COLORS=['#ed414c','#1b83f3','#f4d33d','#23bd82','#ff8d38','#9d72f9','#eef1f5','#e746a5','#20c8cd','#3369da','#a3d844','#fa6646','#c5a365','#a8b3c7','#ffbce0','#19a29b','#f9f0a7','#724be3','#b1426c','#7cc4fc','#784826','#b8ffef'];
 const NAMES=['Rubro','Azul Nitro','Falcão','Esmeralda','Solar','Violeta','Ártico','Rosa Flash','Ciano','Atlântico','Lima','Coral','Ouro','Titânio','Aurora','Índigo','Lunar','Íris','Granada','Celeste','Bronze','Jade'];
@@ -1079,7 +1159,9 @@ export class Race{
    const p=t.at(b.s),edge=t.widthAt(b.s)/2-RADIUS,runoff=Math.abs(b.x)>edge&&t.boundary(b.s).escape;
    const priorS=b.s,priorX=b.x,priorH=b.h,oldGround=t.advanced?t.center(b.s,b.x)[1]:0;
    let downhillDrift=false;
-   if(t.advanced&&b.air&&!p.lift){this.stepAir(b,dt,p)}
+   const rail=!b.routeId&&t.sectionAt?.(b.s);
+   const magnetic=rail&&MEGA.includes(rail.type);
+   if(t.advanced&&b.air&&!p.lift&&!magnetic){this.stepAir(b,dt,p)}
    else {
    b.air=false;b.h=0;b.vy=0;
    const material=t.surface(b.s,b.x),gripFactor=weather==='snow'?.02:weather==='rain'?.34:t.sectionAt?.(b.s)?.type==='ice'?.02:material==='grip'?1.3:material==='polished'?.56:1;
@@ -1164,17 +1246,32 @@ export class Race{
    if(t.advanced&&this.mode==='race'&&this.flagsEnabled&&this.yellowUntil[this.sector(b.s)]>this.time&&b.v>12)b.v-=(b.v-12)*dt*1.5;
    if(weather&&!runoff&&!p.lift){
     const a=this.time;
+    if(weather==='solar'&&Math.cos(4*a)>0)b.v+=dt*2*Math.max(0,22-b.v);
+    if(weather==='implosion'){b.vx-=dt*6*b.x;b.v-=dt*Math.max(0,b.v-7)}
+    if(weather==='polarity')b.vx+=dt*(b.id%2?7:-7)*Math.cos(a);
+    if(weather==='tsunami'&&Math.sin(b.s*.09-a*3)>.45)b.v-=dt*3*Math.max(0,b.v-4);
     if(weather==='wind')b.vx+=dt*7*Math.sin(2*a);
     if(weather==='quake')b.vx+=dt*21*Math.sin(17*a);
     if(weather==='field')b.vx-=dt*3*b.x;
     if(weather==='whirl')b.vx+=dt*9*Math.sin(3*a+b.s*.18);
     if(weather==='boost')b.v+=dt*Math.max(0,20-b.v);
-    if(weather==='eruption'&&t.advanced&&!t.tunnelAt(b.s)&&b.v>2&&mod(b.s,45)+dt*b.v>=45){b.air=true;b.h=.02;b.vy=4;b.jumps++}
+    if(weather==='eruption'&&!magnetic&&t.advanced&&!t.tunnelAt(b.s)&&b.v>2&&mod(b.s,45)+dt*b.v>=45){b.air=true;b.h=.02;b.vy=4;b.jumps++}
    }
    const z=!b.routeId&&t.sectionAt?.(b.s);
    if(z){
     const d=mod(b.s,t.length)-z.s,u=d/z.span,weight=Math.max(0,1-u*u),a=z.phase+this.time*z.rate;
     const push=dt*weight;
+    if(CHAOS_ZONES[z.type]){
+     const [speed,force]=CHAOS_ZONES[z.type][2](b.x,u,a,b.vx);
+     b.v+=push*2*(speed-b.v);b.vx+=push*force;
+    }
+    if(magnetic){
+     const target=z.type==='rift'?(b.x*z.fast>0?22:11):18;
+     b.v+=dt*(4*(target-b.v)-9.81*t.frame(b.s,b.x).forward[1]);
+     if(z.type==='rift'&&Math.abs(b.x)<RADIUS){
+      b.x=(Math.sign(b.x)||z.fast)*RADIUS;b.vx=0;
+     }
+    }
     switch(z.type){
      case 'destiny': {
       const lane=clamp(Math.floor((b.x/p.width+.5)*5),0,4),effect=destinyIndex(z,this.time,lane);
@@ -1210,7 +1307,9 @@ export class Race{
    const maxSpeed=this.battle?this.battle.motion(this,b,dt):23;
    b.v=clamp(b.v,-7,maxSpeed);b.vx=clamp(b.vx,-11,11);
    const grade=Math.hypot(1,gradient.grade);
-   b.s+=b.v*dt/(Math.max(.50,1-p.curve*b.x)*grade*(p.metric||1));b.x+=b.vx*dt;
+   const metric=magnetic?Math.max(.5,t.frame(b.s,b.x).distance):Math.max(.50,1-p.curve*b.x)*grade*(p.metric||1);
+   b.s+=b.v*dt/metric;b.x+=b.vx*dt;
+   if(rail?.type==='rift'&&Math.abs(b.x)<RADIUS){b.x=(Math.sign(priorX)||rail.fast)*RADIUS;b.vx=0}
    const jump=t.advanced?t.obstacleAt(priorS):null;
    if(jump?.type==='jump'&&b.v>5&&priorX*jump.fast>1&&Math.abs(priorX)<Math.min(3.05,t.widthAt(priorS)/2-.55)){
     const lip=jump.s+.12*jump.span,L=t.length;
