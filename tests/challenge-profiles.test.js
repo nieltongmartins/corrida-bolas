@@ -43,3 +43,31 @@ test('Relógio dos mecanismos permanece contínuo inclusive em buscas do replay'
  const t=makeTrack(ALL_TRACKS[0],7,0,true,'arcade',{challenge:{...preset,events:['rush']}});
  assert.deepEqual([9,10,15,20,21,34,35,15].map(s=>mechanismTime(t,s)),[9,10,20,30,31,44,46,20]);
 });
+
+import {eventsAt,eventPower} from '../physics.js';
+test('Clima segue o tempo de replay e setor na TV',()=>{
+ const t=makeTrack(ALL_TRACKS[0],0,0,true,'arcade',{challenge:{...preset,events:['rain','quake'],combine:true,vary:true,local:true,quality:'low'}});
+ const d=JSON.parse(JSON.stringify(trackDescriptor(t)));
+ const copy=makeTrack(d.config,d.seed,d.quantity,d.advanced,d.level,d.mix);
+ assert.equal(eventsAt(t,16).length,2);
+ for(const time of [9,10,11,16,34,39,78,16]){
+  assert.deepEqual(eventsAt(t,time),eventsAt(copy,time));
+  for(const e of eventsAt(t,time)){
+   assert(e.sector>=1&&e.sector<=3);
+   assert.equal(eventPower(e,(e.sector-.5)*t.length/3,t.length),e.power);
+   assert.equal(eventPower(e,(e.sector+.5)*t.length/3,t.length),0);
+  }
+ }
+ assert.equal(eventsAt(t,10)[0].power,0);
+});
+test('Chuva, neve e gravidade alteram o movimento',()=>{
+ const run=(id,air=false)=>{
+  const t=makeTrack(ALL_TRACKS[0],0,0,true,'arcade',{challenge:{...preset,modules:[],events:[id]}});
+  const r=new Race(t,defaultDrivers(),{driverCount:1}),b=r.balls[0];
+  r.time=13;r.state='running';Object.assign(b,{status:'active',s:21,v:8,vx:1,x:0,air,h:air?2:0,vy:0});
+  r.step();return b;
+ };
+ assert(run('snow').vx>run('rain').vx&&run('rain').vx>run('').vx);
+ assert(run('moon',true).vy>run('',true).vy);
+ assert(run('moon').v!==run('').v);
+});
