@@ -180,7 +180,39 @@ export class RaceAudio{
   this.beltClock={now,time:view.time};this.level(v.g,gain,.12);v.p?.pan.setTargetAtTime(pan,now,.10);
  }
  stopContacts(){if(!this.ready)return;const t=this.context.currentTime;for(const voice of this.contactVoices){voice.gain.gain.cancelScheduledValues(t);voice.gain.gain.setTargetAtTime(0,t,.008);try{voice.source.stop(t+.035)}catch{}}this.contactVoices.clear()}
- silence(){if(!this.ready)return;this.stopContacts();this.stopRolling();this.stopBelt();this.level(this.master,0,.04);for(const l of this.loops.values())this.level(l.g,0,.06)}
+ // Ruído filtrado compartilhado, com no máximo duas fontes simultâneas.
+ weatherMix(events,eye,target,settings){
+  const c=this.context;
+  this.weatherVoices??=[];
+  for(let i=0;i<2;i++){
+   const e=events?.[i];
+   let voice=this.weatherVoices[i];
+   if(!e||!e.power){if(voice)this.level(voice.g,0,.045);continue}
+   if(!voice){
+    if(!this.weatherNoise){
+     const buffer=c.createBuffer(1,c.sampleRate*2,c.sampleRate),data=buffer.getChannelData(0);
+     let seed=43;
+     for(let j=0;j<data.length;j++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      data[j]=seed/2147483648-1;
+     }
+     this.weatherNoise=buffer;
+    }
+    const source=c.createBufferSource(),filter=c.createBiquadFilter(),g=c.createGain(),pan=c.createStereoPanner?.();
+    g.gain.value=0;source.buffer=this.weatherNoise;source.loop=true;
+    source.connect(filter);filter.connect(g);g.connect(pan||this.master);pan?.connect(this.master);source.start();
+    voice=this.weatherVoices[i]={source,filter,g,pan};
+   }
+   const {gain,pan}=audioPosition(e.pos,eye,target,settings.spatial);
+   const thunder=e.id==='rain'&&e.age>3.35&&e.age<4.8;
+   const hz=thunder?180:({rain:4800,snow:940,wind:620,quake:115,eruption:300,moon:1450,heavy:155,tsunami:1100,whirl:730,solar:2600})[e.id]||510;
+   voice.filter.type=hz<400?'lowpass':'bandpass';
+   voice.filter.frequency.setTargetAtTime(hz*(1+.17*Math.sin(e.age*4)),c.currentTime,.06);
+   voice.pan?.pan.setTargetAtTime(pan,c.currentTime,.08);
+   this.level(voice.g,(settings.cues/100)*e.power*(.15+.85*gain)*(thunder?1.7:hz<400?.94:.19));
+  }
+ }
+ silence(){if(!this.ready)return;this.weatherMix([]);this.stopContacts();this.stopRolling();this.stopBelt();this.level(this.master,0,.04);for(const l of this.loops.values())this.level(l.g,0,.06)}
  update(view,track,renderer,settings,{key=view?.serial,replay=false,muted=false,paused=false}={}){
   if(!this.ready||!view||!track||!settings.enabled||muted){this.silence();this.time=null;return}
   const c=this.context,now=c.currentTime;if(now-this.lastUpdate<.025)return;this.lastUpdate=now;
@@ -190,6 +222,7 @@ export class RaceAudio{
   const prev=this.time;this.time=view.time;
   const running=view.state==='running'&&!paused,finished=view.state==='finished'&&!replay;
   const eye=renderer?.eye,target=renderer?.target,frame=renderer?.audioFrame;
+  this.weatherMix(running&&frame?.serial===view.serial&&frame.time===view.time?frame.weather:[],eye,target,settings);
   const atmosphere=paused||view.state==='paused'?0:finished ? .55 : view.state==='running' ? (replay ? .08 : .22) : view.state==='countdown' ? .2 : 0;
   this.loop('crowd',settings.crowdEnabled===false?0:settings.crowd/100*atmosphere);
   if(!replay&&view.state==='countdown'&&!paused){const n=Math.ceil(view.countdown);if(n!==this.count&&n>=1&&n<=3){this.sample('cue',settings.cues/100*.22,0,1.22);this.count=n}}
