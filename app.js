@@ -45,9 +45,15 @@ function settingsFrom(raw={}){
 }
 const ADVENTURE_KEY='arena-marble-adventure-seed-v1';
 let previousAdventure=readJSON(ADVENTURE_KEY,null);
+const chaosKey='marble-vale-chaos-v1';
+$('chaosLevel').value=String(readJSON(chaosKey,2));
+$('chaosLevel').onchange=()=>{
+ writeJSON(chaosKey,+$('chaosLevel').value);
+ toast('Nível salvo. Reinicie o Vale para gerar outro traçado.');
+};
 function freshAdventure(p){
  const seed=nextAdventureSeed(previousAdventure);
- const next=generateAdventure(seed,{obstacles:p.obstacles,advanced:p.advanced,level:p.competitionLevel,mix:p.obstacleMix});
+ const next=generateAdventure(seed,{chaos:+$('chaosLevel').value,obstacles:p.obstacles,advanced:p.advanced,level:p.competitionLevel,mix:p.obstacleMix});
  previousAdventure=seed;writeJSON(ADVENTURE_KEY,seed);return next;
 }
 function buildSelected(id,p,current=null,fresh=false,config=catalog().find(t=>t.id===id)){
@@ -147,6 +153,7 @@ function updateOptions(){
   Object.entries({boost:'rampas aceleradoras',brake:'rampas desaceleradoras',pin:'pinos fixos',moving:'móveis',deflector:'defletores',fork:'bifurcações',jump:'rampas de salto',rotor:'giradores',gate:'portões',chicane:'chicanes',bumpers:'duplas elásticas',sweeper:'braços oscilantes'}).filter(([k])=>counts[k]).map(([k,label])=>counts[k]+' '+label).join(' · '):'Pista livre';
  if(track.speedZones?.length)$('courseInfo').textContent=track.speedZones.length+' rampas longas de aceleração · '+Math.round(track.speedZones.reduce((n,[a,b])=>n+b-a,0))+' m · '+(track.obstacles.length?$('courseInfo').textContent:'sem obstáculos');
  $('routeKey').hidden=!track.obstacles.length&&!track.routes?.length;$('shortcutKey').hidden=!track.routes?.length;
+ $('chaosLabel').hidden=track.config.id!==ADVENTURE_ID;
  $('trackName').textContent=track.config.name;const gp=GP_METADATA[track.config.id];$('trackFlag').hidden=!gp;$('trackFlag').textContent=gp?.flag||'';$('trackMeta').textContent=track.config.tag+' · '+Math.round(track.length)+' m · '+(track.belts.length+' '+(track.belts.length===1?'esteira mecânica':'esteiras mecânicas'))+' · '+prefs.driverCount+' esferas · '+track.obstacles.length+' obstáculos'+(track.placedRandomCount<track.randomCount?' ('+track.placedRandomCount+' de '+track.randomCount+' aleatórios solicitados; limite seguro)':'')+(track.obstacles.some(o=>o.manual)?' ('+track.obstacles.filter(o=>o.manual).length+' fixados no editor)':'');if(track.config.adventureSeed){$('trackMeta').textContent+=' · Traçado '+track.config.adventureSeed+' · '+track.routes.length+' caminhos alternativos';$('courseInfo').textContent+=' · '+track.routes.filter(r=>r.feature.style==='chute').length+' tobogã(s) · '+track.routes.filter(r=>r.feature.style==='boost').length+' ramal(is) acelerado(s)'}$('entryCount').textContent=prefs.driverCount+' inscrições';if(race.battle)$('trackMeta').textContent+=' · '+race.battle.capsules.length/3+' pontos de poder'+(race.battle.capsules.length/3<prefs.battle.rows&&prefs.battle.automatic?' (limite seguro)':'');
 }
 function applyMapVisibility(){$('miniMap').hidden=!prefs.showMap;$('transmissionFooter').classList.toggle('map-off',!prefs.showMap)}
