@@ -709,3 +709,24 @@ button[aria-expanded=true]>.panel-chevron{transform:translateY(2px) rotate(225de
 @media(max-height:520px) and (orientation:landscape){
  #filmScreen{height:50dvh}
 }
+#obstacleForm [hidden]{display:none!important}
+#obstacleForm{max-height:86dvh;overflow:auto}
+.challenge-head,.module-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.challenge-head label,.module-grid>div,#obstacleCounts label{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.challenge-head select{flex:1;min-width:100px}
+.challenge-tabs{display:flex;gap:4px;background:#0a1422;border-radius:12px;padding:4px;margin:12px 0}
+.challenge-tabs button{flex:1;padding:10px 3px;background:none;color:#c4d2e6;border:0;border-radius:9px;cursor:pointer}
+.challenge-tabs [aria-pressed=true]{background:#1b514e;color:#abf7df;font-weight:700}
+.challenge-tabs button:disabled{opacity:.45}
+#obstacleForm details{margin:8px 0;border:1px solid #34475e;border-radius:12px;padding:10px}
+#obstacleForm summary{cursor:pointer;padding:6px;font-weight:650}
+#obstacleForm details .button{margin:8px 0}
+.module-grid>div{background:#182739;border-radius:8px;padding:8px;justify-content:space-between}
+.module-grid label{display:flex;align-items:center;gap:8px;flex:1;font-size:13px}
+.module-grid label:has(:disabled){opacity:.5}
+.module-grid input{width:18px;height:18px;accent-color:#53d3b0}
+.infoTip{border:1px solid #6495ac;background:#102334;color:#aae2ff;border-radius:50%;width:28px;height:28px;font:bold 16px Georgia;cursor:pointer}
+.tipText{flex-basis:100%;background:#0b1928;border-left:3px solid #67cfb5;padding:9px;color:#d6efff;font:13px/1.5 system-ui}
+#challengeSummary{font-size:13px;color:#8ce7ca;margin-top:12px}
+#obstacleForm .dialog-actions{position:sticky;bottom:0;background:#101c2b;padding:10px}
+@media(max-width:610px){.challenge-head,.module-grid{grid-template-columns:1fr}}
