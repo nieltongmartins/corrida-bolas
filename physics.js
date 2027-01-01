@@ -99,15 +99,53 @@ export const LIMITS=[0,4,8,12,16,30,50,80];
 export function challengeSettings(raw){
  const mode=['original','challenge','extreme'].includes(raw?.mode)?raw.mode:'original';
  const pick=(catalog,list)=>Object.keys(catalog).filter(k=>!Array.isArray(list)||list.includes(k));
- return {mode,level:clamp(Math.round(+raw?.level)||2,1,7),modules:pick(MODULES,raw?.modules),events:pick(EVENTS,raw?.events??[])};
+ return {mode,vary:raw?.vary===true,local:raw?.local===true,combine:raw?.combine===true,quality:['low','high'].includes(raw?.quality)?raw.quality:'auto',level:clamp(Math.round(+raw?.level)||2,1,7),modules:pick(MODULES,raw?.modules),events:pick(EVENTS,raw?.events??[])};
 }
-export function eventAt(track,time){
+const durations=[10,7,12,15,12,8,10,8,6,7,9,8,10,5,9,7,8,10];
+const globalOnly=['rush','reverse','rainItems','blackout'];
+const schedules=new WeakMap();
+function schedule(track,slot){
+ const c=track.obstacleMix.challenge,n=c.events.length;
+ const cached=schedules.get(track);
+ if(cached?.slot===slot&&cached.c===c)return cached.list;
+ const seed=track.layoutSeed>>>0,draw=rng(seed^Math.imul(slot+1,176821));
+ const list=[];
+ for(let i=0;i<(c.combine&&n>1?2:1);i++){
+  const offset=i?1+Math.floor(draw()*(n-1)):0;
+  const id=c.events[(slot+seed+offset)%n],special=globalOnly.includes(id);
+  if(i&&(!list.length||special||list.some(e=>globalOnly.includes(e.id)||(['rain','snow'].includes(e.id)&&['rain','snow'].includes(id))||(['moon','heavy'].includes(e.id)&&['moon','heavy'].includes(id)))))continue;
+  if(id==='reverse'&&!track.sections.some(z=>z.type==='conveyor')||!track.advanced&&['moon','heavy','eruption'].includes(id)||id==='blackout'&&!track.tunnels.length&&!track.routes.some(r=>track.config.chaos&&r.feature.style==='chute'))continue;
+  const base=durations[Object.keys(EVENTS).indexOf(id)];
+  const duration=c.vary&&id!=='rush'?Math.round(base*(.82+draw()*.45)):base;
+  const strength=c.vary&&!special ? .7+.6*draw() : 1;
+  const sector=c.local&&!special?1+Math.floor(draw()*3):0;
+  list.push({id,sector,duration,strength,start:10+24*slot+4*i});
+ }
+ schedules.set(track,{slot,c,list});return list;
+}
+export function eventsAt(track,time){
  const c=track.obstacleMix?.challenge;
- if(!c||c.mode==='original'||!c.events.length||time<10)return '';
- const i=Math.floor((time-10)/24),id=c.events[(i+(track.layoutSeed>>>0))%c.events.length];
- if(id==='reverse'&&!track.sections.some(z=>z.type==='conveyor')||!track.advanced&&['moon','heavy','eruption'].includes(id)||id==='blackout'&&!track.tunnels.length&&!track.routes.some(r=>track.config.chaos&&r.feature.style==='chute'))return '';
- return (time-10)%24<[10,7,12,15,12,8,10,8,6,7,9,8,10,5,9,7,8,10][Object.keys(EVENTS).indexOf(id)]?id:'';
+ if(!c||c.mode==='original'||!c.events.length||time<10)return [];
+ const events=[];
+ for(const e of schedule(track,Math.floor((time-10)/24))){
+  const age=time-e.start,left=e.duration-age;
+  if(age>=0&&left>0)events.push({...e,age,left,power:e.strength*smooth(clamp(Math.min(age,left)/1.25,0,1))});
+ }
+ return events;
 }
+export function eventAt(track,time){return eventsAt(track,time)[0]?.id||''}
+export function eventPower(e,s,length){
+ if(!e.sector)return e.power;
+ const d=mod(s,length)-(e.sector-1)*length/3;
+ return e.power*smooth(clamp(Math.min(d,length/3-d)/5,0,1));
+}
+function forces(events,s,length){
+ const f={};
+ for(const e of events)f[e.id]=eventPower(e,s,length);
+ return f;
+}
+const EMPTY_FX=Object.freeze({});
+const gravityScale=f=>1-.62*Math.min(1,f.moon||0)+.8*(f.heavy||0);
 // Integra os intervalos em dobro, inclusive ao voltar no replay.
 export function mechanismTime(track,time){
  const c=track.obstacleMix?.challenge;
@@ -1115,14 +1153,13 @@ export class Race{
  // Movimento balístico: altura absoluta e velocidade vertical em gravidade real.
  // A posição no plano acompanha a coordenada da pista, com componente centrífuga
  // no referencial curvilíneo e sem aderência enquanto a esfera estiver no ar.
- stepAir(b,dt,p){
+ stepAir(b,dt,p,scale=1){
   const t=trackForBall(this.track,b),oldHeight=t.center(b.s,b.x)[1]+b.h;
   const effective=Math.max(.5,1-p.curve*b.x);
   b.v*=Math.exp(-.018*dt);
   b.vx=clamp(b.vx-p.curve*(b.v/effective)**2*dt,-11,11);
   b.s+=b.v*dt/(effective*(p.metric||1));b.x+=b.vx*dt;
-  const weather=eventAt(this.track,this.time);
-  b.vy-=9.81*dt*(weather==='moon'?.38:weather==='heavy'?1.8:1);
+  b.vy-=9.81*dt*scale;
   const ground=t.center(b.s,b.x)[1],height=oldHeight+b.vy*dt-ground;
   if(height>0){b.h=height;return}
   const surfaceRate=(ground-t.center(b.s-b.v*dt/(effective*(p.metric||1)),b.x-b.vx*dt)[1])/dt;
@@ -1142,7 +1179,7 @@ export class Race{
   if(this.state!=='running')return;
   if(dt>STEP+1e-8){const n=Math.ceil(dt/STEP);for(let i=0;i<n&&this.state==='running';i++)this.step(dt/n);return}
   this.time+=dt;
-  const base=this.track,previous=new Map(),weather=eventAt(base,this.time);
+  const base=this.track,previous=new Map(),events=eventsAt(base,this.time),weather=events[0]?.id;
   if(weather==='rainItems'&&this.battle)for(const c of this.battle.capsules)if(c.readyAt>this.time)c.readyAt=this.time;
   base.syncPlatforms?.(this.time,this.balls);
   this.battle?.update(this,dt);
@@ -1159,13 +1196,15 @@ export class Race{
    const p=t.at(b.s),edge=t.widthAt(b.s)/2-RADIUS,runoff=Math.abs(b.x)>edge&&t.boundary(b.s).escape;
    const priorS=b.s,priorX=b.x,priorH=b.h,oldGround=t.advanced?t.center(b.s,b.x)[1]:0;
    let downhillDrift=false;
+   const fx=events.length?forces(events,b.s,base.length):EMPTY_FX,scale=gravityScale(fx);
    const rail=!b.routeId&&t.sectionAt?.(b.s);
    const magnetic=rail&&MEGA.includes(rail.type);
-   if(t.advanced&&b.air&&!p.lift&&!magnetic){this.stepAir(b,dt,p)}
+   if(t.advanced&&b.air&&!p.lift&&!magnetic){this.stepAir(b,dt,p,scale)}
    else {
    b.air=false;b.h=0;b.vy=0;
-   const material=t.surface(b.s,b.x),gripFactor=weather==='snow'?.02:weather==='rain'?.34:t.sectionAt?.(b.s)?.type==='ice'?.02:material==='grip'?1.3:material==='polished'?.56:1;
+   const material=t.surface(b.s,b.x),gripFactor=(1-.98*Math.min(1,fx.snow||0)-.66*Math.min(1,fx.rain||0))*(t.sectionAt?.(b.s)?.type==='ice'?.02:material==='grip'?1.3:material==='polished'?.56:1);
    const gradient=t.gradient(b.s,b.x,p),gravity=surfaceGravity(gradient);
+   gravity.forward*=scale;gravity.side*=scale;
    const grav=gravity.forward,drag=(.045+.0045*b.v*b.v)*(5/b.mass),roll=(.045+.09*b.grip)*(material==='grip'?1.25:material==='polished'?.64:1);
    // Let a slow sphere seek the low side or roll backwards before guides act.
    const lowSpeed=Math.abs(b.v)<2,sideFall=Math.abs(gravity.side)>.12&&Math.abs(b.x)<edge-.18;
@@ -1246,16 +1285,22 @@ export class Race{
    if(t.advanced&&this.mode==='race'&&this.flagsEnabled&&this.yellowUntil[this.sector(b.s)]>this.time&&b.v>12)b.v-=(b.v-12)*dt*1.5;
    if(weather&&!runoff&&!p.lift){
     const a=this.time;
-    if(weather==='solar'&&Math.cos(4*a)>0)b.v+=dt*2*Math.max(0,22-b.v);
-    if(weather==='implosion'){b.vx-=dt*6*b.x;b.v-=dt*Math.max(0,b.v-7)}
-    if(weather==='polarity')b.vx+=dt*(b.id%2?7:-7)*Math.cos(a);
-    if(weather==='tsunami'&&Math.sin(b.s*.09-a*3)>.45)b.v-=dt*3*Math.max(0,b.v-4);
-    if(weather==='wind')b.vx+=dt*7*Math.sin(2*a);
-    if(weather==='quake')b.vx+=dt*21*Math.sin(17*a);
-    if(weather==='field')b.vx-=dt*3*b.x;
-    if(weather==='whirl')b.vx+=dt*9*Math.sin(3*a+b.s*.18);
-    if(weather==='boost')b.v+=dt*Math.max(0,20-b.v);
-    if(weather==='eruption'&&!magnetic&&t.advanced&&!t.tunnelAt(b.s)&&b.v>2&&mod(b.s,45)+dt*b.v>=45){b.air=true;b.h=.02;b.vy=4;b.jumps++}
+    if(fx.solar&&Math.cos(4*a)>0)b.v+=dt*fx.solar*2*Math.max(0,22-b.v);
+    if(fx.implosion){b.vx-=dt*fx.implosion*6*b.x;b.v-=dt*fx.implosion*Math.max(0,b.v-7)}
+    if(fx.polarity)b.vx+=dt*fx.polarity*(b.id%2?7:-7)*Math.cos(a);
+    if(fx.tsunami&&Math.sin(b.s*.09-a*3)>.45)b.v-=dt*fx.tsunami*3*Math.max(0,b.v-4);
+    if(fx.wind)b.vx+=dt*fx.wind*7*Math.sin(2*a);
+    if(fx.quake){
+     b.vx+=dt*fx.quake*21*Math.sin(17*a);
+     b.v+=dt*fx.quake*7*Math.sin(12*a-b.s*.7);
+     if(!magnetic&&t.advanced&&!t.tunnelAt(b.s)&&Math.floor(a*2)!==Math.floor((a-dt)*2)){
+      b.air=true;b.h=.01;b.vy=1.45*fx.quake;b.jumps++;
+     }
+    }
+    if(fx.field)b.vx-=dt*fx.field*3*b.x;
+    if(fx.whirl)b.vx+=dt*fx.whirl*9*Math.sin(3*a+b.s*.18);
+    if(fx.boost)b.v+=dt*fx.boost*Math.max(0,20-b.v);
+    if(fx.eruption&&!magnetic&&t.advanced&&!t.tunnelAt(b.s)&&b.v>2&&mod(b.s,45)+dt*b.v>=45){b.air=true;b.h=.02;b.vy=5*fx.eruption;b.jumps++}
    }
    const z=!b.routeId&&t.sectionAt?.(b.s);
    if(z){
@@ -1267,7 +1312,7 @@ export class Race{
     }
     if(magnetic){
      const target=z.type==='rift'?(b.x*z.fast>0?22:11):18;
-     b.v+=dt*(4*(target-b.v)-9.81*t.frame(b.s,b.x).forward[1]);
+     b.v+=dt*(4*(target-b.v)-9.81*scale*t.frame(b.s,b.x).forward[1]);
      if(z.type==='rift'&&Math.abs(b.x)<RADIUS){
       b.x=(Math.sign(b.x)||z.fast)*RADIUS;b.vx=0;
      }

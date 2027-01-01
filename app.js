@@ -914,6 +914,7 @@ function updateObstacleDraft(){
 function fillObstacleCounts(counts){for(const k of OBSTACLE_TYPES)$('obstacleCount-'+k).value=counts[k]||0;updateObstacleDraft()}
 $('obstacleTypesBtn').onclick=()=>{
  const c=challengeSettings(prefs.obstacleMix.challenge??{mode:track.config.adventureSeed?'extreme':'original',level:track.config.chaos});
+ $('varyWeather').checked=c.vary;$('combineWeather').checked=c.combine;$('localWeather').checked=c.local;$('weatherQuality').value=c.quality;
  modeField.value=c.mode;levelField.value=c.level;
  for(const [root,ids] of [['moduleList',c.modules],['eventList',c.events]])for(const i of $(root).querySelectorAll('input'))i.checked=ids.includes(i.value);
  changePane('classicPane');
@@ -928,13 +929,14 @@ $('closeObstacleTypes').onclick=$('cancelObstacleTypes').onclick=()=>$('obstacle
 $('obstacleForm').onsubmit=e=>{
  e.preventDefault();const count=clamp(Math.round(+$('obstacleTotal').value)||0,0,25),counts=Object.fromEntries(OBSTACLE_TYPES.map(k=>[k,Number($('obstacleCount-'+k).value)]));
  if($('obstacleMode').value==='custom'&&Object.values(counts).reduce((a,b)=>a+b,0)!==count)return;
- const previous=prefs;prefs=settingsFrom({...prefs,obstacles:count,obstacleMix:{challenge:{mode:modeField.value,level:+levelField.value,modules:[...$('moduleList').querySelectorAll('input:checked')].map(x=>x.value),events:originalEvents()},mode:$('obstacleMode').value,distribution:$('obstacleDistribution').value,counts}});
+ const previous=prefs;prefs=settingsFrom({...prefs,obstacles:count,obstacleMix:{challenge:{mode:modeField.value,level:+levelField.value,modules:[...$('moduleList').querySelectorAll('input:checked')].map(x=>x.value),events:originalEvents(),vary:$('varyWeather').checked,combine:$('combineWeather').checked,local:$('localWeather').checked,quality:$('weatherQuality').value},mode:$('obstacleMode').value,distribution:$('obstacleDistribution').value,counts}});
  if(!setTrack(prefs.track)){prefs=previous;updateOptions();$('obstacleNote').textContent='Não foi possível distribuir nesta pista.';return}
  $('obstacleDialog').close();toast(track.sections.length+' setores especiais · '+track.placedRandomCount+' de '+count+' obstáculos posicionados'+(track.placedRandomCount<count?' · limite de espaço seguro':''));
 };
 for(const preset of ['apocalypsePreset','megaPreset']){
  $(preset).onclick=()=>{
   const all=preset==='apocalypsePreset';
+  $('varyWeather').checked=$('combineWeather').checked=all;$('localWeather').checked=false;
   modeField.value='extreme';levelField.value=all?'7':'2';
   for(const item of $('moduleList').querySelectorAll('input'))item.checked=all||MEGA.includes(item.value);
   for(const item of $('eventList').querySelectorAll('input'))item.checked=all;
