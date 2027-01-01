@@ -20,14 +20,14 @@ const families=[
  {name:'Espiral dupla',spiral:true}
 ];
 function spiralPoints(r){
- const count=10,turns=1.22,pitch=120,outer=265,inner=outer-pitch*turns;
+ const turns=[1,1.22,2,3,4,5][Math.floor(r()*6)],count=Math.ceil(turns*9),pitch=turns>2?70:105,outer=110+pitch*turns,inner=outer-pitch*turns;
  const points=[];
  for(let i=0;i<=count;i++){const u=i/count,a=u*Math.PI*2*turns,rad=outer-(outer-inner)*u;points.push([rad*Math.cos(a),rad*Math.sin(a)])}
  for(let i=count;i>=0;i--){const u=i/count,a=u*Math.PI*2*turns,rad=outer-(outer-inner)*u+pitch*.48;points.push([rad*Math.cos(a),rad*Math.sin(a)])}
  // A reta que liga as duas voltas externas é a região da chegada.
  return points;
 }
-function geometry(random,familyIndex,attempt){
+function geometry(random,familyIndex,attempt,chaos){
  const r=random,choice=families[familyIndex],src=choice.spiral?spiralPoints(r):choice.points,scale=(.76+r()*.55)*(1+attempt*.06),ratio=.87+r()*.3,flip=r()<.5?-1:1,angle=r()*Math.PI*2,co=Math.cos(angle),si=Math.sin(angle);
  const points=src.map(([x,z],i)=>{
   const wiggle=choice.spiral?2.8:13;
@@ -36,7 +36,7 @@ function geometry(random,familyIndex,attempt){
  });
  const width=rounded(9+r()*3),height=rounded((choice.spiral?100:64)+r()*(choice.spiral?18:51));
  return {...CROSSROADS,tag:'Aventura procedural · '+choice.name,theme:['mountain','desert','city'][Math.floor(r()*3)],points,roadWidth:width,height,liftStart:.79+r()*.045,
-  pointProfiles:points.map(()=>({radius:rounded((choice.spiral?25:30)+r()*27)})),features:[],cameras:Array.from({length:22},(_,i)=>(i+.4)/22)};
+  pointProfiles:points.map((_,i)=>({width:i%3===1?rounded(8.6-chaos*.52):i%3===2?12:width,radius:rounded((choice.spiral?25:30)+r()*27)})),features:[],cameras:Array.from({length:22},(_,i)=>(i+.4)/22)};
 }
 function allocate(config,r){
  // Each segment is placed using the same geometric constraints as the editor.
@@ -49,6 +49,12 @@ function allocate(config,r){
  if(!features.some(f=>f.type==='lift'))throw Error('Sem espaço para a esteira em curva');
  // Real alternate paths. Sample the available portions of track, trying the
  // inside/outside of curves until both a shorter and a longer route exist.
+ // Reserva uma galeria longa antes de distribuir os ramais.
+ for(let i=0;i<30;i++){
+  const start=.045+r()*.55,end=start+(65+r()*65)/L;
+  const tunnel=seg('tunnel',start,end);
+  if(end<config.liftStart-.04&&allowed(tunnel)&&!features.some(g=>start<g.end+g.returnSpan+.015&&end>g.start-.015)){features.push(tunnel);break}
+ }
  const desired=3+Math.floor(r()*4),kinds=['chute','boost','plain','plain','boost','chute'];
  for(let i=0;i<desired;i++){
   const kind=kinds[i],wantShort=i%2===0;let best=null,bestScore=-Infinity;
@@ -66,9 +72,9 @@ function allocate(config,r){
  }
  if(features.filter(f=>f.type==='shortcut').length<2||!features.some(f=>f.style==='chute')||!features.some(f=>f.style==='boost'))throw Error('Ramais insuficientes');
  // Fast sectors, tunnel and variable grip on unused track; no obstacles on lifts.
- for(const type of ['speed','tunnel','speed','grip','polished','escape']){
+ for(const type of ['speed','speed','grip','polished','escape']){
   for(let j=0;j<55;j++){
-   const start=.05+r()*(config.liftStart-.16),span=(type==='speed'?38+r()*65:20+r()*30)/L,end=start+span;
+   const start=.05+r()*(config.liftStart-.16),span=(type==='tunnel'?65+r()*75:type==='speed'?38+r()*65:20+r()*30)/L,end=start+span;
    if(end>=config.liftStart-.025||features.some(f=>f.end&&start<f.end+.012&&end>f.start-.012))continue;
    const f=seg(type,start,end,type==='speed'?{targetSpeed:15+r()*6}:{});
    if(allowed(f)){features.push(f);break}
@@ -87,7 +93,7 @@ function allocate(config,r){
  if(!features.some(f=>f.type==='speed'))throw Error('Sem espaço para setor acelerado');
  base=makeTrack({...config,features},0,0,true);
  const types=['fork','jump','boost','brake','moving','gate','rotor','bumpers','chicane','sweeper'];
- const fixed=6+Math.floor(r()*5);
+ const fixed=4+Math.floor(r()*3);
  for(let i=0;i<fixed;i++)for(let j=0;j<80;j++){
   const type=types[(i+Math.floor(r()*types.length))%types.length],start=.035+r()*(config.liftStart-.065),f={type,start,side:r()<.5?-1:1,power:.7+r()*.85};
   if(features.some(g=>g.type==='shortcut'&&start>g.start-.016&&start<g.end+.016||g.type==='lift'&&start>g.start-.011&&start<g.end+(g.returnSpan||.06)+.011))continue;
@@ -95,16 +101,17 @@ function allocate(config,r){
  }
  return features.map(f=>({...f,start:Math.round(f.start*1e6)/1e6,...(f.end?{end:Math.round(f.end*1e6)/1e6}:{})}));
 }
-export function generateAdventure(seed,{obstacles=8,advanced=true,level='custom',mix=null}={}){
+export function generateAdventure(seed,{obstacles=8,advanced=true,level='custom',mix=null,chaos=2}={}){
  if(!Number.isInteger(seed)||seed<1||seed>limit)throw Error('Semente inválida');
+ chaos=clamp(Math.round(Number(chaos))||2,1,4);
  const random=rng(seed),first=Math.floor(random()*families.length);let error;
  for(let attempt=0;attempt<14;attempt++){
   // Try a different family if a random design cannot satisfy safety rules.
   const family=(first+Math.floor(attempt/3))%families.length;
   try{
-   const raw=geometry(random,family,attempt);raw.features=allocate(raw,random);
+   const raw=geometry(random,family,attempt,chaos);raw.features=allocate(raw,random);
    const {config}=validateCircuit(raw,{obstacles:0,seed});
-   const finished={...config,id:ADVENTURE_ID,name:CROSSROADS.name,tag:raw.tag,adventureSeed:seed,randomObstacles:obstacles};
+   const finished={...config,id:ADVENTURE_ID,name:CROSSROADS.name,tag:raw.tag+' · '+['','Moderada','Aventura','Caótica','Insana'][chaos],chaos,adventureSeed:seed,randomObstacles:obstacles};
    const t=makeTrack(finished,seed,obstacles,advanced,level,resizeObstacleMix(mix,obstacles));
    if(t.routes.some(r=>routeIssue(t,r.feature,finished.features)))throw Error('Ramais interferem na geometria final');
    if(!t.routes.some(x=>x.delta<-.8)||!t.routes.some(x=>x.delta>.8))throw Error('Faltam trajetos curtos e longos');
