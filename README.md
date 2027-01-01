@@ -1,3 +1,11 @@
+## V1.13.0 — Vale das Encruzilhadas
+
+Em Controle de prova, selecione o Vale, escolha Moderada, Aventura, Caótica ou Insana e reinicie. O nível fica salvo no navegador para a próxima geração. Os limites são 4, 8, 12 e 16 setores especiais, conforme espaço livre, além das peças habituais. O nível de competição continua independente.
+
+A largura varia entre 6,52 e 12 m. As espirais são planas no traçado, com desnível da estrada, e podem ter de uma a cinco voltas por braço. A galeria principal escura é reservada antes dos ramais. Os canais rebaixados recebem cobertura no trecho central.
+
+Os setores incluem gelo, borracha, vento, ímãs, disco giratório, mola, esteira de faixas, ricochete, pinos, labirinto, portões, pás, ondas, gangorra, ponte oscilante, vórtice, elevador, alçapão, montanha-russa e queda. Alguns são adaptações ao motor longitudinal. O elevador sobe e desce com acesso contínuo, o alçapão rebaixa meia pista, o vórtice é uma calha e a queda é uma rampa com salto na física avançada. Não há fila de embarque, poço vertical ou quatro saídas na mesma junção.
+
 ## V1.12.3 — Obstáculos com passagens mais livres
 
 A dupla de amortecedores elásticos mantém os dois pinos externos, retirando o central. O braço oscilante (martelo) mantém sua oscilação, mas o eixo fica afastado da parede para abrir corredores laterais contínuos. A física, o visual, o editor e os guias de recuperação usam a nova geometria; os IDs de obstáculos salvos não mudam.
