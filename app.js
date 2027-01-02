@@ -4,7 +4,7 @@ import {RaceAudio,audioSettings,AUDIO_DEFAULTS} from './audio.js';
 import {mountStudio} from './studio-host.js';
 import {POWERS,battleSettings} from './battle.js';
 import {TRACKS,ALL_TRACKS,GP_TRACKS,makeTrack,Race,defaultDrivers,sanitizeDrivers,randomizeDrivers,countDrivers,formatTime,formatGap,STEP,MAX_DRIVERS,PIECE_SPANS,combatLaps,COMPETITION_LEVELS,competitionRules,OBSTACLE_TYPES,obstacleMix,resizeObstacleMix} from './physics.js';
-import {Renderer,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX} from './renderer.js';
+import {graphicSettings,Renderer,AERIAL_ZOOM_MIN,AERIAL_ZOOM_MAX} from './renderer.js';
 import {BroadcastGraphics,ReplayWipe,lapClockState,sectorComparison,arrivalWindow,SubjectDirector,automaticSubjectMode} from './broadcast.js';
 import {advancePlayback,sanitizePace} from './playback.js';
 import {createUpdateController} from './updates.js';
@@ -42,7 +42,7 @@ function readPrefs(){try{return JSON.parse(localStorage.getItem(STORAGE)||'{}')}
 function settingsFrom(raw={}){
  if(!raw||typeof raw!=='object')raw={};
  const obstacles=Number.isInteger(raw.obstacles)?clamp(raw.obstacles,0,25):8;
- return {audio:audioSettings(raw.audio),beltStyle:beltPreference(raw.beltStyle),obstacles,obstacleMix:resizeObstacleMix(raw.obstacleMix,obstacles),battle:battleSettings(raw.battle),track:catalog().some(t=>t.id===raw.track)?raw.track:TRACKS[0].id,advanced:raw.advanced!==false,flags:raw.flags!==false,replays:raw.replays!==false,laps:clamp(Math.floor(+raw.laps)||5,1,30),qualLaps:clamp(Math.floor(+raw.qualLaps)||2,1,5),seed:clamp(Math.floor(+raw.seed)||2026,1,2147483647),...competitionRules(raw),finishGrace:clamp(Math.round(Number(raw.finishGrace)||45),15,120),raceFormat:raw.raceFormat==='combat'?'combat':'classic',driverCount:Math.max(raw.raceFormat==='combat'?2:1,countDrivers(raw.driverCount)),autoRace:raw.autoRace!==false,wallRestitution:clamp(Number(raw.wallRestitution)||.64,.15,.95),ballRestitution:clamp(Number(raw.ballRestitution)||.72,.15,.95),wallFriction:clamp(Number(raw.wallFriction)||.18,.03,.6),graphicsMode:['auto','clean','panel'].includes(raw.graphicsMode)?raw.graphicsMode:'auto',basePace:sanitizePace(raw.basePace),showMap:raw.showMap!==false,showLabels:raw.showLabels===true,drivers:sanitizeDrivers(raw.drivers)};
+ return {graphics:graphicSettings(raw.graphics),audio:audioSettings(raw.audio),beltStyle:beltPreference(raw.beltStyle),obstacles,obstacleMix:resizeObstacleMix(raw.obstacleMix,obstacles),battle:battleSettings(raw.battle),track:catalog().some(t=>t.id===raw.track)?raw.track:TRACKS[0].id,advanced:raw.advanced!==false,flags:raw.flags!==false,replays:raw.replays!==false,laps:clamp(Math.floor(+raw.laps)||5,1,30),qualLaps:clamp(Math.floor(+raw.qualLaps)||2,1,5),seed:clamp(Math.floor(+raw.seed)||2026,1,2147483647),...competitionRules(raw),finishGrace:clamp(Math.round(Number(raw.finishGrace)||45),15,120),raceFormat:raw.raceFormat==='combat'?'combat':'classic',driverCount:Math.max(raw.raceFormat==='combat'?2:1,countDrivers(raw.driverCount)),autoRace:raw.autoRace!==false,wallRestitution:clamp(Number(raw.wallRestitution)||.64,.15,.95),ballRestitution:clamp(Number(raw.ballRestitution)||.72,.15,.95),wallFriction:clamp(Number(raw.wallFriction)||.18,.03,.6),graphicsMode:['auto','clean','panel'].includes(raw.graphicsMode)?raw.graphicsMode:'auto',basePace:sanitizePace(raw.basePace),showMap:raw.showMap!==false,showLabels:raw.showLabels===true,drivers:sanitizeDrivers(raw.drivers)};
 }
 const ADVENTURE_KEY='arena-marble-adventure-seed-v1';
 let previousAdventure=readJSON(ADVENTURE_KEY,null);
@@ -824,10 +824,14 @@ function updateBeltPreview(){
  $('beltDescription').textContent=selected==='random'?'Sorteia um dos quatro acabamentos ao iniciar cada prova; a transmissão acompanha a escolha.':BELT_STYLES[style].description;
 }
 $('beltStyle').addEventListener('change',updateBeltPreview);
-function applyForm(p){formBase=p;$('fpsMonitor').checked=!!renderer?.monitor;$('beltStyle').value=p.beltStyle;updateBeltPreview();for(const k of ['enabled','spatial','crowdEnabled','rollingEnabled','beltEnabled'])$('audio-'+k).checked=p.audio[k];for(const k of ['master','impacts','crowd','cues','rolling','belt'])$('audio-'+k).value=p.audio[k];fillBattleForm(p.battle);updateCompetitionForm(p.competitionLevel,false);$('advancedToggle').checked=p.advanced;$('flagsToggle').checked=p.flags;$('autoReplayToggle').checked=p.replays;$('configCount').value=p.driverCount;$('qualLaps').value=p.qualLaps;$('seed').value=p.seed;$('retireToggle').checked=p.retire;$('assistanceToggle').checked=p.assistance;$('escapeRiskToggle').checked=p.realisticEscape;$('finishGrace').value=p.finishGrace;$('autoRace').checked=p.autoRace;$('wallRestitution').value=Math.round(p.wallRestitution*100);$('ballRestitution').value=Math.round(p.ballRestitution*100);$('wallFriction').value=Math.round(p.wallFriction*100);$('basePace').value=p.basePace;fillDriverConfig(p.drivers)}
+function applyForm(p){formBase=p;
+ for(const [k,v] of Object.entries(graphicSettings(p.graphics)))$('gfx-'+k)[typeof v==='boolean'?'checked':'value']=v;
+ $('fpsMonitor').checked=!!renderer?.monitor;$('beltStyle').value=p.beltStyle;updateBeltPreview();for(const k of ['enabled','spatial','crowdEnabled','rollingEnabled','beltEnabled'])$('audio-'+k).checked=p.audio[k];for(const k of ['master','impacts','crowd','cues','rolling','belt'])$('audio-'+k).value=p.audio[k];fillBattleForm(p.battle);updateCompetitionForm(p.competitionLevel,false);$('advancedToggle').checked=p.advanced;$('flagsToggle').checked=p.flags;$('autoReplayToggle').checked=p.replays;$('configCount').value=p.driverCount;$('qualLaps').value=p.qualLaps;$('seed').value=p.seed;$('retireToggle').checked=p.retire;$('assistanceToggle').checked=p.assistance;$('escapeRiskToggle').checked=p.realisticEscape;$('finishGrace').value=p.finishGrace;$('autoRace').checked=p.autoRace;$('wallRestitution').value=Math.round(p.wallRestitution*100);$('ballRestitution').value=Math.round(p.ballRestitution*100);$('wallFriction').value=Math.round(p.wallFriction*100);$('basePace').value=p.basePace;fillDriverConfig(p.drivers)}
 function formSettings(){let drivers=Array.from($('driverConfig').rows).map((tr,i)=>{const name=tr.querySelector('input[type=text]'),[mass,grip]=tr.querySelectorAll('input[type=number]');
  const [color,...colors]=tr.querySelectorAll('input[type=color]:not([hidden])');
- return{id:i+1,extra:colors.map(el=>el.value),name:name.value,color:color.value,mass:+mass.value,grip:+grip.value/100}});return settingsFrom({...prefs,...formBase,beltStyle:$('beltStyle').value,audio:readAudioForm(),battle:readBattleForm(),advanced:$('advancedToggle').checked,flags:$('flagsToggle').checked,replays:$('autoReplayToggle').checked,qualLaps:$('qualLaps').value,seed:$('seed').value,competitionLevel:$('competitionSelect').value,retire:$('retireToggle').checked,assistance:$('assistanceToggle').checked,realisticEscape:$('escapeRiskToggle').checked,finishGrace:$('finishGrace').value,driverCount:$('configCount').value,autoRace:$('autoRace').checked,wallRestitution:+$('wallRestitution').value/100,ballRestitution:+$('ballRestitution').value/100,wallFriction:+$('wallFriction').value/100,basePace:$('basePace').value,drivers})}
+ return{id:i+1,extra:colors.map(el=>el.value),name:name.value,color:color.value,mass:+mass.value,grip:+grip.value/100}});return settingsFrom({...prefs,...formBase,graphics:Object.fromEntries(Object.keys(graphicSettings()).map(k=>{
+ const input=$('gfx-'+k);return [k,input.type==='checkbox'?input.checked:input.value];
+ })),beltStyle:$('beltStyle').value,audio:readAudioForm(),battle:readBattleForm(),advanced:$('advancedToggle').checked,flags:$('flagsToggle').checked,replays:$('autoReplayToggle').checked,qualLaps:$('qualLaps').value,seed:$('seed').value,competitionLevel:$('competitionSelect').value,retire:$('retireToggle').checked,assistance:$('assistanceToggle').checked,realisticEscape:$('escapeRiskToggle').checked,finishGrace:$('finishGrace').value,driverCount:$('configCount').value,autoRace:$('autoRace').checked,wallRestitution:+$('wallRestitution').value/100,ballRestitution:+$('ballRestitution').value/100,wallFriction:+$('wallFriction').value/100,basePace:$('basePace').value,drivers})}
 $('settingsNav').onclick=e=>{
  const button=e.target.closest('[data-section]');if(!button)return;
  const section=$(button.dataset.section);
@@ -836,7 +840,7 @@ $('settingsNav').onclick=e=>{
  section.scrollIntoView({block:'start',behavior:reduceMotion.matches?'instant':'smooth'});
 };
 $('settingsBtn').onclick=()=>{applyForm(prefs);$('settingsNote').textContent='Aplicar inicia uma nova sessão e limpa o grid e o replay temporário.';$('settings').showModal();$('settings').scrollTop=0;for(const item of $('settingsNav').children)item.setAttribute('aria-current',String(item.dataset.section==='rulesGroup'))};
-$('closeSettings').onclick=()=>$('settings').close();$('defaultsBtn').onclick=()=>applyForm(settingsFrom({...prefs,audio:AUDIO_DEFAULTS,beltStyle:BELT_DEFAULT,drivers:defaultDrivers(),qualLaps:2,seed:2026,competitionLevel:'arcade',battle:battleSettings(),obstacleMix:obstacleMix(),finishGrace:45,autoRace:true,wallRestitution:.64,ballRestitution:.72,wallFriction:.18,basePace:1.65}));
+$('closeSettings').onclick=()=>$('settings').close();$('defaultsBtn').onclick=()=>applyForm(settingsFrom({...prefs,graphics:graphicSettings(),audio:AUDIO_DEFAULTS,beltStyle:BELT_DEFAULT,drivers:defaultDrivers(),qualLaps:2,seed:2026,competitionLevel:'arcade',battle:battleSettings(),obstacleMix:obstacleMix(),finishGrace:45,autoRace:true,wallRestitution:.64,ballRestitution:.72,wallFriction:.18,basePace:1.65}));
 $('randomizeBtn').onclick=()=>{if(!$('settingsForm').reportValidity())return;let draft=formSettings(),seed=Math.floor(Math.random()*2147483646)+1;draft.drivers=randomizeDrivers(draft.drivers,seed,draft.driverCount,{colors:$('randomColors').checked});draft.seed=seed;applyForm(draft);$('settingsNote').textContent='Esferas ativas e obstáculos sorteados. Salve para aplicar.'};
 $('settingsForm').onsubmit=e=>{e.preventDefault();const draft=formSettings();let next=track;
  try{if(track.config.id!==draft.track||(draft.track!==ADVENTURE_ID&&track.layoutSeed!==draft.seed)||track.randomCount!==draft.obstacles||track.advanced!==draft.advanced||track.competitionLevel!==draft.competitionLevel||JSON.stringify(track.obstacleMix)!==JSON.stringify(draft.obstacleMix))next=buildSelected(draft.track,draft,track)}
@@ -1156,7 +1160,7 @@ function renderPreview(){
    previewRenderer.setTrack(t);previewTrack=editorGeometry;
   }
   const t=previewRenderer.track,b={...prefs.drivers[0],status:'grid',s:(+$('previewFocus').value/100)*t.length,x:0,h:0,q:[0,0,0,1]},r={balls:[b],standings:()=>[b],time:0,state:'ready',mode:'test',serial:0,laps:1};
-  previewRenderer.beltStyle=activeBeltStyle();previewRenderer.previewFocus=+$('previewFocus').value/100;previewRenderer.previewAngle=previewAngle;previewRenderer.eye=null;
+  previewRenderer.graphics=prefs.graphics;previewRenderer.beltStyle=activeBeltStyle();previewRenderer.previewFocus=+$('previewFocus').value/100;previewRenderer.previewAngle=previewAngle;previewRenderer.eye=null;
   previewRenderer.render(r,'preview',b.id,-1,.016,false);
   $('previewNote').textContent=editorIssues.some(Boolean)?'Prévia sem os elementos em vermelho. Corrija-os antes de salvar.':'Arraste o seletor para visitar diferentes trechos.';
  }catch(e){$('previewNote').textContent=e.message}
@@ -1459,6 +1463,7 @@ function syncWipe(now){
 function canStartRemoteRace(){return canStartSession()&&![...document.querySelectorAll('dialog[open]')].some(d=>!['studioDialog','results'].includes(d.id))}
 const studio=mountStudio({
  audio:()=>({...prefs.audio,battle:prefs.battle.sound}),
+ graphics:()=>prefs.graphics,
  beltStyle:()=>activeBeltStyle(),
  camera:()=>({mode,selected,rank,manual,zoom:aerialZoom,rear:onboardRear,pan:renderer?.aerialPan||[0,0,0]}),
  track:()=>track,count:()=>race.balls.length,
@@ -1649,7 +1654,7 @@ function frame(now,external=false){
  // O canvas mantém o último quadro enquanto a cortina se fecha; o primeiro
  // quadro do outro modo é desenhado quando a cortina cobre toda a imagem.
  if(!document.hidden&&!transition.hold&&renderer&&!$('trackEditor').open&&(!race.catchup||arrivalWindow(race)||race.state==='finished'||picture)&&(!studio.active()||transition.changed||now-lastPreview>=(document.hasFocus()?38:75))){
-  const previewDT=Math.min(.2,Math.max(0,(now-lastPreview)/1000));lastPreview=now;renderer.previewPriority=studio.active();renderer.beltStyle=activeBeltStyle();
+  const previewDT=Math.min(.2,Math.max(0,(now-lastPreview)/1000));lastPreview=now;renderer.graphics=prefs.graphics;renderer.previewPriority=studio.active();renderer.beltStyle=activeBeltStyle();
   let caption=renderer.render(picture||race,picture?'replay':mode,selected,manual,previewDT,prefs.showLabels),el=$('cameraCaption');
   if(el.textContent!==caption)el.textContent=caption;
   const plan=picture||mode==='broadcast'?renderer.tvPlan:null;
