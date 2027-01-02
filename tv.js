@@ -161,7 +161,7 @@ function render(now){
    const transition=syncProgramWipe(now),f=displayedFrame;
    if(transition.hold){tvAudio.silence();requestAnimationFrame(render);return}
    const sample=motion.sample(now),view=sample&&sample.serial===f.serial&&sample.replay===f.replay&&(!f.replay||sample.plan?.key===f.plan?.key)?sample:f,c=view.camera;
-   updateFacade(facade,view);renderer.beltStyle=beltStyle(view.beltStyle);renderer.aerialZoom=c.zoom;renderer.onboardRear=c.rear;renderer.aerialPan=c.pan.slice();
+   updateFacade(facade,view);renderer.graphics=f.graphics;renderer.beltStyle=beltStyle(view.beltStyle);renderer.aerialZoom=c.zoom;renderer.onboardRear=c.rear;renderer.aerialPan=c.pan.slice();
    try{renderer.render(facade,f.replay?'replay':c.mode,c.selected,c.manual,dt,f.settings.labels);meter.draw();tvAudio.update({...facade,soundEvents:view.soundEvents||[],countdown:view.countdown},track,renderer,{...audioSettings(f.audio),battle:f.audio?.battle},{key:f.serial+':'+(f.replay?f.plan?.key:'live'),replay:f.replay,paused:!!f.audioPaused,muted:!tvSound});if(transition.changed||now-lastHud>125){hud(f,now);lastHud=now}}catch(e){signal('Não foi possível exibir o quadro: '+e.message)}
   }
  }
