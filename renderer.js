@@ -100,7 +100,33 @@ function powerGlyph(symbol){
  return m;
 }
 const VERT=`attribute vec3 aPos;attribute vec3 aNorm;attribute vec3 aCol;uniform mat4 uVP;uniform vec3 uOffset;uniform vec3 uScale;uniform float uAngle;uniform float uSpin;uniform float uStatic;uniform vec4 uQuat;varying vec3 vWorld;varying vec3 vN;varying vec3 vCol;varying vec3 vLocal;
-void main(){if(uStatic>.5){vWorld=aPos;vN=aNorm;vCol=aCol;vLocal=aPos;gl_Position=uVP*vec4(aPos,1.);return;}float c=cos(uAngle),s=sin(uAngle),q=cos(uSpin),r=sin(uSpin);vec3 p=aPos*uScale;vec3 n=aNorm;
+
+uniform vec4 uPlatform;
+attribute vec4 aPin;
+attribute vec3 aPaint;
+uniform float uBatch;
+float heightAt(float d,float x){
+ float k=uPlatform.x,a=uPlatform.y,load=uPlatform.z,w=cos(d*.157079633);
+ w*=w;
+ if(k<1.5)return (1.2+1.15*sin(a))*smoothstep(0.,5.,10.-abs(d));
+ if(k<2.5)return w*1.25*(1.-smoothstep(0.,1.,(sin(a)+.45)*2.)*smoothstep(0.,1.,x*uPlatform.w+.5));
+ if(k<3.5)return w*(1.4+1.15*cos(d*1.1));
+ if(k<4.5)return 2.6*smoothstep(0.,7.,d+10.)*(1.-smoothstep(1.,2.6,d));
+ if(k<5.5)return w*(.62+.56*sin(d-a));
+ if(k<6.5)return w*(1.1-.105*load*d);
+ if(k<7.5)return w*(.75+x*.09*(sin(a)*.35-load*.65));
+ return w*x*x*.075;
+}
+void main(){
+ if(uPlatform.x>.5){
+  vWorld=aPos;vWorld.y+=aNorm.z*heightAt(aNorm.x,aNorm.y);
+  vN=vec3(0.,1.,0.);vCol=aCol;vLocal=aPos;gl_Position=uVP*vec4(vWorld,1.);return;
+ }
+ if(uBatch>.5){
+  vWorld=aPin.xyz+aPos*vec3(aPin.w,1.,aPin.w);vN=aNorm;vCol=aCol*aPaint;
+  vLocal=aPos;gl_Position=uVP*vec4(vWorld,1.);return;
+ }
+ if(uStatic>.5){vWorld=aPos;vN=aNorm;vCol=aCol;vLocal=aPos;gl_Position=uVP*vec4(aPos,1.);return;}float c=cos(uAngle),s=sin(uAngle),q=cos(uSpin),r=sin(uSpin);vec3 p=aPos*uScale;vec3 n=aNorm;
 p=vec3(p.x,p.y*q-p.z*r,p.y*r+p.z*q);n=vec3(n.x,n.y*q-n.z*r,n.y*r+n.z*q);
 p=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);n=vec3(n.x*c+n.z*s,n.y,-n.x*s+n.z*c);
 p=p+2.*cross(uQuat.xyz,cross(uQuat.xyz,p)+uQuat.w*p);n=n+2.*cross(uQuat.xyz,cross(uQuat.xyz,n)+uQuat.w*n);
@@ -164,8 +190,8 @@ float spec=pow(max(dot(reflect(-l,n),view),0.),uBall>.5?36.:16.)*(uBall>.5?.85:u
  col=mix(col,vec3(.82,.9,.99)*(.65+.35*diff),snow*.78);
 }
 col=mix(col,base,uUnlit);float fog=smoothstep(uFogRange.x,uFogRange.y,length(vWorld-uEye));gl_FragColor=vec4(mix(col,uFog,fog),uOpacity);}`;
-function sphereMesh(){let m=new Mesh(),p=(a,b)=>[Math.sin(a)*Math.cos(b),Math.cos(a),Math.sin(a)*Math.sin(b)],white=[1,1,1];
- for(let i=0;i<20;i++)for(let j=0;j<28;j++){let a=i/20*PI,b=(i+1)/20*PI,c=j/28*TAU,d=(j+1)/28*TAU;let v=[p(a,c),p(b,c),p(b,d),p(a,d)];m.tri(v[0],v[2],v[1],white,[v[0],v[2],v[1]]);m.tri(v[0],v[3],v[2],white,[v[0],v[3],v[2]])}return m}
+function sphereMesh(rows=20,cols=28){let m=new Mesh(),p=(a,b)=>[Math.sin(a)*Math.cos(b),Math.cos(a),Math.sin(a)*Math.sin(b)],white=[1,1,1];
+ for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){let a=i/rows*PI,b=(i+1)/rows*PI,c=j/cols*TAU,d=(j+1)/cols*TAU;let v=[p(a,c),p(b,c),p(b,d),p(a,d)];m.tri(v[0],v[2],v[1],white,[v[0],v[2],v[1]]);m.tri(v[0],v[3],v[2],white,[v[0],v[3],v[2]])}return m}
 function discMesh(){let m=new Mesh();for(let i=0;i<28;i++){let a=i/28*TAU,b=(i+1)/28*TAU;m.tri([0,0,0],[Math.cos(b),0,Math.sin(b)],[Math.cos(a),0,Math.sin(a)],[1,1,1])}return m}
 function ringMesh(){let m=new Mesh();for(let i=0;i<32;i++){let a=i/32*TAU,b=(i+1)/32*TAU,pt=(q,r)=>[Math.cos(q)*r,0,Math.sin(q)*r];m.quad(pt(a,1),pt(a,.79),pt(b,.79),pt(b,1),[1,1,1])}return m}
 function upQuat(up){const v=cross([0,1,0],up),q=[...v,1+up[1]],d=Math.hypot(...q)||1;return q.map(x=>x/d)}
@@ -175,7 +201,7 @@ function terrain(track,program=false){
  const custom=track.config.id?.startsWith('custom-'),fitted=custom||!!track.config.speedway||track.routes?.length||track.config.series==='gp2025'&&track.config.coordinateScale===1,bounds=[...track.samples,...(track.routes||[]).flatMap(r=>r.points)].reduce((b,p)=>[Math.min(b[0],p.x),Math.min(b[1],p.z),Math.max(b[2],p.x),Math.max(b[3],p.z)],[Infinity,Infinity,-Infinity,-Infinity]);
  const cx=(bounds[0]+bounds[2])/2,cz=(bounds[1]+bounds[3])/2,bw=bounds[2]-bounds[0]+42,bh=bounds[3]-bounds[1]+42;
  m.box(fitted?[cx,-.7,cz]:[0,-.7,0],fitted?[bw,1.4,bh]:track.length>700?[365,1.4,230]:[180,1.4,140],grass);
- if(track.length>1800||track.config.speedway)m.chunkSize=120;else if(program)m.chunkSize=32;
+ m.chunkSize=track.length>1800?80:48;
  let t=track,n=Math.min(t.samples.length,10000),step=t.length/n;
  const belts=new Mesh(64),zones=beltZones(t);m.beltMesh=belts;m.forkMeshes=[];
  // Consulta local para apoios, inclusive com traçados extensos e várias passagens em níveis diferentes.
@@ -671,27 +697,81 @@ function frustumPlanes(vp){
 function inFrustum(bounds,planes){
  return !bounds||planes.every(p=>p[3]+p[0]*bounds.center[0]+p[1]*bounds.center[1]+p[2]*bounds.center[2]+Math.abs(p[0])*bounds.half[0]+Math.abs(p[1])*bounds.half[1]+Math.abs(p[2])*bounds.half[2]>=0);
 }
+// Coordenadas locais em aNorm para deformar a malha sem reconstruí-la.
+// A ordem corresponde às funções de altura de platformHeight em physics.js.
+const platformKinds=['elevator','trap','coaster','drop','wave','seesaw','suspension','vortex'];
+function platformMesh(t,z,steps){
+ const m=new Mesh(),cols=['trap','vortex'].includes(z.type)?10:2;
+ const vertex=(i,j,h=.045)=>{
+  const d=20*i/steps-10,s=z.s+d,x=(j/cols-.5)*t.widthAt(s);
+  return [t.point(s,x,h),[d,x,h<0?0:1]];
+ };
+ function face(v,color){m.quad(...v.map(a=>a[0]),color,v.map(a=>a[1]))}
+ for(let i=0;i<steps;i++){
+  for(let j=0;j<cols;j++)face([vertex(i,j),vertex(i,j+1),vertex(i+1,j+1),vertex(i+1,j)],z.color.map(k=>k*(i%6? .68:1)));
+  for(const j of [0,cols]){
+   face([vertex(i,j),vertex(i+1,j),vertex(i+1,j,.875),vertex(i,j,.875)],i%4<2?[.9,.32,.12]:[.87,.9,.93]);
+   face([vertex(i,j),vertex(i+1,j),vertex(i+1,j,-.1),vertex(i,j,-.1)],[.15,.19,.23]);
+  }
+ }
+ return m;
+}
+export function adaptScale(scale,ms){
+ if(ms>28.57)return Math.max(.55,scale*.77);
+ if(ms>22.22)return Math.max(.55,scale*.88);
+ if(ms>18.18)return Math.max(.68,scale*.95)>scale?scale:Math.max(.68,scale*.95);
+ return ms<17.2?Math.min(1,scale+.04):scale;
+}
 export class Renderer{
  constructor(canvas,labels,{program=false}={}){this.canvas=canvas;this.labels=labels;this.programPerformance=program;this.beltStyle=BELT_DEFAULT;let gl=this.gl=canvas.getContext('webgl',{antialias:!program,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!gl)throw Error('WebGL indisponível neste navegador.');
  const compile=(type,src)=>{let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
  let p=this.program=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,VERT));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,FRAG));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
- this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uClimate','uVP','uOffset','uScale','uAngle','uSpin','uStatic','uQuat','uEye','uTint','uSecond','uThird','uFourth','uStops','uFog','uFogRange','uBall','uUnlit','uOpacity','uBeltStyle','uBeltPhase','uBeltDetail'])this.u[x]=gl.getUniformLocation(p,x);
+ this.a={};this.u={};for(let x of ['aPos','aNorm','aCol'])this.a[x]=gl.getAttribLocation(p,x);for(let x of ['uBatch','uPlatform','uClimate','uVP','uOffset','uScale','uAngle','uSpin','uStatic','uQuat','uEye','uTint','uSecond','uThird','uFourth','uStops','uFog','uFogRange','uBall','uUnlit','uOpacity','uBeltStyle','uBeltPhase','uBeltDetail'])this.u[x]=gl.getUniformLocation(p,x);
+ const ext=gl.getExtension?.('ANGLE_instanced_arrays');
+ this.instancing=ext?.drawArraysInstancedANGLE?ext:null;
+ this.pinLoc=gl.getAttribLocation(p,'aPin');this.paintLoc=gl.getAttribLocation(p,'aPaint');
  this.attribs=Object.values(this.a);for(const loc of this.attribs)gl.enableVertexAttribArray(loc);
- gl.enable(gl.DEPTH_TEST);gl.uniform1f(this.u.uOpacity,1);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);this.sphere=this.buffer(sphereMesh());
+ gl.enable(gl.DEPTH_TEST);gl.uniform1f(this.u.uOpacity,1);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);this.sphere=this.buffer(sphereMesh());this.smallSphere=this.buffer(sphereMesh(8,12));
  const post=new Mesh();
  for(const [y,h,r,v] of [[0,.15,1,.28],[.15,.52,1,1],[.67,.17,1,.32],[.84,.28,1,1],[1.12,POST_HEIGHT-1.12,1,.72]])
   post.cylinder([0,y,0],r,h,[v,v,v],20);
  this.post=this.buffer(post);const beam=new Mesh();beam.box([0,0,0],[1,1,1],[1,1,1]);this.beam=this.buffer(beam);this.disc=this.buffer(discMesh());this.ring=this.buffer(ringMesh());this.powerGlyphs=new Map();this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.director=new BroadcastDirector();this.tvDirection=null;
  }
  buffer(m){this.boundMesh=null;let gl=this.gl,b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.a),gl.STATIC_DRAW);return {b,n:m.a.length/9}}
- setTrack(t){this.track=t;this.aerialBounds=aerialBounds(t);for(const b of [...(this.static||[]),...(this.beltBuffers||[]),...(this.forkBuffers||[]).flatMap(f=>f.variants)])this.gl.deleteBuffer(b.b);
-  const mesh=terrain(t,this.programPerformance);this.static=[this.buffer(mesh),...[...mesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z,bounds:this.programPerformance?meshBounds(m):null}))];
+ setTrack(t){this.track=t;this.aerialBounds=aerialBounds(t);for(const b of [...(this.platforms||[]).flatMap(p=>[p.near,p.far]),...(this.static||[]),...(this.beltBuffers||[]),...(this.forkBuffers||[]).flatMap(f=>f.variants)])this.gl.deleteBuffer(b.b);
+  this.platforms=(t.platforms||[]).map(z=>{
+   const mesh=platformMesh(t,z,48),bounds=meshBounds(mesh);
+   bounds.half[1]+=5;
+   return {z,bounds,kind:platformKinds.indexOf(z.type)+1,near:this.buffer(mesh),far:this.buffer(platformMesh(t,z,16))};
+  });
+  this.pieces=[...t.obstacles,...(t.devices||[])];
+  const mesh=terrain(t,this.programPerformance);this.static=[this.buffer(mesh),...[...mesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z,bounds:meshBounds(m)}))];
   this.forkBuffers=mesh.forkMeshes.map(({o,variants})=>{const p=t.at(o.s);return {o,x:p.x,z:p.z,variants:variants.map(m=>({...this.buffer(m),bounds:meshBounds(m)}))}});
   this.beltBuffers=[...mesh.beltMesh.chunks.values()].map(m=>({...this.buffer(m),x:m.x,z:m.z,bounds:meshBounds(m)}));
   this.eye=null;this.target=null;this.aerialPan=[0,0,0];this.fixedState=null;this.director.reset();this.tvDirection=null}
- dispose(){for(const b of [...(this.static||[]),...(this.beltBuffers||[]),...(this.forkBuffers||[]).flatMap(f=>f.variants),this.platformBuffer,this.sphere,this.post,this.beam,this.disc,this.ring,...this.powerGlyphs.values()])if(b)this.gl.deleteBuffer(b.b);this.gl.deleteProgram(this.program)}
+ dispose(){for(const b of [...(this.platforms||[]).flatMap(p=>[p.near,p.far]),...(this.static||[]),...(this.beltBuffers||[]),...(this.forkBuffers||[]).flatMap(f=>f.variants),this.smallSphere,this.sphere,this.post,this.beam,this.disc,this.ring,...this.powerGlyphs.values()])if(b)this.gl.deleteBuffer(b.b);if(this.pinBuffer)this.gl.deleteBuffer(this.pinBuffer);this.gl.deleteProgram(this.program)}
  draw(mesh,offset=[0,0,0],scale=[1,1,1],tint=[1,1,1],angle=0,spin=0,ball=0,unlit=0,quat=[0,0,0,1]){let gl=this.gl,u=this.u;if(this.boundMesh!==mesh.b){this.boundMesh=mesh.b;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);this.attribs.forEach((loc,i)=>gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12));}
- gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
+ gl.uniform3fv(u.uOffset,offset);gl.uniform3fv(u.uScale,scale);gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uAngle,angle);gl.uniform1f(u.uSpin,spin);gl.uniform4fv(u.uQuat,quat);gl.uniform1f(u.uBall,ball);gl.uniform1f(u.uUnlit,unlit);this.drawCount++;if(this.instances)this.instancing.drawArraysInstancedANGLE(gl.TRIANGLES,0,mesh.n,this.instances);else gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
+ drawPosts(data){
+  if(!data.length)return;
+  const gl=this.gl,ext=this.instancing;
+  if(!ext){
+   for(let i=0;i<data.length;i+=7)this.draw(this.post,data.slice(i,i+3),[data[i+3],1,data[i+3]],data.slice(i+4,i+7),0,0,0,.45);
+   return;
+  }
+  this.pinBuffer??=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.pinBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STREAM_DRAW);
+  for(const [loc,size,offset] of [[this.pinLoc,4,0],[this.paintLoc,3,16]]){
+   gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,28,offset);ext.vertexAttribDivisorANGLE(loc,1);
+  }
+  gl.uniform1f(this.u.uBatch,1);
+  this.instances=data.length/7;
+  this.draw(this.post,[0,0,0],[1,1,1],[1,1,1],0,0,0,.45);
+  this.instances=0;
+  gl.uniform1f(this.u.uBatch,0);
+  for(const loc of [this.pinLoc,this.paintLoc]){ext.vertexAttribDivisorANGLE(loc,0);gl.disableVertexAttribArray(loc)}
+ }
  drawPowerGlyph(symbol,pos,size,tint){
   let glyph=this.powerGlyphs.get(symbol);if(!glyph){glyph=this.buffer(powerGlyph(symbol));this.powerGlyphs.set(symbol,glyph)}
   const d=sub(this.eye,pos),angle=Math.atan2(d[0],d[2]),spin=-Math.atan2(d[1],Math.hypot(d[0],d[2]));
@@ -773,12 +853,17 @@ export class Renderer{
   const mobile=window.matchMedia('(max-width: 760px), (pointer: coarse)').matches,targetRatio=Math.min(window.devicePixelRatio||1,this.programPerformance?1:this.previewPriority?.8:mobile?1.25:1.6);
   this.frameEMA=this.frameEMA===undefined?dt:this.frameEMA*.94+dt*.06;
   if(this.resolutionScale===undefined){this.resolutionScale=1;this.scaleCheck=performance.now()}
-  if(performance.now()-this.scaleCheck>(this.programPerformance?850:2000)){if(this.programPerformance){if(this.frameEMA>.022)this.resolutionScale=Math.max(.5,this.resolutionScale*(this.frameEMA>.040?.75:.88));else if(this.frameEMA<.0175)this.resolutionScale=Math.min(1,this.resolutionScale+.05)}else{if(this.frameEMA>.043)this.resolutionScale=Math.max(.7,this.resolutionScale-.15);else if(this.frameEMA<.022)this.resolutionScale=Math.min(1,this.resolutionScale+.10)}this.scaleCheck=performance.now()}
+  this.drawCount=0;
+  const clock=performance.now();
+  if(clock-this.scaleCheck>900){
+   if(!this.previewPriority)this.resolutionScale=adaptScale(this.resolutionScale,this.frameEMA*1000);
+   this.scaleCheck=clock;this.displayFPS=Math.round(1/Math.max(.001,this.frameEMA));
+  }
   const ratio=Math.max(this.programPerformance||this.previewPriority?.5:.75,targetRatio*this.resolutionScale),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}if(this.labels.width!==w||this.labels.height!==h){this.labels.width=w;this.labels.height=h}let ctx=this.labels.getContext('2d');ctx.clearRect(0,0,w,h);
   const t=this.track,events=mode==='preview'?[]:eventsAt(t,race.time).filter(e=>e.id!=='rainItems'||race.battle);
   const focusBall=race.balls.find(b=>b.id===selected)||race.balls[0];
-  const quality=t.obstacleMix?.challenge?.quality,detail=quality==='low'?65:quality==='high'?380:mobile||this.resolutionScale<.85?95:230;
+  const quality=t.obstacleMix?.challenge?.quality,detail=this.resolutionScale<.8?55:quality==='low'?65:quality==='high'?380:mobile||this.resolutionScale<.85?95:230;
   gl.viewport(0,0,w,h);let sky=this.track.config.theme==='desert'?[.53,.65,.72]:[.38,.52,.60];gl.clearColor(...sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   let fov=this.camera(race,mode,selected,manual,dt,w/h);
   const focus=race.balls.find(b=>b.id===this.tvPlan?.ids?.[0])||focusBall;
@@ -799,10 +884,11 @@ export class Renderer{
   // Visibility for sound comes from the actual rendered shot, not the director's
   // selected ball alone. Small distant points are intentionally inaudible.
   const audioFrame={serial:race.serial,time:race.time,shot:mode+':'+this.camKey+':'+this.camName,matrix:vp,height:canvas.clientHeight,diameterScale:canvas.clientHeight*RADIUS/Math.tan(fov/180*PI/2),visibleIds:new Set(),rolling:[],weather:sources};
-  gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);gl.uniform2f(this.u.uFogRange,range.fogStart*(1-.65*snow),range.fogEnd*(1-.52*snow-.18*rain));const planes=this.programPerformance?frustumPlanes(vp):null;gl.uniform1f(this.u.uStatic,1);for(const m of this.static)if((m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<range.visibility)&&(!planes||inFrustum(m.bounds,planes)))this.draw(m);gl.uniform1f(this.u.uStatic,0);
+  gl.uniformMatrix4fv(this.u.uVP,false,new Float32Array(vp));gl.uniform3fv(this.u.uEye,this.eye);gl.uniform3fv(this.u.uFog,sky);gl.uniform2f(this.u.uFogRange,range.fogStart*(1-.65*snow),range.fogEnd*(1-.52*snow-.18*rain));const planes=frustumPlanes(vp);gl.uniform1f(this.u.uStatic,1);for(const m of this.static)if((m.x===undefined||Math.hypot(m.x-this.eye[0],m.z-this.eye[2])<range.visibility)&&(!planes||inFrustum(m.bounds,planes)))this.draw(m);gl.uniform1f(this.u.uStatic,0);
   // Static mesh + moving shader phase: one draw per nearby chunk, no moving
   // furniture or allocation per plate. Race/replay clocks also freeze on pause.
-  const beltPlanes=planes||frustumPlanes(vp);
+  const inView=(center,radius)=>inFrustum({center,half:[radius,radius,radius]},planes);
+  const beltPlanes=planes;
   gl.uniform1f(this.u.uBeltStyle,BELT_STYLES[beltStyle(this.beltStyle)].id);
   gl.uniform1f(this.u.uBeltPhase,beltTravel(race.time));
   gl.uniform1f(this.u.uBeltDetail,mobile||this.resolutionScale<.8?.5:1);
@@ -815,6 +901,7 @@ export class Renderer{
   }
   gl.uniform1f(this.u.uStatic,0);
   for(const z of t.sections||[]){
+   if(!inView(t.point(z.s),20))continue;
    const p=t.at(z.s),a=z.phase+race.time*z.rate;
    if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>range.visibility+20)continue;
    if(CHAOS_ZONES[z.type]){
@@ -845,37 +932,16 @@ export class Renderer{
     }
    }
   }
-  if(t.platforms?.length){
-   const mesh=new Mesh();
-   for(const z of t.platforms){
-    const p=t.at(z.s);
-    if(Math.hypot(p.x-this.eye[0],p.z-this.eye[2])>range.visibility+20)continue;
-    const cols=z.type==='trap'||z.type==='vortex'?10:2;
-    const row=s=>Array.from({length:cols+1},(_,i)=>{
-     const x=(i/cols-.5)*t.widthAt(s);
-     return t.point(s,x,t.ramp(s,x)+.045);
-    });
-    let last=row(z.s-10);
-    for(let j=1;j<=48;j++){
-     const next=row(z.s-10+j*20/48),c=z.color.map(v=>v*(j%6===0?1:.68));
-     for(let i=0;i<cols;i++)mesh.quad(last[i],last[i+1],next[i+1],next[i],c);
-     for(const i of [0,cols]){
-      const up=p=>[p[0],p[1]+.83,p[2]],down=p=>[p[0],p[1]-t.ramp(z.s-10+j*20/48,0)-.1,p[2]];
-      mesh.quad(last[i],next[i],up(next[i]),up(last[i]),j%4<2?[.9,.32,.12]:[.87,.9,.93]);
-      mesh.quad(last[i],next[i],down(next[i]),down(last[i]),[.15,.19,.23]);
-     }
-     last=next;
-    }
-   }
-   if(mesh.a.length){
-    this.platformBuffer??={b:gl.createBuffer()};
-    gl.bindBuffer(gl.ARRAY_BUFFER,this.platformBuffer.b);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mesh.a),gl.DYNAMIC_DRAW);
-    this.platformBuffer.n=mesh.a.length/9;this.boundMesh=null;
-    this.draw(this.platformBuffer);
-   }
+  for(const {z,bounds,kind,near,far} of this.platforms){
+   if(!inFrustum(bounds,planes))continue;
+   const distance=Math.hypot(...sub(bounds.center,this.eye));
+   gl.uniform4fv(this.u.uPlatform,[kind,z.angle||0,z.load||0,z.fast]);
+   this.draw(distance>75*this.resolutionScale?far:near);
   }
-  for(const o of [...t.obstacles,...(t.devices||[])]){
+  gl.uniform4fv(this.u.uPlatform,[0,0,0,0]);
+  const pins=[];
+  for(const o of this.pieces){
+   if(!inView(t.point(o.s),20))continue;
    const posts=obstaclePosts(o,mechanismTime(t,race.time));
    const tint=o.color|| (o.type==='moving'?[1,.31,.93]:o.type==='rotor'?[.98,.45,.08]:o.type==='gate'?[.16,.68,1]:o.type==='bumpers'?[.72,.32,.94]:o.type==='sweeper'?[.98,.22,.19]:[1,.72,.12]);
    for(const beam of obstacleBeams(o,posts)){
@@ -886,14 +952,16 @@ export class Renderer{
    }
    for(const p of posts){
     if(o.type==='avalanche')this.draw(this.sphere,t.point(p.s,p.x,p.r+p.y),[p.r,p.r,p.r],tint);
-    else this.draw(this.post,t.point(p.s,p.x,.018+(p.y||0)),[p.r,1,p.r],tint,0,0,0,.45);
+    else pins.push(...t.point(p.s,p.x,.018+(p.y||0)),p.r,...tint);
    }
   }
+  this.drawPosts(pins);
   if(race.battle){
    for(const c of [...race.battle.capsules,...(race.battle.drops||[])]){
     if(c.readyAt>race.time||c.until!==undefined&&c.until<=race.time||c.empty||race.battle.settings?.reveal===true&&!c.powerId)continue;
     const road=trackForBall(t,c),pos=road.point(c.s,c.x,1.05),a=race.time*1.8+c.id*.17;
     if(Math.hypot(pos[0]-this.eye[0],pos[2]-this.eye[2])>range.visibility)continue;
+    if(!inView(pos,3))continue;
     const def=race.battle.settings?.reveal!==false?POWERS[rotatingPowerId(c,race.time,race.battle.discardPool)]:null,tint=def?rgb(def.color):[.10,.83,1];
     this.draw(this.ring,road.point(c.s,c.x,.05),[.75,1,.75],tint,0,0,0,1,upQuat(road.frame(c.s,c.x).up));
     if(c.kind==='discard')this.draw(this.ring,road.point(c.s,c.x,.10),[1.08,1,1.08],tint,0,0,0,.65+.35*Math.sin(race.time*12)**2,upQuat(road.frame(c.s,c.x).up));
@@ -996,7 +1064,8 @@ export class Renderer{
    gl.uniform3fv(this.u.uFourth,rgb(stops[2]||b.color));
    const phantom=race.battle?.settings?.visual!==false&&b.battle?.effects?.phantomSpeed?.until>race.time&&b.status==='active';
    if(phantom){gl.enable(gl.BLEND);gl.uniform1f(this.u.uOpacity,.45+.12*Math.sin(race.time*13))}
-   this.draw(this.sphere,pos,[RADIUS,RADIUS,RADIUS],rgb(b.color),0,0,1,0,b.q);
+   const diameter=h*RADIUS/(Math.tan(fov*PI/360)*Math.max(1,Math.hypot(...sub(pos,this.eye))));
+   this.draw(diameter<28?this.smallSphere:this.sphere,pos,[RADIUS,RADIUS,RADIUS],rgb(b.color),0,0,1,0,b.q);
    if(phantom){gl.uniform1f(this.u.uOpacity,1);gl.disable(gl.BLEND);
     for(let i=1;i<=4;i++){
      const trail=bt.point(b.s-i*.7,b.x,RADIUS+(b.h||0)),size=RADIUS*(.78-i*.13);
@@ -1039,6 +1108,11 @@ export class Renderer{
    ctx.fillStyle='rgba(2,7,23,'+.6*fx.blackout+')';ctx.fillRect(0,0,w,h);
   }
   if(events.length)atmosphere(ctx,w,h,ratio,events,fx,race.time,detail,marks);
+  if(this.monitor){
+   ctx.save();ctx.textAlign='right';ctx.font=Math.round(11*ratio)+'px monospace';
+   ctx.fillStyle='#07111fcc';ctx.fillRect(w-196*ratio,h-31*ratio,186*ratio,20*ratio);
+   ctx.fillStyle='#93ffcf';ctx.fillText((this.displayFPS||'…')+' FPS · '+w+'×'+h+' · '+this.drawCount,w-16*ratio,h-17*ratio);ctx.restore();
+  }
   this.audioFrame=audioFrame;
   return this.camName;
  }
